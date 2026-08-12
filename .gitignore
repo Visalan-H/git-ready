@@ -1,0 +1,22 @@
+# Per-package ignores live in backend/.gitignore and frontend/.gitignore.
+# This file covers the repo root and anything they'd miss.
+
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Never commit these: backend/.env holds the GitHub App client secret.
+.env
+.env.local
+.env.production
+
+.vercel
+*.log
+logs/
+coverage/
+.DS_Store
+
+# AI-assisted planning doc, not part of the shipped app
+PRD.md
+.claude/
