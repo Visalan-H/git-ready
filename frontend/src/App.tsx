@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchUser, loginError, logout, startLogin, type User } from './lib/auth';
 import { RepoPicker } from './components/RepoPicker';
+import { RestorePanel } from './components/RestorePanel';
 import type { Repo } from './lib/github';
 
 type Status = 'loading' | 'loggedIn' | 'loggedOut';
@@ -53,7 +54,20 @@ function App() {
                     </div>
 
                     {repo ? (
-                        <p className="text-gray-700">Selected: {repo.full_name}</p>
+                        <>
+                            <div className="flex items-center gap-2">
+                                <p className="text-gray-700">{repo.full_name}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => setRepo(null)}
+                                    className="text-sm text-gray-500 underline"
+                                >
+                                    Change
+                                </button>
+                            </div>
+
+                            <RestorePanel repo={repo} />
+                        </>
                     ) : (
                         <RepoPicker onSelect={setRepo} />
                     )}

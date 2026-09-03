@@ -52,13 +52,62 @@ async function runRewrite(job, spec) {
 
         finish(job, 'done', result);
     } catch (err) {
-        // Nothing was applied; the fix is to re-read and rebuild (PRD 6).
-        if (isLeaseRejection(err)) return finish(job, 'lease-rejected');
-
-        // err.message only — the error object is not worth trusting near a token.
-        console.error(`job ${job.id} failed:`, err.message);
-        finish(job, 'failed', { message: err.message });
+        fail(job, err);
     }
 }
 
-module.exports = { runRewrite };
+/**
+ * Roll a branch back to one of its restore points.
+ *
+ * The push is the same applyRewrite the rewrite path uses, which is the point: the
+ * rollback cuts a restore point of its own before it moves the branch, so undoing an
+ * undo is the same operation again. It leases against the branch tip read from the
+ * clone, so a restore started against a stale list is rejected rather than applied.
+ */
+async function runRestore(job, spec) {
+    const { token, owner, repo, branch, sizeKb, backupRef } = spec;
+
+    try {
+        publish(job, 'progress', { phase: 'cloning' });
+
+        const result = await withRepo(
+            { token, owner, repo, branch, sizeKb },
+            async ({ readCommits, fetchRef, applyRewrite }) => {
+                // No edits, so this walks rev-list and stops: all it is after is the
+                // tip to lease against.
+                const { head } = await readCommits({ editShas: new Set() });
+                const target = await fetchRef(backupRef);
+
+                // The branch is already where the restore point points, so there is
+                // nothing to move and no reason to cut another restore point.
+                if (target === head) return null;
+
+                publish(job, 'progress', { phase: 'pushing' });
+
+                return {
+                    backupRef: await applyRewrite({ oldHead: head, newHead: target }),
+                    newHead: target,
+                    restoredFrom: backupRef,
+                };
+            },
+        );
+
+        if (!result) return finish(job, 'noop');
+
+        finish(job, 'done', result);
+    } catch (err) {
+        fail(job, err);
+    }
+}
+
+/** Terminal failure, shared by both drivers. */
+function fail(job, err) {
+    // Nothing was applied; the fix is to re-read and rebuild (PRD 6).
+    if (isLeaseRejection(err)) return finish(job, 'lease-rejected');
+
+    // err.message only, never the error object: it is not worth trusting near a token.
+    console.error(`job ${job.id} failed:`, err.message);
+    finish(job, 'failed', { message: err.message });
+}
+
+module.exports = { runRewrite, runRestore };

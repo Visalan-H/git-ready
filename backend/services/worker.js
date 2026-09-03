@@ -30,6 +30,41 @@ async function dispatchRewrite(storedToken, { owner, repo, branch, sizeKb, edits
     return data;
 }
 
+
+/**
+ * The restore points on a repository, newest first. No clone happens for this: the
+ * worker answers it with one ls-remote, which is why it is a plain response rather
+ * than a job with a stream.
+ */
+async function listBackups(storedToken, { owner, repo }) {
+    const { data } = await client().post('/backups', {
+        owner,
+        repo,
+        token: decrypt(storedToken),
+    });
+
+    return data.backups;
+}
+
+/**
+ * Roll a branch back to one of those points. Same shape as dispatchRewrite, and the
+ * browser watches it on the same kind of stream.
+ *
+ * @returns { jobId, jobToken }
+ */
+async function dispatchRestore(storedToken, { owner, repo, branch, sizeKb, backupRef }) {
+    const { data } = await client().post('/restores', {
+        owner,
+        repo,
+        branch,
+        sizeKb,
+        backupRef,
+        token: decrypt(storedToken),
+    });
+
+    return data;
+}
+
 /**
  * EventSource cannot set headers, so the job token rides in the query string. It is
  * opaque and expires with the job, but it is still a bearer value in a URL — which
@@ -39,4 +74,4 @@ function streamUrl({ jobId, jobToken }) {
     return `${process.env.WORKER_URL}/jobs/${jobId}/events?token=${encodeURIComponent(jobToken)}`;
 }
 
-module.exports = { dispatchRewrite, streamUrl };
+module.exports = { dispatchRewrite, listBackups, dispatchRestore, streamUrl };
