@@ -6,7 +6,7 @@ dist/
 build/
 *.tsbuildinfo
 
-# Never commit these: backend/.env holds the GitHub App client secret.
+# Never commit these: backend/.env holds the OAuth App client secret.
 .env
 .env.local
 .env.production
@@ -17,6 +17,4 @@ logs/
 coverage/
 .DS_Store
 
-# AI-assisted planning doc, not part of the shipped app
-PRD.md
 .claude/
