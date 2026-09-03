@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "start": "bun src/server.js",
-    "dev": "bun --watch src/server.js"
+    "dev": "bun --watch src/server.js",
+    "test": "bash test/restore.sh"
   },
   "type": "commonjs",
   "dependencies": {
