@@ -72,6 +72,20 @@ async function listCommits(storedToken, owner, repo, branch, page = 1) {
     }));
 }
 
+
+/**
+ * The account's verified email addresses, which is what decides whether a commit
+ * counts as a contribution. Needs the `user:email` scope, which the OAuth App already
+ * asks for alongside `repo`.
+ */
+async function listEmails(storedToken) {
+    const { data } = await client(storedToken).get('/user/emails', {
+        params: { per_page: PER_PAGE },
+    });
+
+    return data.filter((entry) => entry.verified).map((entry) => entry.email.toLowerCase());
+}
+
 /** `size` is in KB and gates the clone before it starts (PRD 4.4). */
 async function getRepo(storedToken, owner, repo) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}`);
@@ -92,4 +106,4 @@ async function revokeStoredToken(storedToken) {
     await revokeToken(decrypt(storedToken));
 }
 
-module.exports = { listRepos, getRepo, listCommits, revokeStoredToken };
+module.exports = { listRepos, getRepo, listCommits, listEmails, revokeStoredToken };

@@ -1,32 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listBackups, startRestore, type Backup, type Repo } from '../lib/github';
-import { watchJob, type JobEvent } from '../lib/jobs';
-
-const PHASE_TEXT = {
-    cloning: 'Cloning the repository...',
-    rewriting: 'Rebuilding commits...',
-    pushing: 'Moving the branch...',
-} as const;
-
-function describe(event: JobEvent): string {
-    switch (event.type) {
-        case 'progress':
-            return PHASE_TEXT[event.phase];
-        case 'done':
-            return 'Restored. The branch is back at that point.';
-        case 'noop':
-            return 'Nothing to do: the branch is already there.';
-        case 'lease-rejected':
-            return 'The branch moved while this was running. Nothing was changed, reload and try again.';
-        case 'failed':
-            return `Failed: ${event.message}`;
-    }
-}
-
-function errorText(err: unknown): string {
-    const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
-    return message ?? 'Something went wrong';
-}
+import { apiError, listBackups, startRestore, type Backup, type Repo } from '../lib/github';
+import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
 
 /**
  * The restore points for one repository, and the button that rolls the branch back
@@ -35,7 +9,7 @@ function errorText(err: unknown): string {
  * This ships before any editing feature exists, which is deliberate: undo has to work
  * before there is anything to undo.
  */
-export function RestorePanel({ repo }: { repo: Repo }) {
+export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?: number }) {
     const [backups, setBackups] = useState<Backup[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState<Backup | null>(null);
@@ -48,10 +22,12 @@ export function RestorePanel({ repo }: { repo: Repo }) {
         setError(null);
         listBackups(repo.full_name)
             .then(setBackups)
-            .catch((err) => setError(errorText(err)));
+            .catch((err) => setError(apiError(err)));
     }, [repo.full_name]);
 
-    useEffect(load, [load]);
+    // refreshKey changes when a rewrite lands: that cuts a restore point, so the list
+    // on screen is stale the moment it does.
+    useEffect(load, [load, refreshKey]);
 
     // Closing the tab mid-push does not stop the worker, but it does mean nobody sees
     // how it ended, and the next list is the only way to find out.
@@ -83,13 +59,13 @@ export function RestorePanel({ repo }: { repo: Repo }) {
                 if (next.type === 'done') load();
             });
         } catch (err) {
-            setEvent({ type: 'failed', message: errorText(err) });
+            setEvent({ type: 'failed', message: apiError(err) });
         }
     }
 
     if (error) {
         return (
-            <div className="w-96 text-center">
+            <div className="text-center">
                 <p className="text-red-600">{error}</p>
                 <button type="button" onClick={load} className="text-sm text-gray-500 underline">
                     Try again
@@ -101,12 +77,12 @@ export function RestorePanel({ repo }: { repo: Repo }) {
     if (!backups) return <p className="text-gray-500">Loading restore points...</p>;
 
     return (
-        <div className="w-96 flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
             <h2 className="font-medium text-gray-900">Restore points</h2>
 
             {event && (
                 <p className={event.type === 'failed' ? 'text-red-600' : 'text-gray-700'}>
-                    {describe(event)}
+                    {describeJob(event)}
                 </p>
             )}
 

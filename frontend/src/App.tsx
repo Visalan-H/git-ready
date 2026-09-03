@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchUser, loginError, logout, startLogin, type User } from './lib/auth';
 import { RepoPicker } from './components/RepoPicker';
-import { RestorePanel } from './components/RestorePanel';
+import { Workspace } from './components/Workspace';
 import type { Repo } from './lib/github';
 
 type Status = 'loading' | 'loggedIn' | 'loggedOut';
@@ -28,7 +28,7 @@ function App() {
     const error = loginError();
 
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <div className="min-h-screen flex flex-col items-center gap-6 py-10 px-4">
             {status === 'loading' && <p className="text-gray-500">Loading...</p>}
 
             {status === 'loggedOut' && (
@@ -66,7 +66,7 @@ function App() {
                                 </button>
                             </div>
 
-                            <RestorePanel repo={repo} />
+                            <Workspace repo={repo} />
                         </>
                     ) : (
                         <RepoPicker onSelect={setRepo} />

@@ -43,3 +43,53 @@ export async function startRestore(
     const { data } = await api.post<JobHandle>(`/api/repos/${fullName}/restore`, body);
     return data;
 }
+
+export interface Commit {
+    sha: string;
+    parents: { sha: string }[];
+    commit: {
+        tree: { sha: string };
+        message: string;
+        author: { name: string; email: string; date: string };
+        committer: { name: string; email: string; date: string };
+    };
+}
+
+/** One problem the audit found, with the commits it applies to. */
+export interface Finding {
+    id: string;
+    title: string;
+    detail: string;
+    severity: number;
+    shas: string[];
+    count: number;
+}
+
+export interface Audit {
+    branch: string | null;
+    commits: Commit[];
+    window: number;
+    findings: Finding[];
+}
+
+export async function fetchAudit(fullName: string): Promise<Audit> {
+    const { data } = await api.get<Audit>(`/api/repos/${fullName}/audit`);
+    return data;
+}
+
+/** Keyed by the SHA each edit applies to. Any field may be omitted. */
+export type Edits = Record<string, { message?: string }>;
+
+export async function startRewrite(
+    fullName: string,
+    body: { branch: string; edits: Edits },
+): Promise<JobHandle> {
+    const { data } = await api.post<JobHandle>(`/api/repos/${fullName}/rewrite`, body);
+    return data;
+}
+
+/** The API's own error message when it sent one, and a plain fallback when it did not. */
+export function apiError(err: unknown): string {
+    const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+    return message ?? 'Something went wrong';
+}
