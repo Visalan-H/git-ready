@@ -1,0 +1,418 @@
+const { spawn } = require('child_process');
+const fs = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+// p-limit is ESM-only; Node 22 and Bun both require() it fine, but the interop
+// lands the callable on .default.
+const pLimit = require('p-limit').default;
+
+// Every git subprocess in the system is spawned from this module (PRD 2.3). Two rules
+// hold everywhere below: arguments go in as an array, never a shell string, and the
+// token goes in through the environment, never argv and never .git/config.
+//
+// The token arrives already decrypted: the API decrypts it and sends it in the job
+// payload, so ENCRYPTION_KEY never reaches this box and nothing here can read the
+// database. See PRD 2.2.
+
+const WORK_ROOT = process.env.GIT_WORK_ROOT || path.join(os.tmpdir(), 'gitready');
+const MAX_CONCURRENT_JOBS = Number(process.env.GIT_MAX_CONCURRENT_JOBS || 2);
+const MAX_REPO_KB = Number(process.env.GIT_MAX_REPO_KB || 512 * 1024);
+const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
+
+const SHA = /^[0-9a-f]{40}$/;
+const OWNER_OR_REPO = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
+class GitError extends Error {
+    constructor(subcommand, code, stderr) {
+        super(`git ${subcommand} failed (exit ${code}): ${stderr.trim().slice(0, 500)}`);
+        this.name = 'GitError';
+        this.subcommand = subcommand;
+        this.exitCode = code;
+        this.stderr = stderr;
+    }
+}
+
+/** The remote branch moved since the plan was built — the lease did its job. */
+function isLeaseRejection(err) {
+    return err instanceof GitError && /stale info|fetch first|non-fast-forward/i.test(err.stderr);
+}
+
+function check(pattern, value, label) {
+    if (typeof value !== 'string' || !pattern.test(value)) {
+        throw new Error(`Invalid ${label}`);
+    }
+    return value;
+}
+
+function assertShas(values, label) {
+    values.forEach((value) => check(SHA, value, label));
+    return values;
+}
+
+/**
+ * Config git reads from the environment rather than from any file on disk.
+ * GIT_CONFIG_GLOBAL/SYSTEM point at /dev/null so the host's own git config — user
+ * identity, credential helpers, insteadOf rewrites — cannot influence a rewrite.
+ */
+function gitEnv(token) {
+    const config = [];
+
+    if (token) {
+        const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+        config.push([
+            'http.https://github.com/.extraHeader',
+            `Authorization: Basic ${basic}`,
+        ]);
+    }
+
+    const env = {
+        PATH: process.env.PATH,
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_CONFIG_NOSYSTEM: '1',
+        // Literal '/dev/null', not os.devNull: on Windows the latter is `\\.\nul`,
+        // which Git for Windows rejects outright ("unable to access"). It
+        // understands the POSIX path on both platforms.
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_SYSTEM: '/dev/null',
+        GIT_CONFIG_COUNT: String(config.length),
+    };
+
+    config.forEach(([key, value], i) => {
+        env[`GIT_CONFIG_KEY_${i}`] = key;
+        env[`GIT_CONFIG_VALUE_${i}`] = value;
+    });
+
+    return env;
+}
+
+function run(args, { cwd, token, input, env } = {}) {
+    return new Promise((resolve, reject) => {
+        const child = spawn('git', args, {
+            cwd,
+            env: { ...gitEnv(token), ...env },
+            timeout: TIMEOUT_MS,
+        });
+
+        let stdout = '';
+        let stderr = '';
+
+        child.stdout.on('data', (chunk) => {
+            stdout += chunk;
+        });
+        child.stderr.on('data', (chunk) => {
+            stderr += chunk;
+        });
+
+        child.on('error', (err) => reject(new GitError(args[0], -1, err.message)));
+        child.on('close', (code, signal) => {
+            // Never surface args or env here — both can carry the token.
+            if (signal) {
+                // spawn's timeout kills with a signal and reports a null exit code,
+                // which would otherwise read as "exit null" and look like a crash.
+                return reject(
+                    new GitError(args[0], -1, `timed out after ${TIMEOUT_MS}ms (${signal})`),
+                );
+            }
+            if (code !== 0) return reject(new GitError(args[0], code, stderr));
+            resolve(stdout);
+        });
+
+        child.stdin.end(input ?? '');
+    });
+}
+
+// Clones are the only expensive thing this box does. Cap them so two large repos
+// cannot fill the disk at once.
+const limit = pLimit(MAX_CONCURRENT_JOBS);
+
+// --- lifecycle -------------------------------------------------------------
+
+// 2.32 introduced GIT_CONFIG_GLOBAL/SYSTEM. On older git those are ignored rather
+// than rejected, so the host's own gitconfig would silently apply to every rewrite.
+const MIN_GIT = [2, 32];
+
+async function assertGitAvailable() {
+    const version = (await run(['--version'])).trim();
+    const [major, minor] = (version.match(/(\d+)\.(\d+)/) || []).slice(1).map(Number);
+
+    if (!(major > MIN_GIT[0] || (major === MIN_GIT[0] && minor >= MIN_GIT[1]))) {
+        throw new Error(`git ${MIN_GIT.join('.')} or newer is required, found: ${version}`);
+    }
+
+    return version;
+}
+
+/**
+ * Nothing under the work root is ever meant to survive a request, so anything
+ * present at boot is debris from a crash or a hard kill.
+ */
+async function sweepWorkRoot() {
+    await fs.rm(WORK_ROOT, { recursive: true, force: true });
+    await fs.mkdir(WORK_ROOT, { recursive: true });
+}
+
+/**
+ * Whether a repo is over the disk budget, as a message, or null when it fits.
+ *
+ * Shared with the HTTP layer so the refusal happens at the door with the real number
+ * (PRD 4.4) rather than as a failure event after a job id was already handed out —
+ * and so the limit and its wording have exactly one definition.
+ */
+function overSizeBudget(sizeKb) {
+    if (!(sizeKb > MAX_REPO_KB)) return null;
+
+    return (
+        `Repository is ${Math.round(sizeKb / 1024)} MB, over the ` +
+        `${Math.round(MAX_REPO_KB / 1024)} MB limit for a rewrite`
+    );
+}
+
+/**
+ * The same format checks withRepo enforces, callable before a job is accepted.
+ *
+ * This module stays the single source of truth for what may reach a git argv; the
+ * HTTP layer calls this so a malformed target fails as a 400 at the door rather than
+ * as a failure event after a job id has already been handed out. withRepo repeats
+ * the checks regardless — it is the actual boundary, and it does not get to assume
+ * anyone called ahead.
+ */
+function validateTarget({ owner, repo, branch }) {
+    check(OWNER_OR_REPO, owner, 'owner');
+    check(OWNER_OR_REPO, repo, 'repo');
+    check(BRANCH, branch, 'branch');
+}
+
+/**
+ * Clone into a scratch directory, hand it to `fn`, and delete it — whatever happens.
+ * Nothing reaches the remote until applyRewrite, so an abort here costs a directory.
+ */
+async function withRepo({ token, owner, repo, branch, sizeKb }, fn) {
+    validateTarget({ owner, repo, branch });
+
+    const tooLarge = overSizeBudget(sizeKb);
+
+    if (tooLarge) throw new Error(tooLarge);
+
+    return limit(async () => {
+        const dir = path.join(WORK_ROOT, crypto.randomUUID());
+
+        try {
+            await fs.mkdir(WORK_ROOT, { recursive: true });
+            await run(
+                [
+                    'clone',
+                    // A plain full clone of one branch. Both clever alternatives were
+                    // tried and dropped: --filter=blob:none ends up LARGER than a full
+                    // clone because push faults the blobs back in, and --depth requires
+                    // shallow-push support we have not verified against GitHub. Disk is
+                    // the only real constraint and it is not close (PRD 2.1).
+                    '--bare',
+                    '--single-branch',
+                    '--no-tags',
+                    '--branch',
+                    branch,
+                    `https://github.com/${owner}/${repo}.git`,
+                    dir,
+                ],
+                { token },
+            );
+
+            return await fn({
+                dir,
+                readCommits: (options) => readCommits({ dir, branch, ...options }),
+                rewriteCommits: (options) => rewriteCommits({ dir, ...options }),
+                applyRewrite: (options) => applyRewrite({ dir, token, branch, ...options }),
+            });
+        } finally {
+            // Logged, not swallowed: a failed cleanup is a disk leak, and the
+            // startup sweep only catches it on the next restart — which on a box
+            // meant to run for months is not a recovery. Still must not throw, or
+            // it would mask whatever the job actually failed with.
+            await fs.rm(dir, { recursive: true, force: true }).catch((err) => {
+                console.error('Failed to remove temp clone:', err.message);
+            });
+        }
+    });
+}
+
+// --- reading the window ----------------------------------------------------
+
+// Messages contain newlines, so records need a separator that cannot appear in one.
+const FIELD = String.fromCharCode(31);
+const RECORD = String.fromCharCode(30);
+const LOG_FORMAT =
+    ['%H', '%T', '%P', '%an', '%ae', '%aI', '%cn', '%ce', '%cI', '%B'].join(FIELD) + RECORD;
+
+function parseCommits(stdout) {
+    return stdout
+        .split(RECORD)
+        // Records start with a SHA, so stripping leading whitespace is safe. The
+        // trailing end is left alone on purpose: the last field is the raw message
+        // and its own trailing newline is part of the commit, so trimming it would
+        // change the SHA of any commit rewritten for its date alone.
+        .map((record) => record.trimStart())
+        .filter((record) => record.length)
+        .map((record) => {
+            const [sha, tree, parents, an, ae, ad, cn, ce, cd, message] = record.split(FIELD);
+
+            return {
+                sha,
+                parents: parents ? parents.split(' ').map((p) => ({ sha: p })) : [],
+                commit: {
+                    tree: { sha: tree },
+                    message,
+                    author: { name: an, email: ae, date: ad },
+                    committer: { name: cn, email: ce, date: cd },
+                },
+            };
+        });
+}
+
+/**
+ * The commits that have to be rebuilt, oldest first, read from the clone itself.
+ *
+ * Scope is derived rather than fixed: rebuilding starts at the oldest edited commit
+ * and runs to the head, because every descendant of a rewritten commit gets a new
+ * SHA whether or not it was edited. Editing only the newest commit rebuilds one;
+ * editing one 400 back rebuilds 400.
+ *
+ * @returns { commits, head } — head is the branch tip the push will lease against.
+ */
+async function readCommits({ dir, branch, editShas }) {
+    // Just SHAs, 41 bytes each, so this stays cheap even on a long history.
+    const all = (await run(['rev-list', '--reverse', branch], { cwd: dir })).trim().split('\n');
+    const known = new Set(all);
+    const missing = [...editShas].filter((sha) => !known.has(sha));
+
+    // The plan was built against commits this branch no longer contains, so the
+    // history moved under the user. Say so now rather than rewriting the wrong thing.
+    if (missing.length) {
+        throw new Error(
+            `${missing.length} edited commit(s) are no longer on ${branch}; rebuild the plan`,
+        );
+    }
+
+    const oldest = all.find((sha) => editShas.has(sha));
+
+    if (!oldest) return { commits: [], head: all[all.length - 1] };
+
+    // `<sha>^@` is "all parents of sha", so excluding it yields sha..head inclusive
+    // and degrades correctly to the whole history when sha is a root commit.
+    const stdout = await run(
+        ['log', '--reverse', `--format=${LOG_FORMAT}`, branch, '--not', `${oldest}^@`],
+        { cwd: dir },
+    );
+
+    return { commits: parseCommits(stdout), head: all[all.length - 1] };
+}
+
+// --- the rewrite -----------------------------------------------------------
+
+/**
+ * Rebuild each commit that was edited or whose parent moved, oldest first.
+ *
+ * The tree SHA is reused verbatim, which is what makes this safe: `git diff old new`
+ * is empty by construction for every rewritten commit, so a rewrite provably cannot
+ * change file content, and a metadata rewrite can never produce a merge conflict.
+ *
+ * Writes detached objects into the clone only. Nothing is applied here.
+ *
+ * @param commits GitHub REST commit objects, oldest first.
+ * @param edits   Map of original SHA -> { message, authorName, authorEmail,
+ *                authorDate, committerDate }; any field may be omitted.
+ * @returns Map of original SHA -> new SHA (unchanged commits map to themselves).
+ */
+async function rewriteCommits({ dir, commits, edits = new Map() }) {
+    const map = new Map();
+
+    for (const commit of commits) {
+        const edit = edits.get(commit.sha);
+        const originalParents = commit.parents.map((parent) => parent.sha);
+        const parents = originalParents.map((sha) => map.get(sha) ?? sha);
+        const parentsMoved = parents.some((sha, i) => sha !== originalParents[i]);
+
+        if (!edit && !parentsMoved) {
+            map.set(commit.sha, commit.sha);
+            continue;
+        }
+
+        const tree = check(SHA, commit.commit.tree.sha, 'tree sha');
+        assertShas(parents, 'parent sha');
+
+        const author = commit.commit.author;
+        const committer = commit.commit.committer;
+
+        const stdout = await run(
+            ['commit-tree', tree, ...parents.flatMap((sha) => ['-p', sha])],
+            {
+                cwd: dir,
+                // The message goes in over stdin: it is user-controlled, and stdin
+                // sidesteps both quoting and argv length limits.
+                input: edit?.message ?? commit.commit.message,
+                env: {
+                    GIT_AUTHOR_NAME: edit?.authorName ?? author.name,
+                    GIT_AUTHOR_EMAIL: edit?.authorEmail ?? author.email,
+                    GIT_AUTHOR_DATE: edit?.authorDate ?? author.date,
+                    GIT_COMMITTER_NAME: committer.name,
+                    GIT_COMMITTER_EMAIL: committer.email,
+                    GIT_COMMITTER_DATE:
+                        edit?.committerDate ?? edit?.authorDate ?? committer.date,
+                },
+            },
+        );
+
+        map.set(commit.sha, check(SHA, stdout.trim(), 'rewritten sha'));
+    }
+
+    return map;
+}
+
+/**
+ * The only step that touches the remote.
+ *
+ * One push does three things: --atomic means the restore point and the branch move
+ * land together or not at all, and --force-with-lease means the branch moves only if
+ * the remote is still exactly oldHead — checked by the server, so the "user pushed
+ * from their laptop while the tab sat open" race is genuinely closed.
+ *
+ * The explicit <ref>:<expect> lease form is required: a freshly created clone has no
+ * meaningful remote-tracking state for the bare --force-with-lease to rely on.
+ */
+async function applyRewrite({ dir, token, branch, oldHead, newHead }) {
+    check(SHA, oldHead, 'old head');
+    check(SHA, newHead, 'new head');
+
+    const backupRef = `refs/backup/${branch}-${Date.now()}`;
+
+    await run(
+        [
+            'push',
+            '--atomic',
+            `--force-with-lease=refs/heads/${branch}:${oldHead}`,
+            'origin',
+            `${oldHead}:${backupRef}`, // a create, so it needs no lease of its own
+            `${newHead}:refs/heads/${branch}`,
+        ],
+        { cwd: dir, token },
+    );
+
+    return backupRef;
+}
+
+module.exports = {
+    GitError,
+    isLeaseRejection,
+    assertGitAvailable,
+    sweepWorkRoot,
+    validateTarget,
+    overSizeBudget,
+    withRepo,
+    readCommits,
+    // Exported for tests only — jobs reach it through withRepo, which owns the clone
+    // and the cleanup. It is a pure local-object write against a directory the
+    // caller already has, so exposing it escalates nothing.
+    rewriteCommits,
+    MAX_REPO_KB,
+};
