@@ -395,13 +395,13 @@ Runs on load over the last 50 commits of the default branch. Findings are ranked
 | Author email not linked to the account | `GET /user/emails` ∩ commit author emails |
 | Vague messages | Message matches `wip`/`fix`/`update`/`asdf`-class patterns |
 | Web-editor defaults | Message matches `Update <filename>` |
-| Off-hours clustering | Author date hour ∈ 01:00–05:00, local offset |
+| Off-hours clustering | Author date hour ∈ 01:00–05:00, local offset — **clone only** |
 | Inconsistent author name | Distinct `commit.author.name` values |
 | Squash candidates | Consecutive commits with an identical single-file `files[]` |
 | No convention | Messages don't parse as Conventional Commits (opt-in) |
-| Timezone anomaly | Distinct UTC offsets in author dates |
+| Timezone anomaly | Distinct UTC offsets in author dates — **clone only** |
 
-The audit runs off REST reads and needs no clone — it is available before, and independent of, any rewrite.
+**Most of the audit runs off REST reads and needs no clone**, so it is available before, and independent of, any rewrite. The two date-shaped checks are the exception, and not by choice: REST normalizes every commit date to UTC and drops the original offset (§9), so a local hour and a set of distinct offsets are both unrecoverable from it. Those two run against `git log --format=%aI` in a clone, behind a deep scan the user asks for, rather than dragging a clone into every page load.
 
 For a backdated commit to actually register as a contribution, all of these must hold: the author email is verified on the account; it's on the default branch (or `gh-pages`); the repo is owned by the user and isn't a fork; private repos need "include private contributions" enabled; and the graph cache has caught up. The UI states these rather than letting users guess.
 
@@ -496,7 +496,7 @@ The shape of this table is the point: because nothing reaches the remote until o
 
 Still open:
 
-- **Does the REST API preserve the original UTC offset in `commit.author.date`?** §5's timezone-anomaly check and M3's timeline both read offsets, and if REST normalizes to `Z` the check is measuring nothing. The local clone can read exact offsets via `git log --date=raw` if it does, but that would make the audit depend on a clone, which §5 currently avoids. Verify before M2.
+- ~~Does the REST API preserve the original UTC offset in `commit.author.date`?~~ **No. Measured.** `nodejs/node` `0947809` is authored `10:57:18 -0500` in the raw commit; REST returns `2026-09-03T15:57:18Z`, and `GET /git/commits/:sha` returns the same. Every date comes back normalized to UTC and the original offset is gone. So the two date-shaped checks in §5 cannot run on REST, and M3's timeline cannot read offsets from it either. Both read `%aI` from the clone instead (§5).
 - Should committer date follow author date by default? (Proposed: follows unless explicitly set.) Subsumed by the above.
 - What is the disk budget, and what repo size does the pre-flight refuse at (§4.4)? Now the only ceiling on a rewrite, since the commit window is gone.
 - A commit in the window is already referenced by a merged PR — warn or hard-block?
