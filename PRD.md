@@ -18,7 +18,7 @@ These are properties of git and GitHub, not choices. Every one of them shows up 
 5. **The contribution graph is cached.** Updates take minutes, sometimes up to 24 hours.
 6. **GitHub caps content-creating requests at 80/minute and 500/hour**, separate from the 5000/hr quota. `POST /git/commits` counts against it, so a REST-based rewrite could never exceed ~500 commits/hour. **This is why the rewrite is not built on the Git Data API** (§4). It still binds the read path, which is why Octokit throttling is not optional (§3.4).
 7. **`git push` from a partial clone faults in the blobs the filter skipped.** A `--filter=blob:none` clone does contain every commit and tree and no blobs, and a metadata rewrite genuinely never reads one — but push performs a connectivity check that pulls them all back. Measured: a test repo cloned blobless at 71 KB against 670 KB full, then **grew to 686 KB during the push**. Partial clone is a pessimization here — larger than a full clone, over two round trips. The clone is therefore a plain full one (§4.1).
-8. **Which date the contribution graph buckets by — author or committer — is undocumented.** GitHub's contributions page states the email, branch, and fork requirements but not this. M3 depends on the answer. **Unverified; test before building the timeline.**
+8. **The contribution graph buckets by author date.** GitHub documents it, though not on the contributions page: "On your profile page, the author date is used to calculate when a commit was made. Whereas, in a repository, the commit date is used to calculate when a commit was made in the repository." So the profile reads `%aI` and a repo's commit list reads `%cI`, and M3's timeline edits the author date. The committer date still moves with it (§4.1) to keep the repo view consistent with the profile.
 
 ---
 
@@ -490,10 +490,13 @@ The shape of this table is the point: because nothing reaches the remote until o
 - ~~Does the rewrite preserve content?~~ **Yes, verified.** Rewritten head and backup ref had identical tree SHAs and an empty `git diff`.
 - ~~Does the atomic leased push work?~~ **Yes.** `--atomic` landed the backup ref and the branch move together; `--force-with-lease=<ref>:<sha>` was accepted with the correct expected value.
 
+**Resolved from documentation:**
+
+- ~~Does the contribution graph bucket by author date or committer date?~~ **Author date** (§1.8). GitHub's commit-troubleshooting page states it plainly, which the contributions page does not, so the planned 24-hour experiment is unnecessary and M3 is unblocked. Worth one sanity check on a real repo before the timeline ships, but not as a gate.
+
 Still open:
 
-- **Does the REST API preserve the original UTC offset in `commit.author.date`?** §5's timezone-anomaly check and M3's timeline both read offsets, and if REST normalizes to `Z` the check is measuring nothing. The local clone can read exact offsets via `git log --date=raw` if it does — but that would make the audit depend on a clone, which §5 currently avoids. Verify before M2.
-- **Does the contribution graph bucket by author date or committer date?** Undocumented (§1.8), and M3 is built on the answer. Resolve empirically before M3: throwaway repo, commits with author and committer dates deliberately diverged, wait 24h, read the graph. This blocks the milestone.
+- **Does the REST API preserve the original UTC offset in `commit.author.date`?** §5's timezone-anomaly check and M3's timeline both read offsets, and if REST normalizes to `Z` the check is measuring nothing. The local clone can read exact offsets via `git log --date=raw` if it does, but that would make the audit depend on a clone, which §5 currently avoids. Verify before M2.
 - Should committer date follow author date by default? (Proposed: follows unless explicitly set.) Subsumed by the above.
 - What is the disk budget, and what repo size does the pre-flight refuse at (§4.4)? Now the only ceiling on a rewrite, since the commit window is gone.
 - A commit in the window is already referenced by a merged PR — warn or hard-block?
