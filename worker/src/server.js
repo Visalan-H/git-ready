@@ -8,9 +8,15 @@ const express = require('express');
 const cors = require('cors');
 const { z } = require('zod');
 
-const { assertGitAvailable, sweepWorkRoot, validateTarget, overSizeBudget } = require('./git');
+const {
+    assertGitAvailable,
+    sweepWorkRoot,
+    validateTarget,
+    overSizeBudget,
+    listBackups,
+} = require('./git');
 const jobs = require('./jobs');
-const { runRewrite } = require('./run');
+const { runRewrite, runRestore } = require('./run');
 
 const app = express();
 const PORT = process.env.PORT || 8080;
@@ -46,13 +52,28 @@ const edit = z.object({
     committerDate: z.string().optional(),
 });
 
+const target = {
+    owner: z.string(),
+    repo: z.string(),
+    branch: z.string(),
+    sizeKb: z.number().nonnegative(),
+    token: z.string().min(1),
+};
+
+// git.js owns format, because it owns what reaches an argv. Running it here too
+// makes a bad target a 400 at the door rather than a failure event arriving after
+// the caller already holds a job id.
+const checkTarget = (spec, ctx) => {
+    try {
+        validateTarget(spec);
+    } catch (err) {
+        ctx.addIssue({ code: 'custom', message: err.message });
+    }
+};
+
 const jobSpec = z
     .object({
-        owner: z.string(),
-        repo: z.string(),
-        branch: z.string(),
-        sizeKb: z.number().nonnegative(),
-        token: z.string().min(1),
+        ...target,
         // Keyed by the SHA each edit applies to. The worker resolves these against
         // the clone; there is no commit list in the payload and no fixed window,
         // because rewrite scope is derived from how far back the oldest edit reaches.
@@ -60,16 +81,43 @@ const jobSpec = z
             message: 'edits must not be empty',
         }),
     })
-    // git.js owns format, because it owns what reaches an argv. Running it here too
-    // makes a bad target a 400 at the door rather than a failure event arriving
-    // after the caller already holds a job id.
-    .superRefine((spec, ctx) => {
-        try {
-            validateTarget(spec);
-        } catch (err) {
-            ctx.addIssue({ code: 'custom', message: err.message });
-        }
-    });
+    .superRefine(checkTarget);
+
+const restoreSpec = z
+    .object({
+        ...target,
+        // Only ever a ref this worker wrote. Anything else is not a restore point,
+        // and the pattern is what keeps an arbitrary ref out of the push refspec.
+        backupRef: z.string().regex(/^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/, {
+            message: 'not a restore point ref',
+        }),
+    })
+    .superRefine(checkTarget);
+
+/** Shared by both dispatch routes: size gate, job id, detached driver, 202. */
+function accept(spec, driver, res) {
+    // Distinct from a 400: the payload is fine, the repo is just too big for this
+    // box's disk. The caller relays this one to the user; a 400 is its own bug.
+    const tooLarge = overSizeBudget(spec.sizeKb);
+
+    if (tooLarge) return res.status(413).json({ error: tooLarge });
+
+    const job = jobs.create();
+
+    // Not awaited: the response carries a job id, progress goes out over the event
+    // stream, and the drivers never reject.
+    driver(job, spec);
+
+    res.status(202).json({ jobId: job.id, jobToken: job.token });
+}
+
+function badRequest(res, error) {
+    const problems = error.issues.map((issue) =>
+        [issue.path.join('.'), issue.message].filter(Boolean).join(': '),
+    );
+
+    return res.status(400).json({ error: 'Invalid job', problems });
+}
 
 app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
@@ -78,27 +126,35 @@ app.get('/health', (req, res) => {
 app.post('/jobs', requireSharedSecret, (req, res) => {
     const parsed = jobSpec.safeParse(req.body);
 
-    if (!parsed.success) {
-        const problems = parsed.error.issues.map((issue) =>
-            [issue.path.join('.'), issue.message].filter(Boolean).join(': '),
-        );
+    if (!parsed.success) return badRequest(res, parsed.error);
 
-        return res.status(400).json({ error: 'Invalid job', problems });
+    accept(parsed.data, runRewrite, res);
+});
+
+// Listing needs no clone and no disk, so it answers inline rather than as a job.
+app.post('/backups', requireSharedSecret, async (req, res) => {
+    const parsed = z
+        .object({ owner: z.string(), repo: z.string(), token: z.string().min(1) })
+        .safeParse(req.body);
+
+    if (!parsed.success) return badRequest(res, parsed.error);
+
+    try {
+        res.json({ backups: await listBackups(parsed.data) });
+    } catch (err) {
+        console.error('Failed to list restore points:', err.message);
+        res.status(502).json({ error: 'Could not read restore points' });
     }
+});
 
-    // Distinct from a 400: the payload is fine, the repo is just too big for this
-    // box's disk. The caller relays this one to the user; a 400 is its own bug.
-    const tooLarge = overSizeBudget(parsed.data.sizeKb);
+// Rolling a branch back is a force-push like any other, so it runs as a job and
+// streams on the same channel a rewrite does.
+app.post('/restores', requireSharedSecret, (req, res) => {
+    const parsed = restoreSpec.safeParse(req.body);
 
-    if (tooLarge) return res.status(413).json({ error: tooLarge });
+    if (!parsed.success) return badRequest(res, parsed.error);
 
-    const job = jobs.create();
-
-    // Not awaited: the response carries a job id, progress goes out over the event
-    // stream, and runRewrite never rejects.
-    runRewrite(job, parsed.data);
-
-    res.status(202).json({ jobId: job.id, jobToken: job.token });
+    accept(parsed.data, runRestore, res);
 });
 
 app.get('/jobs/:id', requireSharedSecret, (req, res) => {

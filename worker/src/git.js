@@ -23,6 +23,7 @@ const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
 const SHA = /^[0-9a-f]{40}$/;
 const OWNER_OR_REPO = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const BACKUP_REF = /^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 class GitError extends Error {
     constructor(subcommand, code, stderr) {
@@ -222,6 +223,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb }, fn) {
             return await fn({
                 dir,
                 readCommits: (options) => readCommits({ dir, branch, ...options }),
+                fetchRef: (ref) => fetchRef({ dir, token, ref }),
                 rewriteCommits: (options) => rewriteCommits({ dir, ...options }),
                 applyRewrite: (options) => applyRewrite({ dir, token, branch, ...options }),
             });
@@ -401,6 +403,65 @@ async function applyRewrite({ dir, token, branch, oldHead, newHead }) {
     return backupRef;
 }
 
+// --- restore points --------------------------------------------------------
+
+/**
+ * Every restore point on the remote, newest first.
+ *
+ * Reads with ls-remote, which needs no clone and no disk: it is one network round
+ * trip against a repository this box may never have cloned. That is the whole reason
+ * listing is separate from restoring.
+ *
+ * @returns [{ ref, sha, branch, createdAt }] where createdAt is the ms timestamp
+ *          applyRewrite stamped into the ref name.
+ */
+async function listBackups({ token, owner, repo }) {
+    check(OWNER_OR_REPO, owner, 'owner');
+    check(OWNER_OR_REPO, repo, 'repo');
+
+    const stdout = await run(
+        ['ls-remote', `https://github.com/${owner}/${repo}.git`, 'refs/backup/*'],
+        { cwd: WORK_ROOT, token },
+    );
+
+    return stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+            const [sha, ref] = line.split(/\s+/);
+            // applyRewrite names these `refs/backup/<branch>-<ms>`, and a branch may
+            // itself contain dashes and slashes, so the timestamp is the last
+            // segment and the branch is everything before it.
+            const cut = ref.lastIndexOf('-');
+            const createdAt = Number(ref.slice(cut + 1));
+
+            return {
+                ref,
+                sha,
+                branch: ref.slice('refs/backup/'.length, cut),
+                createdAt: Number.isFinite(createdAt) ? createdAt : null,
+            };
+        })
+        .filter((backup) => SHA.test(backup.sha) && BACKUP_REF.test(backup.ref))
+        .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+/**
+ * Fetch one backup ref into the clone and return the commit it points at.
+ *
+ * The clone was made with --single-branch, so the backup's tip is not in it yet.
+ * The fetch is cheap regardless: the backup shares all but the rewritten commits
+ * with the branch already on disk, so only those few objects travel.
+ */
+async function fetchRef({ dir, token, ref }) {
+    check(BACKUP_REF, ref, 'backup ref');
+
+    await run(['fetch', '--no-tags', 'origin', `${ref}:${ref}`], { cwd: dir, token });
+
+    return check(SHA, (await run(['rev-parse', ref], { cwd: dir })).trim(), 'backup sha');
+}
+
 module.exports = {
     GitError,
     isLeaseRejection,
@@ -409,6 +470,7 @@ module.exports = {
     validateTarget,
     overSizeBudget,
     withRepo,
+    listBackups,
     readCommits,
     // Exported for tests only — jobs reach it through withRepo, which owns the clone
     // and the cleanup. It is a pure local-object write against a directory the
