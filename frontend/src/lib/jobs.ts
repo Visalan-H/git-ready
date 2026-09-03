@@ -47,3 +47,25 @@ export function watchJob(streamUrl: string, onEvent: (event: JobEvent) => void):
 
     return () => source.close();
 }
+
+const PHASE_TEXT: Record<Phase, string> = {
+    cloning: 'Cloning the repository...',
+    rewriting: 'Rebuilding commits...',
+    pushing: 'Pushing...',
+};
+
+/** One line of plain English for any job event, shared by every screen that runs one. */
+export function describeJob(event: JobEvent): string {
+    switch (event.type) {
+        case 'progress':
+            return PHASE_TEXT[event.phase];
+        case 'done':
+            return 'Done. A restore point was saved in the same push.';
+        case 'noop':
+            return 'Nothing to do: the history already matches.';
+        case 'lease-rejected':
+            return 'The branch moved while this was running. Nothing was changed, reload and try again.';
+        case 'failed':
+            return `Failed: ${event.message}`;
+    }
+}

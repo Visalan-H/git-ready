@@ -1,0 +1,70 @@
+import type { Commit, Edits } from '../lib/github';
+
+function subject(message: string) {
+    return message.split('\n')[0];
+}
+
+/**
+ * The last screen before the force-push, in the format the user already reads faster
+ * than any table: two logs, side by side.
+ *
+ * It shows the full rewrite scope, not only the edited commits. Everything above the
+ * oldest edit gets a new SHA whether or not its message changed, and hiding that would
+ * be hiding the actual cost of the operation.
+ */
+export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits }) {
+    const editedShas = Object.keys(edits);
+
+    if (!editedShas.length) return null;
+
+    // Commits arrive newest first, so the oldest edit is the last one that has an edit.
+    const oldest = commits.map((c) => c.sha).findLastIndex((sha) => sha in edits);
+    const scope = commits.slice(0, oldest + 1);
+    const untouched = scope.length - editedShas.length;
+
+    return (
+        <div className="flex flex-col gap-2">
+            <h2 className="font-medium text-gray-900">Review</h2>
+
+            <p className="text-sm text-gray-600">
+                {scope.length} commits get a new SHA.{' '}
+                {untouched > 0 && (
+                    <>
+                        {editedShas.length} because you edited them, {untouched} because they sit
+                        on top of an edited commit and every descendant is rebuilt.{' '}
+                    </>
+                )}
+                File contents are untouched: every commit keeps its original tree.
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+                {(['before', 'after'] as const).map((side) => (
+                    <div key={side}>
+                        <p className="text-sm text-gray-500 mb-1">{side}</p>
+                        <pre className="text-xs font-mono bg-gray-50 border border-gray-200 rounded p-3 overflow-x-auto">
+                            {scope
+                                .map((commit) => {
+                                    const message =
+                                        side === 'after'
+                                            ? (edits[commit.sha]?.message ?? commit.commit.message)
+                                            : commit.commit.message;
+                                    const sha =
+                                        side === 'after'
+                                            ? '???????'
+                                            : commit.sha.slice(0, 7);
+
+                                    return `${sha}  ${subject(message)}`;
+                                })
+                                .join('\n')}
+                        </pre>
+                    </div>
+                ))}
+            </div>
+
+            <p className="text-sm text-gray-400">
+                New SHAs are unknown until the rewrite runs, which is why the right side shows
+                none.
+            </p>
+        </div>
+    );
+}
