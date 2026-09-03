@@ -1,0 +1,19 @@
+# jobs.visalan.me needs an A record pointing at this instance's RESERVED (not
+# ephemeral) public IP before Caddy can complete the ACME challenge.
+#
+# Ports 80 and 443 must be open in BOTH layers: the VCN security list AND the
+# instance's local iptables. Opening only the cloud-side rule is the classic
+# multi-day OCI failure. Port 80 is required for the HTTP-01 challenge.
+jobs.visalan.me {
+	reverse_proxy worker:8080 {
+		# -1 disables response buffering. Without it Caddy holds the whole SSE
+		# stream and delivers it as one blob at the end, which is indistinguishable
+		# from a hang for the entire duration of the clone.
+		flush_interval -1
+	}
+}
+
+# Access logging is deliberately not enabled. EventSource cannot set headers, so the
+# progress stream carries its job token in the query string — switching on a default
+# access log would write every one of those tokens to disk. If logging is ever needed
+# here, filter the `token` query parameter before turning it on.

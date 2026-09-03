@@ -1,0 +1,175 @@
+const loadEnv = require('../env');
+
+// First, and before any require that reads process.env.
+loadEnv();
+
+const crypto = require('crypto');
+const express = require('express');
+const cors = require('cors');
+const { z } = require('zod');
+
+const { assertGitAvailable, sweepWorkRoot, validateTarget, overSizeBudget } = require('./git');
+const jobs = require('./jobs');
+const { runRewrite } = require('./run');
+
+const app = express();
+const PORT = process.env.PORT || 8080;
+const HEARTBEAT_MS = 25 * 1000;
+
+app.use(express.json({ limit: '2mb' }));
+
+function safeEqual(presented, expected) {
+    const a = Buffer.from(String(presented ?? ''));
+    const b = Buffer.from(String(expected ?? ''));
+
+    // timingSafeEqual throws on a length mismatch, and a secret's length is not the
+    // secret, so short-circuiting on it leaks nothing worth having.
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function requireSharedSecret(req, res, next) {
+    const header = req.get('authorization') ?? '';
+    const presented = header.startsWith('Bearer ') ? header.slice(7) : '';
+
+    if (!safeEqual(presented, process.env.WORKER_SHARED_SECRET)) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    next();
+}
+
+const edit = z.object({
+    message: z.string().optional(),
+    authorName: z.string().optional(),
+    authorEmail: z.string().optional(),
+    authorDate: z.string().optional(),
+    committerDate: z.string().optional(),
+});
+
+const jobSpec = z
+    .object({
+        owner: z.string(),
+        repo: z.string(),
+        branch: z.string(),
+        sizeKb: z.number().nonnegative(),
+        token: z.string().min(1),
+        // Keyed by the SHA each edit applies to. The worker resolves these against
+        // the clone; there is no commit list in the payload and no fixed window,
+        // because rewrite scope is derived from how far back the oldest edit reaches.
+        edits: z.record(z.string(), edit).refine((value) => Object.keys(value).length > 0, {
+            message: 'edits must not be empty',
+        }),
+    })
+    // git.js owns format, because it owns what reaches an argv. Running it here too
+    // makes a bad target a 400 at the door rather than a failure event arriving
+    // after the caller already holds a job id.
+    .superRefine((spec, ctx) => {
+        try {
+            validateTarget(spec);
+        } catch (err) {
+            ctx.addIssue({ code: 'custom', message: err.message });
+        }
+    });
+
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok' });
+});
+
+app.post('/jobs', requireSharedSecret, (req, res) => {
+    const parsed = jobSpec.safeParse(req.body);
+
+    if (!parsed.success) {
+        const problems = parsed.error.issues.map((issue) =>
+            [issue.path.join('.'), issue.message].filter(Boolean).join(': '),
+        );
+
+        return res.status(400).json({ error: 'Invalid job', problems });
+    }
+
+    // Distinct from a 400: the payload is fine, the repo is just too big for this
+    // box's disk. The caller relays this one to the user; a 400 is its own bug.
+    const tooLarge = overSizeBudget(parsed.data.sizeKb);
+
+    if (tooLarge) return res.status(413).json({ error: tooLarge });
+
+    const job = jobs.create();
+
+    // Not awaited: the response carries a job id, progress goes out over the event
+    // stream, and runRewrite never rejects.
+    runRewrite(job, parsed.data);
+
+    res.status(202).json({ jobId: job.id, jobToken: job.token });
+});
+
+app.get('/jobs/:id', requireSharedSecret, (req, res) => {
+    const job = jobs.get(req.params.id);
+
+    if (!job) return res.status(404).json({ error: 'No such job' });
+
+    res.json({ jobId: job.id, status: job.status, events: job.events });
+});
+
+// The one browser-facing route, so the only one that needs CORS.
+app.get('/jobs/:id/events', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
+    const job = jobs.get(req.params.id);
+
+    // 404 rather than 401: a wrong guess should not confirm the job exists.
+    if (!job || !safeEqual(req.query.token, job.token)) {
+        return res.status(404).json({ error: 'No such job' });
+    }
+
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        // Caddy sets flush_interval -1, but this is the header every other proxy
+        // reads, and one buffering hop turns a live stream into a single blob.
+        'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+
+    // Started before subscribing: an already-finished job ends the response during
+    // subscribe, and a heartbeat created after that would tick against a closed one.
+    const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
+
+    const write = (event) => {
+        if (!event) {
+            clearInterval(heartbeat);
+            return res.end();
+        }
+
+        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    };
+
+    const unsubscribe = jobs.subscribe(job, write);
+
+    res.on('close', () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+    });
+});
+
+// Without this Express renders its default handler, which ships a full stack trace —
+// absolute paths and dependency versions — to whoever made the request.
+app.use((err, req, res, next) => {
+    console.error('Unhandled error:', err.message);
+
+    if (res.headersSent) return next(err);
+
+    res.status(500).json({ error: 'Internal server error' });
+});
+
+async function start() {
+    const version = await assertGitAvailable();
+    // Anything under the work root at boot is debris from a crash.
+    await sweepWorkRoot();
+
+    app.listen(PORT, () => {
+        console.log(`${version} · worker running on http://localhost:${PORT}`);
+    });
+}
+
+start().catch((err) => {
+    console.error('Startup failed:', err.message);
+    process.exit(1);
+});
