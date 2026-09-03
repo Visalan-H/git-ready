@@ -1,70 +1,116 @@
 const crypto = require('crypto');
-const { buildAuthorizeUrl, exchangeCodeForToken, revokeToken } = require('../utils/githubOAuth');
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+const { encrypt } = require('../services/crypto');
+const { revokeStoredToken } = require('../services/github');
+const {
+    buildAuthorizeUrl,
+    exchangeCodeForToken,
+    fetchGitHubUser,
+} = require('../utils/githubOAuth');
 const {
     STATE_COOKIE,
-    TOKEN_COOKIE,
+    JWT_COOKIE,
     setStateCookie,
-    setTokenCookie,
+    setJwtCookie,
     clearCookie,
 } = require('../utils/cookies');
 
-// Send the user to GitHub, carrying a random `state` we can recognise later.
-function startLogin(req, res) {
+function failLogin(res, message) {
+    res.redirect(`${process.env.FRONTEND_URL}/?error=${encodeURIComponent(message)}`);
+}
+
+function githubUrl(req, res) {
     const state = crypto.randomBytes(16).toString('hex');
     setStateCookie(res, state);
     res.redirect(buildAuthorizeUrl(state));
 }
 
-// GitHub sends the user back here with a code. Swap it for a token, store the
-// token in an httpOnly cookie, and hand the user back to the frontend.
 async function callback(req, res) {
+    if (req.query.error) {
+        return failLogin(res, req.query.error_description || req.query.error);
+    }
+
     const { code, state } = req.query;
     const savedState = req.cookies[STATE_COOKIE];
     clearCookie(res, STATE_COOKIE);
 
-    if (!code || !state || state !== savedState) {
-        return res.status(400).json({ error: 'invalid_state' });
+    if (!code || !state || !savedState || state !== savedState) {
+        return failLogin(res, 'Invalid state or code parameter');
     }
 
     try {
         const tokenData = await exchangeCodeForToken(code);
 
         if (tokenData.error) {
-            return res.status(400).json({ error: tokenData.error });
+            return failLogin(res, tokenData.error_description || tokenData.error);
         }
 
-        setTokenCookie(res, tokenData.access_token);
-        res.redirect(process.env.FRONTEND_URL);
+        const profile = await fetchGitHubUser(tokenData.access_token);
+
+        const user = await User.findOneAndUpdate(
+            { githubId: String(profile.id) },
+            {
+                githubId: String(profile.id),
+                username: profile.login,
+                email: profile.email,
+                avatarUrl: profile.avatar_url,
+                accessToken: encrypt(tokenData.access_token),
+            },
+            { upsert: true, new: true },
+        );
+
+        const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+        setJwtCookie(res, token);
+
+        res.redirect(`${process.env.FRONTEND_URL}/dashboard`);
     } catch (err) {
-        res.status(502).json({ error: 'github_token_exchange_failed' });
+        console.error('GitHub sign-in failed:', err.message);
+        failLogin(res, 'Internal server error during GitHub sign-in');
     }
 }
 
-// The frontend calls this on load to read the token into memory.
-function getSession(req, res) {
-    const token = req.cookies[TOKEN_COOKIE];
-
-    if (!token) {
-        return res.status(401).json({ error: 'not_authenticated' });
-    }
-
-    res.json({ access_token: token });
+function me(req, res) {
+    const { _id, githubId, username, email, avatarUrl, createdAt } = req.user;
+    res.json({ id: _id, githubId, username, email, avatarUrl, createdAt });
 }
 
-// Tokens never expire by themselves, so logging out revokes at GitHub too.
-async function endSession(req, res) {
-    const token = req.cookies[TOKEN_COOKIE];
-    clearCookie(res, TOKEN_COOKIE);
-
+/**
+ * Ends the browser session and kills the credential. Revocation is best-effort:
+ * a GitHub-side failure must not trap the user in a session they asked to leave, so
+ * we log and still clear the cookie. The account record survives — logging back in
+ * just mints a fresh token via the callback's upsert.
+ */
+async function logout(req, res) {
     try {
-        if (token) await revokeToken(token);
+        await revokeStoredToken(req.user.accessToken);
     } catch (err) {
-        // The cookie is already gone; a failed revoke should not block logout.
-        // Log the message only - the full error carries the client secret.
-        console.error('Token revoke failed:', err.message);
+        console.error('Failed to revoke token at GitHub during logout:', err.message);
     }
 
-    res.status(204).end();
+    clearCookie(res, JWT_COOKIE);
+    res.json({ message: 'Logged out' });
 }
 
-module.exports = { startLogin, callback, getSession, endSession };
+/**
+ * The account-deletion version: revoke at GitHub, then drop the account.
+ *
+ * Revoke first here, same as logout — a record whose token we failed to revoke can be
+ * retried; a token we can no longer find because we deleted its record first is
+ * force-push authority we have lost the ability to kill.
+ */
+async function disconnect(req, res) {
+    try {
+        await revokeStoredToken(req.user.accessToken);
+    } catch (err) {
+        console.error('Failed to revoke token at GitHub:', err.message);
+        return res.status(502).json({ error: 'Could not revoke access at GitHub' });
+    }
+
+    await User.deleteOne({ _id: req.user._id });
+    clearCookie(res, JWT_COOKIE);
+
+    res.json({ message: 'Disconnected' });
+}
+
+module.exports = { githubUrl, callback, me, logout, disconnect };

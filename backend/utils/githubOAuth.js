@@ -2,10 +2,12 @@ const axios = require('axios');
 
 const AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 const TOKEN_URL = 'https://github.com/login/oauth/access_token';
+const USER_URL = 'https://api.github.com/user';
 
-// Force-pushing to private repos needs `repo`. Use `public_repo` instead if you
-// only ever clean up public repos - it is a much narrower grant.
-const SCOPE = 'repo';
+// `repo` is read + force-push on every repo the user owns, which is already the
+// widest grant this app can justify. It never deletes a repository, so `delete_repo`
+// is not requested.
+const SCOPE = 'repo,user:email';
 
 function buildAuthorizeUrl(state) {
     const url = new URL(AUTHORIZE_URL);
@@ -17,19 +19,35 @@ function buildAuthorizeUrl(state) {
 }
 
 async function exchangeCodeForToken(code) {
-    const { data } = await axios.post(TOKEN_URL, {
-        client_id: process.env.GITHUB_CLIENT_ID,
-        client_secret: process.env.GITHUB_CLIENT_SECRET,
-        code,
-        redirect_uri: process.env.GITHUB_CALLBACK_URL,
-    }, {
-        headers: { Accept: 'application/json' },
+    const { data } = await axios.post(
+        TOKEN_URL,
+        {
+            client_id: process.env.GITHUB_CLIENT_ID,
+            client_secret: process.env.GITHUB_CLIENT_SECRET,
+            code,
+            redirect_uri: process.env.GITHUB_CALLBACK_URL,
+        },
+        { headers: { Accept: 'application/json' } },
+    );
+    return data;
+}
+
+async function fetchGitHubUser(accessToken) {
+    const { data } = await axios.get(USER_URL, {
+        headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Accept: 'application/vnd.github+json',
+        },
     });
     return data;
 }
 
-// OAuth App tokens never expire on their own, so logging out must revoke.
-async function revokeToken(token) {
+/**
+ * Revoke the grant at GitHub so logout kills the credential, not just the session.
+ * Lives here rather than in services/github.js because it authenticates with the
+ * client secret — HTTP Basic, client_id as username — not with the user's token.
+ */
+async function revokeToken(accessToken) {
     await axios.delete(
         `https://api.github.com/applications/${process.env.GITHUB_CLIENT_ID}/token`,
         {
@@ -37,9 +55,10 @@ async function revokeToken(token) {
                 username: process.env.GITHUB_CLIENT_ID,
                 password: process.env.GITHUB_CLIENT_SECRET,
             },
-            data: { access_token: token },
+            headers: { Accept: 'application/vnd.github+json' },
+            data: { access_token: accessToken },
         },
     );
 }
 
-module.exports = { buildAuthorizeUrl, exchangeCodeForToken, revokeToken };
+module.exports = { buildAuthorizeUrl, exchangeCodeForToken, fetchGitHubUser, revokeToken };
