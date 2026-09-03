@@ -49,6 +49,9 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │  POST /api/repos/:o/:r/rewrite ───►│  pre-flight, then dispatch (§2.2)
   │                                    │  body: { branch, edits }  ← no commit list
   │                                    │  202 { jobId, streamUrl }
+  │  GET  /api/repos/:o/:r/backups ───►│  restore points, newest first
+  │  POST /api/repos/:o/:r/restore ───►│  roll the branch back to one (§4.5)
+  │                                    │  202 { jobId, streamUrl }
   │                                    │
   │                                    ├── Octokit (reads) ──────► api.github.com
   │                                    │     GET /user/repos               (repo picker)
@@ -59,6 +62,8 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │                                    │     GET /user/emails              (the email audit check)
   │                                    │
   │                                    ├── POST /jobs ───────────► the worker, below
+  │                                    │     POST /restores  (roll back)
+  │                                    │     POST /backups   (list; no clone)
   │                                    │     bearer: WORKER_SHARED_SECRET
   │                                    │     body carries the decrypted token
   │                                    │
@@ -71,6 +76,7 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │  ◄───── phase events ──────────────┤  no Vercel hop in the live path
   │                                    │
   │                                    └── git (writes) ─────────► github.com over HTTPS
+  │                                          ls-remote refs/backup/*  (list, no clone)
   │                                          clone --bare --single-branch --no-tags
   │                                          commit-tree × N        (local, no network)
   │                                          push --atomic --force-with-lease
@@ -157,7 +163,7 @@ worker/                           → Oracle A1, arm64, Docker. Disk and subproc
   src/server.js                   POST /jobs, GET /jobs/:id/events (SSE), boot checks
   src/git.js                      every git subprocess: clone, commit-tree, push
   src/jobs.js                     in-memory job registry: create/publish/subscribe
-  src/run.js                      drives one rewrite, publishing phase events
+  src/run.js                      drives one rewrite or restore, publishing phase events
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
   docker-compose.yml              caddy + worker + ballast
@@ -167,6 +173,7 @@ frontend/src/
   components/             UI
   lib/auth.ts             session lifecycle
   lib/github.ts           calls to this app's API — never to api.github.com
+  lib/jobs.ts             one EventSource per job; straight to the worker
 ```
 
 The rules:
@@ -360,6 +367,23 @@ Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the u
 
 Gating the apply button: branch protection status, signed commits in the window, open PRs targeting the branch, fork/collaborator count, and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
 
+
+### 4.5 Restoring
+
+Rolling a branch back is the same push in the other direction, so it reuses the same code rather than growing a second write path.
+
+**Listing costs one round trip and no clone.** `git ls-remote <url> 'refs/backup/*'` reads the restore points straight off the remote, which is why `POST /backups` on the worker answers inline instead of becoming a job. The ref name carries everything the panel shows: `refs/backup/<branch>-<ms>`, parsed back by taking the last dash as the split so a branch containing dashes or slashes survives the round trip.
+
+**Restoring runs as a job**, on the same stream a rewrite uses. The worker clones the branch, reads the tip to lease against, fetches the chosen backup ref, and hands the pair to the same `applyRewrite` from §4.2. Three properties fall out of that reuse:
+
+- The rollback **cuts a restore point of its own** before it moves the branch, because that is what `applyRewrite` does. Undoing an undo is the same operation again.
+- It **leases against the tip read from the clone**, not against whatever the browser last listed. A restore started from a stale panel is rejected by the server, not applied.
+- Restoring to where the branch already is **pushes nothing**. Same `noop` path as a rewrite with no effective edits.
+
+The fetch is cheap despite the clone being `--single-branch`: a restore point shares everything but the rewritten commits with the branch already on disk, so only those few objects travel.
+
+**Verified against a local remote:** the round trip lands the branch back on the original commit, keeps the pre-restore state as a second restore point, and a push whose lease no longer matches fails with `stale info`, which is what `isLeaseRejection` matches on.
+
 ---
 
 ## 5. Audit engine
@@ -410,6 +434,8 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Disk full mid-clone | Same as above; the startup sweep catches anything a hard kill leaves |
 | Concurrency cap reached | Queue the request behind the cap or refuse with a retry hint — never clone anyway |
 | Branch protected | Block. Explain. Never offer to disable the rule. |
+| Restore point list is stale | The restore leases against the tip read from the clone, so a rollback built on a stale list is rejected. Re-list and retry |
+| Restore target is already the branch tip | No push. Nothing to move, and no reason to cut another restore point |
 | Head moved since the plan was built | The `--force-with-lease` is rejected by the server; nothing moved. Re-fetch, rebuild the plan |
 | Push rejected for any other reason | Nothing moved — the push is atomic. Report GitHub's message verbatim |
 | 401 mid-job | Nothing was pushed. Re-auth and re-run; the job is cheap to repeat |

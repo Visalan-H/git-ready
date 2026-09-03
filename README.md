@@ -48,6 +48,7 @@ Git makes the two most-regretted parts of a commit — its **message** and its *
 Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 
 - **The restore point lands in the same push as the rewrite** — `refs/backup/<branch>-<timestamp>`, in your repo. The push is atomic: both refs move or neither does, so there is no moment where your history has changed and the backup doesn't exist yet. Rolling back is one click.
+- **Rolling back is itself undoable.** A restore saves the state it replaced as a new restore point before it moves anything, so changing your mind twice costs nothing.
 - **Nothing applies until the last step.** The rewrite happens in a throwaway clone on the server; a failure or a closed tab leaves nothing half-applied and nothing to undo.
 - **Head-moved detection.** If you pushed from your laptop while the tab sat open, the rewrite is rejected — Git-Ready pushes with `--force-with-lease`, so GitHub itself verifies your branch hasn't moved. It isn't a hopeful re-read that a race could slip through.
 - **Your file contents are never touched.** Only message and timestamp fields are rebuilt; every commit keeps its original tree, so a rewrite provably cannot change a single line of your code.
@@ -65,13 +66,16 @@ Copy throughout says *fix*, *correct*, *clean up*. Never *boost* or *improve you
 
 ## Status
 
-Early. Auth and repo selection work end to end, and the rewrite engine is built and
-tested against real repositories — it just has no route calling it yet.
+Early, but the dangerous half is done. Login, repo selection, and undo work end to
+end: you can list every restore point in a repo and roll a branch back to one, from
+the browser, with a live progress stream. The rewrite engine underneath is built and
+tested, and the API route that dispatches it exists. What it still lacks is a screen
+to build the edits with.
 
 | Milestone | |
 |---|---|
 | **M0** — Auth: OAuth round-trip, session, logout, disconnect+revoke, repo list | ✅ done |
-| **M1** — Read path, worker + dispatch, restore points, restore UI | 🚧 read path + worker done; restore UI next |
+| **M1** — Read path, worker + dispatch, restore points, restore UI | ✅ done |
 | **M2** — First safe write: edit one message, apply, review, undo | |
 | **M3** — Dates: timeline, drag, `+5:30`, live heatmap preview | |
 | **M4** — LLM message suggestions with the diff pane | |
