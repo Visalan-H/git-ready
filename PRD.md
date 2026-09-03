@@ -3,7 +3,7 @@
 Architecture and implementation reference. Product positioning lives in [README.md](./README.md).
 
 **Owner:** Visalan H
-**Status:** M0 done, M1 in progress
+**Status:** M0 and M1 done, M2 next
 
 ---
 
@@ -430,7 +430,7 @@ The shape of this table is the point: because nothing reaches the remote until o
 | # | Deliverable | Gate | Status |
 |---|---|---|---|
 | M0 | OAuth round-trip, session, logout, disconnect+revoke | Login works, token never reaches the browser | ✅ done |
-| M1 | Repo picker, commit fetch, **`worker/src/git.js` + restore points + restore UI** | Can clone, snapshot, and roll back before any edit exists | 🚧 picker, fetch, worker + dispatch done; restore UI outstanding |
+| M1 | Repo picker, commit fetch, **`worker/src/git.js` + restore points + restore UI** | Can clone, snapshot, and roll back before any edit exists | ✅ done |
 | M2 | Audit engine + cards (email check first), message editing, review, apply | End-to-end on the highest-value finding | |
 | M3 | Timeline scrubber, shift/snap/redistribute, heatmap preview | The headline date feature | |
 | M4 | LLM message suggestions with diff pane | The differentiator | |
