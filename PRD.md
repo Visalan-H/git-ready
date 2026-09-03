@@ -1,0 +1,475 @@
+# Git-Ready — Technical Design
+
+Architecture and implementation reference. Product positioning lives in [README.md](./README.md).
+
+**Owner:** Visalan H
+**Status:** M0 done, M1 in progress
+
+---
+
+## 1. Constraints that shape the design
+
+These are properties of git and GitHub, not choices. Every one of them shows up in the architecture below.
+
+1. **Commits are immutable.** A SHA hashes `tree + parents + message + author + committer + both dates`. Change any field and you get a new commit — and every descendant's SHA changes too. Every edit therefore ends in a force-push.
+2. **Signatures cannot survive a rewrite.** Re-signing needs a private key this app will never hold. Verified commits become unverified.
+3. **Protected branches reject force-pushes.** Detect and explain; never offer to disable the rule.
+4. **Old commits persist** in existing clones and forks, reachable by direct SHA URL until GitHub garbage-collects. This is not a deletion tool.
+5. **The contribution graph is cached.** Updates take minutes, sometimes up to 24 hours.
+6. **GitHub caps content-creating requests at 80/minute and 500/hour**, separate from the 5000/hr quota. `POST /git/commits` counts against it, so a REST-based rewrite could never exceed ~500 commits/hour. **This is why the rewrite is not built on the Git Data API** (§4). It still binds the read path, which is why Octokit throttling is not optional (§3.4).
+7. **`git push` from a partial clone faults in the blobs the filter skipped.** A `--filter=blob:none` clone does contain every commit and tree and no blobs, and a metadata rewrite genuinely never reads one — but push performs a connectivity check that pulls them all back. Measured: a test repo cloned blobless at 71 KB against 670 KB full, then **grew to 686 KB during the push**. Partial clone is a pessimization here — larger than a full clone, over two round trips. The clone is therefore a plain full one (§4.1).
+8. **Which date the contribution graph buckets by — author or committer — is undocumented.** GitHub's contributions page states the email, branch, and fork requirements but not this. M3 depends on the answer. **Unverified; test before building the timeline.**
+
+---
+
+## 2. System architecture
+
+The rewrite runs **server-side, against a local clone**. The GitHub access token never reaches the browser: it is encrypted at rest in MongoDB, and the browser holds only a JWT session cookie that references the user record.
+
+**The server is two services.** A stateless API on Vercel owns everything that needs the database — OAuth, sessions, REST reads — and a single always-on worker on Oracle owns everything that needs a disk and a subprocess. They share no configuration and no database; the API dispatches a job over HTTPS and the browser watches its progress on a stream from the worker directly. See §2.2 for why the boundary is where it is.
+
+**Decision: server-side over browser-side.** The browser-side alternative — hand the token to JS and drive Octokit from the tab — needs no database and spends the user's own rate limit, but an OAuth App token never expires (§3), so anything that leaks one grants permanent force-push on every repo the user owns, with no way to revoke short of the user noticing. A session pointer into the database is revocable: delete the record and the session dies. That single property decides it. The cost is accepted deliberately: the database becomes the highest-value asset in the system, and §3.2 hardens accordingly. A local-git rewrite also *requires* a server — there is no clone in a browser tab — so this decision and §4 now reinforce each other.
+
+```
+React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
+  │                                    │
+  │  GET  /api/auth/github/url ───────►│  redirect to github.com/login/oauth/authorize
+  │                                    │
+  │  ◄──── redirect ───── GET /api/auth/github/callback
+  │                                    │  exchange code (needs client secret)
+  │                                    │  upsert User { githubId, encrypted accessToken }
+  │                                    │  set httpOnly JWT cookie
+  │                                    │
+  │  GET  /api/auth/me ───────────────►│  JWT ──► User (token stays server-side)
+  │  POST /api/auth/logout ───────────►│  clear cookie only — session ends, token doesn't
+  │  POST /api/auth/disconnect ───────►│  revoke at GitHub, delete User, clear cookie
+  │  GET  /api/repos ─────────────────►│
+  │  GET  /api/repos/:o/:r/commits ───►│  for the UI only; the rewrite reads its
+  │                                    │  own clone, not this
+  │  POST /api/repos/:o/:r/rewrite ───►│  pre-flight, then dispatch (§2.2)
+  │                                    │  body: { branch, edits }  ← no commit list
+  │                                    │  202 { jobId, streamUrl }
+  │                                    │
+  │                                    ├── Octokit (reads) ──────► api.github.com
+  │                                    │     GET /user/repos               (repo picker)
+  │                                    │     GET /repos/:o/:r              (size pre-flight)
+  │                                    │     GET /repos/:o/:r/commits      (the window)
+  │                                    │     GET /repos/:o/:r/commits/:sha (patch, for suggestions)
+  │                                    │     GET /repos/:o/:r/branches/:b  (protection pre-flight)
+  │                                    │     GET /user/emails              (the email audit check)
+  │                                    │
+  │                                    ├── POST /jobs ───────────► the worker, below
+  │                                    │     bearer: WORKER_SHARED_SECRET
+  │                                    │     body carries the decrypted token
+  │                                    │
+  │                                    └── message suggestions ──► LLM endpoint (key never ships)
+
+
+                                    Oracle A1 — worker (Docker), jobs.visalan.me
+  │                                    │
+  │  GET /jobs/:id/events?token= ─────►│  SSE progress. Straight from the browser:
+  │  ◄───── phase events ──────────────┤  no Vercel hop in the live path
+  │                                    │
+  │                                    └── git (writes) ─────────► github.com over HTTPS
+  │                                          clone --bare --single-branch --no-tags
+  │                                          commit-tree × N        (local, no network)
+  │                                          push --atomic --force-with-lease
+```
+
+**Reads go over REST, writes go over git.** REST is the better read API — it returns parsed commit metadata, patches, branch protection, and verified-email lists that git does not expose. Git is the better write path, for the reasons in §4.
+
+### 2.1 Hosting
+
+**Oracle Cloud Always Free** — Ampere A1, **2 OCPU / 12 GB**, 200 GB block storage, 10 TB/month outbound. Inbound is unmetered, which is the direction clones travel.
+
+⚠️ **Oracle halved the A1 allowance on 15 June 2026** — it was 4 OCPU / 24 GB — with no public announcement. Reporting also indicates that a terminated instance cannot be recreated above the new limit, so an over-limit instance that stops for any reason is permanently capped. Sourcing on whether there is a hard termination deadline is contradictory: some accounts report emails naming 18 August 2026, while InfoQ reports Oracle gave no formal deadline at all. Treat 2/12 as the real ceiling and verify the running shape against it directly.
+
+**The worker is the only thing on this box.** The API moved to Vercel, which is free, stateless, and a better fit for OAuth round-trips than a VM that has to be kept alive artificially. What is left here is exactly the workload that justified the hardware: clone, rewrite, push. Nothing on this box reads the database or holds an encryption key (§2.2).
+
+**The API deploys to Vercel with no configuration at all.** Vercel recognises `server.js` as an Express entry point and turns the whole app into one function: no `api/` directory, no `vercel.json`, and no split between an app module and a boot module. The entry file may either export the app or simply call `app.listen`, and it calls `listen` — so one unguarded line serves both the deployment and `bun server.js`, and there is nothing to branch on.
+
+Two platform behaviours follow from being one function: `express.static()` is ignored (static assets must live in `public/`, and none do), and an error reaching Express's default handler leaves the function in an undefined state instead of letting Vercel discard and reset it — hence the terminal error middleware at the bottom of `server.js`.
+
+**A1 is arm64**, which constrains the image, not the design: every container in `worker/docker-compose.yml` must resolve for `linux/arm64`. Building on the instance itself avoids the question; cross-building from an x86 machine needs `--platform linux/arm64`.
+
+**Decision: Oracle over a managed free tier.** Once the rewrite is a local git operation, hosting stops being a question of failure modes and becomes a question of hardware. The workload clones repositories, writes objects, and pushes — it wants CPU, RAM, and disk. Render's free tier offers 0.1 CPU / 512 MB with a 15-minute spin-down and a 30–60s cold start on the next request; that is roughly a tenth of a core for the one thing this app actually does, plus a minute of dead air before every session. Fly.io and Railway land closer on hardware but not on price. Even after the halving, 2 OCPU / 12 GB is roughly twenty times the compute and twenty times the memory, with real disk attached — the decision is not close enough for the cut to change it.
+
+**Disk is the only constraint the rewrite actually spends**, and it is not scarce: 200 GB total, of which ~150 GB is free once a 50 GB boot volume is taken. Against that, two concurrent jobs at the 512 MB repo cap peak at 1 GB. This is what settles the clone strategy in §4.1 — there is nothing to optimize for. Outbound transfer is irrelevant here too: the push sends only new commit objects, and the clone is inbound.
+
+Three consequences to design around:
+
+| | |
+|---|---|
+| **Idle reclamation** | Handled, see below. |
+| **Single VM** | No failover. The box is a single point of failure, and TLS, patching, supervision, log rotation, and backups are now owned. |
+| **Disk is now stateful during a job** | Temp clones must be quota-checked, concurrency-capped, and removed on every exit path including failure (§4.3). |
+
+**Idle reclamation.** Oracle deems an Always Free instance idle only if, over a 7-day window, **all three** hold: CPU p95 < 20%, network < 20%, and memory < 20% (the memory criterion applies to A1 shapes only). The conditions are ANDed, so only one has to be broken.
+
+**Decision: break the memory criterion, not the CPU one.** A resident-memory ballast of ~2.5 GB against the 12 GB allocation holds memory utilization above 20% permanently at **zero CPU cost**. The widely-circulated alternative — a cron job burning CPU — has to sustain roughly 0.8 OCPU continuously to move a 7-day 95th percentile, forever, to achieve the same thing. The ballast must be *touched*, not merely allocated, or it will not show as resident, and the Oracle Cloud Agent monitoring plugin must be enabled for the metric to be reported at all.
+
+This is an inference from Oracle's documented criteria rather than an Oracle-endorsed technique, so treat it as load-bearing-but-unwarranted: monitor the instance's reported metrics rather than assuming the ballast is working.
+
+**Upgrading to Pay As You Go was considered and rejected.** It is widely reported to exempt an account from idle reclamation entirely, but Oracle's Always Free documentation does not actually say so — the page addresses only billing after upgrade. Adopting it would mean putting a card on file against an undocumented benefit, with real overage-billing exposure if anything ever drifts past the Always Free limits. The ballast achieves the same outcome with no billing relationship. Revisit if the ballast proves unreliable.
+
+Separately, accounts idle 30+ days are eligible for suspension independent of instance reclamation.
+
+### 2.2 Synchronous, across two boxes
+
+**M1–M5 run synchronously** in the sense that matters: the user is present, progress streams, no work is queued, and nothing executes while the tab is closed. What changed is *where* — the job runs on the worker rather than inside the API request, because the API is now serverless and has neither the disk nor the duration for a clone.
+
+The local rewrite removed the reason a queue was ever on the roadmap. There is no 80/min pacing, no `Retry-After` backoff, no 500/hour ceiling, and therefore no job that must be spread across hours. A metadata rewrite is a clone plus one `commit-tree` invocation per rebuilt commit plus one push — the clone dominates, and the rewrite itself is milliseconds. There is no execution-time limit to escape on the worker, and holding the user present through a force-push matches the product's safety posture: the `beforeunload` guard and the live progress view both depend on the tab being open.
+
+The handoff is deliberately thin:
+
+```
+POST /api/repos/:o/:r/rewrite      →  Vercel: size pre-flight, decrypt the token,
+                                       POST /jobs { branch, edits }
+                                    ←  202 { jobId, streamUrl }
+GET  jobs.visalan.me/jobs/:id/events   →  the browser streams from the worker directly
+```
+
+**Decision: the API decrypts, and sends the plaintext token in the job payload.** The alternative — give the worker `ENCRYPTION_KEY` and let it decrypt, or read Mongo itself — sounds safer and is not. Either way a usable token reaches the box, because `git push` has to authenticate; the only question is what an attacker who owns the box also gets. With the key there, they get every token in the database, past and future, and the recovery is a key rotation that makes every stored token undecryptable and logs out every user. Without it, they get the tokens of users who happen to run a job during the intrusion, and eviction ends it. Encrypting the payload buys nothing when the key travels to the same destination — and TLS already covers the wire.
+
+**This is what unblocks the split.** The reason a queue was previously deferred was that *"a queue means jobs execute with the user absent, which requires the encryption key to sit on an always-on worker capable of force-pushing to every repo of every user unsupervised."* Both halves of that are answered rather than accepted: the key never leaves Vercel, and jobs still only run with the user present. A queue — jobs executing unattended — remains deferred on exactly the original grounds.
+
+**The clone is still the latency floor**, and it is front-loaded. The worker publishes `cloning` before the clone starts, not after, and the browser replays any events it missed when it attaches — a fast clone must not finish before anyone is listening.
+
+### 2.3 Repository layout
+
+```
+backend/                          → Vercel, zero config. Stateless, no disk, no subprocess.
+  server.js                       the whole app, and the Vercel entry point; one listen serves both
+  db.js                           one cached mongoose connection per warm instance
+  env.js                          boot-time env validation, called first by server.js
+  routes/                         URL → controller mapping only
+  controllers/                    request/response handling
+  middleware/auth.js              JWT → User, populates req.user
+  models/User.js                  the only schema
+  services/crypto.js              encrypt/decrypt of the access token
+  services/github.js              every authenticated call to api.github.com
+  services/worker.js              every call to the worker; the only other decrypt() site
+  utils/githubOAuth.js            every outbound call to GitHub's OAuth endpoints
+  utils/cookies.js                one definition of the cookie flags
+
+worker/                           → Oracle A1, arm64, Docker. Disk and subprocesses.
+  env.js                          two vars, and the shortness is the invariant
+  src/server.js                   POST /jobs, GET /jobs/:id/events (SSE), boot checks
+  src/git.js                      every git subprocess: clone, commit-tree, push
+  src/jobs.js                     in-memory job registry: create/publish/subscribe
+  src/run.js                      drives one rewrite, publishing phase events
+  ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
+  Caddyfile                       TLS termination; flush_interval -1 for SSE
+  docker-compose.yml              caddy + worker + ballast
+
+frontend/src/
+  App.tsx                 session state machine
+  components/             UI
+  lib/auth.ts             session lifecycle
+  lib/github.ts           calls to this app's API — never to api.github.com
+```
+
+The rules:
+
+- **No call to `api.github.com` outside `services/github.js`**, and none to GitHub's OAuth endpoints outside `utils/githubOAuth.js`. Both handle the token or the client secret.
+- **No `res.cookie` outside `utils/cookies.js`.**
+- **No `decrypt()` outside `services/github.js` and `services/worker.js`.** These are the only two modules that spend the token.
+- **No `git` subprocess outside `worker/src/git.js`**, and every one of them spawned with an argument array — never a shell string (§4.3). `backend/` requires `child_process` nowhere at all, which is the check worth running.
+- **Nothing under `worker/` may require mongoose, jsonwebtoken, or `crypto.js`**, or read `MONGODB_URI` / `ENCRYPTION_KEY`. The worker's `env.js` is the enforcement point: if either name ever appears in its `REQUIRED`, §2.2's argument has quietly stopped holding.
+- **Never log the axios error object in `services/worker.js`.** Its `config.data` is the job payload, and the job payload holds a decrypted token. Same rule as `githubOAuth.js` (§3.3), same reason.
+- **The frontend never talks to `api.github.com`.** If it needs GitHub data, the backend proxies it.
+
+---
+
+## 3. Authentication
+
+**Decision: GitHub OAuth App**, web application flow.
+
+The alternative — a GitHub App — grants per-repository access with 8-hour tokens and refresh tokens, which is the stronger security posture. It was rejected because the installation flow (`/apps/<slug>/installations/new`, then reconciling installations against repos) is a significant amount of UX and code for a single-user tool. The tradeoffs accepted:
+
+| | Consequence | Mitigation |
+|---|---|---|
+| Scope is `repo` | Read + force-push on **every** repo the user owns | Repo picker lists owned repos only; `public_repo` is a one-line change for a public-only build |
+| Tokens never expire | A leaked token is valid forever | Token never leaves the server; encrypted at rest; disconnect revokes at GitHub and deletes the record |
+| No refresh token | Nothing to rotate | n/a — the token itself is long-lived |
+
+### 3.1 Flow
+
+```
+1. GET /api/auth/github/url
+     crypto.randomBytes(16) → state
+     state → httpOnly cookie (10 min)
+     302 → github.com/login/oauth/authorize?client_id&redirect_uri&scope&state
+
+2. GET /api/auth/github/callback?code&state
+     compare state against the cookie, then clear it   ← CSRF check
+     POST github.com/login/oauth/access_token          ← needs client secret
+     GET  api.github.com/user                          ← profile
+     upsert User { githubId, username, encrypt(access_token) }
+     jwt.sign({ userId }) → httpOnly cookie (7d)
+     302 → FRONTEND_URL/dashboard
+
+3. GET /api/auth/me
+     JWT → User → public profile fields. Never the token.
+
+4. POST /api/auth/logout
+     clear cookie only — ends the browser session, the stored token survives
+
+5. POST /api/auth/disconnect
+     DELETE /applications/{client_id}/token at GitHub   ← first: see §3.2
+     (HTTP Basic: client_id as username, client_secret as password)
+     delete the User record, then clear cookie
+```
+
+### 3.2 Token handling
+
+| Where | How |
+|---|---|
+| At rest | `aes-256-gcm` in MongoDB, `select: false` on the field. Key derived by `scryptSync` from `ENCRYPTION_KEY` + `ENCRYPTION_SALT`, held in env — **never in the database it protects** |
+| In transit to the browser | It isn't. `/api/auth/me` returns profile fields only |
+| In transit to the worker | Decrypted by the API and sent in the job payload over HTTPS. The worker holds it in memory for the life of one job and never writes it anywhere (§2.2) |
+| In transit to git | Via an `http.<url>.extraHeader` config passed through the environment, never in the remote URL and never in `.git/config` (§4.3) |
+| Browser | Holds a JWT session cookie: httpOnly, `SameSite=None; Secure` in production, 7d |
+| Revocation | `disconnect` calls `DELETE /applications/{client_id}/token` at GitHub first, authenticated with **HTTP Basic** (client_id / client_secret); only once that succeeds does it delete the User record. Revoke-then-delete, not the other way: a record whose token failed to revoke can be retried, a deleted record holding a live credential cannot |
+| `logout` vs `disconnect` | `logout` ends the browser session only — clears the JWT cookie, leaves the stored token untouched, because a session ending is not a statement that GitHub access should end. `disconnect` is the deliberate version: revoke, then delete |
+
+The token is deliberately never put in the redirect URL — it would land in browser history, the Referer header, and any proxy log along the way.
+
+**Why this is the stronger posture:** an XSS on this origin steals a session, not a credential. Sessions are revocable server-side; an OAuth App token is not revocable by us short of calling GitHub, and it never expires on its own.
+
+**Second known exposure, accepted:** a compromise of the worker yields the tokens of users whose jobs run during the intrusion. This is bounded and ends with eviction, which is precisely why the encryption key stays on Vercel — see §2.2 for why the seemingly-safer alternative is worse.
+
+**Known exposure, accepted:** the database now holds long-lived `repo`-scope tokens for every user, which is force-push authority over every repo they own. It is the highest-value asset in the system and must be treated as such — GCM over CBC so tampering fails loudly, the key never co-located with the data, and disconnect genuinely revoking rather than just clearing a cookie. A stale record is a standing liability, so tokens are deleted on disconnect rather than left to rot.
+
+### 3.3 Other hardening
+
+- **CORS** is pinned to `FRONTEND_URL` with `credentials: true`. Verified to fail closed: if the env var is missing, Express emits no `Access-Control-Allow-Origin` header at all rather than falling back to `*`.
+- **Boot-time env validation** in `server.js` throws on any missing var. Added after a stale-env process silently built a `/auth/github/undefined` redirect.
+- **Never log an axios error object** from `githubOAuth.js`. `err.config` carries both the Basic-auth credentials and the request body. Log `err.message` only.
+- **Never log a git subprocess's argv or environment** for the same reason.
+- **Cookies are `SameSite=Lax` in dev, `SameSite=None; Secure` in production**, because the frontend and API are served from different origins. `localhost:5173` and `localhost:3000` are same-site in dev (ports don't affect same-site), so `Lax` holds there.
+- **`app.set('trust proxy', 1)` is required** behind the production reverse proxy, or `req.ip` is the proxy's address and any IP-based rate limiting is worthless. Currently commented out in `server.js`.
+
+### 3.4 Not implemented
+
+- **PKCE** (`code_challenge` / `code_verifier`). GitHub now strongly recommends it for the web flow. Worth adding.
+- Rate limiting on the auth routes.
+- **Octokit.** `services/github.js` uses raw axios — no throttling, no retry, no pagination. `@octokit/plugin-throttling` is not optional against an 80/min cap, and `/user/repos` silently truncates at 100 repos today.
+- **An end-to-end rewrite against a real repository.** `worker/src/git.js` is complete and its rewrite loop is verified locally — tree SHAs preserved, diffs empty, parent chain relinked — but `withRepo` clones from `github.com` unconditionally, so the clone and the atomic leased push have not been exercised against a live remote since the move to the worker. First real job is the test.
+
+---
+
+## 4. Rewrite algorithm
+
+Walk oldest → newest, rebuilding each commit that was edited or whose parent moved. **Reuse the existing tree SHA** — file content never changes, so no blob is read, written, or fetched.
+
+**Decision: local `git commit-tree` over the Git Data API.** The previous design ran this same loop over `POST /repos/:o/:r/git/commits`. The algorithm is identical; only the executor changed. Four reasons it moved local:
+
+| | REST (`POST /git/commits`) | Local (`git commit-tree`) |
+|---|---|---|
+| Rate limit | One content-creating request per commit, hard-capped at 500/hour (§1.6) | None. Local object writes |
+| Lease on the force-push | `PATCH /git/refs` has no `--force-with-lease` equivalent — re-GET the head and hope | `--force-with-lease`, checked atomically server-side |
+| Backup + branch move | Two calls, with a window in between | One `--atomic` push: both refs land or neither does |
+| Cost model | One round-trip per rewritten commit | One clone, then the rewrite is instant |
+
+The lease point is the one that matters most for a product whose pitch is that safety is the feature. Re-reading the head and hoping nothing lands in the gap is a race you cannot close over REST. `--force-with-lease` closes it.
+
+**`git-filter-repo` was considered for this path and rejected** — see §8. It is the right tool for tree-changing rewrites and the wrong tool for metadata.
+
+### 4.1 The loop
+
+```
+1. Pre-flight (§4.4), then:
+
+2. git clone --bare --single-branch --no-tags --branch <branch> <url> <tmp>
+
+   --bare          no working tree; we never need one
+   --single-branch only the branch being rewritten
+   --no-tags       nothing here reads or moves a tag
+
+3. Read the scope:   git rev-list --reverse <branch>            (find oldest edited)
+                     git log --reverse <branch> --not <oldest>^@  (that commit → head)
+
+4. For each commit, oldest first:
+     e        = edits[oldSha]
+     parents  = commit.parents.map(p => map[p] ?? p)
+     moved    = parents differ from the originals
+
+     if (!e && !moved) { map[oldSha] = oldSha; continue }
+
+     newSha = git commit-tree <commit.tree> -p <parents...>
+              stdin: message                        ← never argv
+              env:   GIT_AUTHOR_NAME / _EMAIL / _DATE
+                     GIT_COMMITTER_NAME / _EMAIL / _DATE
+     map[oldSha] = newSha
+
+5. Apply (§4.2).
+
+6. rm -rf <tmp>   — in a finally, on every exit path
+```
+
+**Decision: a plain full clone.** Two optimizations were tried and both dropped. `--filter=blob:none` is a pessimization (§1.7). `--depth=<window+1>` is sound in principle — the parent of the oldest commit in the window is never rewritten, so nothing deeper is needed — and shallow push did succeed in testing, but only over `file://`; GitHub's receive path was never verified. Neither buys anything that matters: the constraint is disk, and disk is not close (§2.1). A repo big enough for the download to hurt is already refused by the size pre-flight (§4.4). Simplicity wins by default when the thing it is trading against is not scarce.
+
+**Sequential by necessity** — each commit needs its parent's new SHA. Unlike the REST path, sequence no longer implies latency: fifty `commit-tree` calls are milliseconds, not seconds.
+
+**The tree SHA is the whole trick.** Because it is reused verbatim, the rewrite is provably content-preserving: `git diff <oldSha> <newSha>` is empty by construction for every rewritten commit. **Verified end-to-end** on a seeded repo — after rewriting all three commits' messages, authors, and dates, the rewritten head's tree SHA was byte-identical to the backup ref's and `git diff` between them was empty. It is also why **a metadata rewrite cannot produce a merge conflict, ever.**
+
+**Nothing is applied until the push.** `commit-tree` writes detached objects into the temp clone. A mid-loop failure discards a directory. There is no half-applied state and nothing to reconcile — and consequently no need for the persisted SHA map and resumable-cursor machinery the REST path required.
+
+### 4.2 Applying: one atomic, leased push
+
+```
+git push --atomic \
+  --force-with-lease=refs/heads/<branch>:<oldHead> \
+  origin \
+  <oldHead>:refs/backup/<branch>-<timestamp> \
+  <newHead>:refs/heads/<branch>
+```
+
+Three properties in one command:
+
+- **`--atomic`** — the backup ref and the branch move land together or not at all. No window in which history has moved but the restore point does not exist.
+- **`--force-with-lease=<ref>:<expect>`** — the branch moves only if its remote value is still exactly `<oldHead>`, checked by the server as part of the update. This catches the realistic case: the user pushed from their laptop while the tab sat open. The explicit `<ref>:<expect>` form is required — the bare `--force-with-lease` relies on remote-tracking refs, which a freshly-created temp clone cannot meaningfully vouch for.
+- **Backup ref creation is not a force** — it is a create, so it needs no lease of its own.
+
+Restore points live in the user's own repo, never in ours — so nothing about the user's history is stored here, and a total loss of this app's database costs no user their ability to roll back. Listed newest-first in a first-class undo panel, not a buried menu.
+
+### 4.3 Operational hardening
+
+The rewrite now spawns subprocesses and writes to disk. Four things that follow:
+
+**Never build a git invocation as a shell string.** Commit messages, author names, and branch names are user-controlled. Every git call is spawned with an argument array, and **the commit message goes in over stdin**, never argv — which sidesteps argv length limits as well as quoting.
+
+**Keep the token out of `.git/config` and out of `ps`.** The obvious `https://x-access-token:TOKEN@github.com/...` remote writes the token to disk and exposes it in the process list. Instead: a plain remote URL, and the credential goes in as an `http.https://github.com/.extraHeader` carrying `Authorization: Basic base64(x-access-token:TOKEN)`, supplied through `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`. That is config git reads from the environment, so it never lands in a file and never appears in argv. `GIT_TERMINAL_PROMPT=0` stops any interactive fallback, and because `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` already point at the null device, no system credential helper exists to cache it.
+
+The residue is honest rather than zero: the token is in the subprocess's environment, readable through `/proc/<pid>/environ` by the same uid. That is a strictly smaller surface than argv (world-readable via `ps`) or `.git/config` (persisted to disk), and it is why the container runs the worker as a non-root user with nothing else on the box.
+
+**Temp clones are quota-managed.** A per-job directory under a dedicated path, removed in a `finally` on every exit path including crash and abort; a startup sweep for orphans left by a hard kill; a concurrency cap on simultaneous clones; and a size pre-flight (§4.4) that refuses before cloning rather than filling the disk and finding out.
+
+**Clone hygiene.** `--bare` (no working tree), `--single-branch`, `--no-tags`. The rewrite is read-only with respect to the remote until step 5.
+
+**The host's own git config must not apply.** `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` point at the null device on every invocation, so the box's `user.name`, credential helpers, and `insteadOf` rewrites cannot leak into a user's commits. This is not theoretical — an early test run that omitted the author environment variables silently stamped the *host's* identity onto the rewritten commits. Because those variables are ignored rather than rejected by git older than 2.32, the server asserts the version at boot.
+
+### 4.4 Window and pre-flight
+
+**No fixed window. Rewrite scope is derived from edit depth.** Editing one commit 400 deep rewrites 400 commits; editing only the newest rewrites one. The worker computes that range itself — `git rev-list --reverse <branch>` to find the oldest edited SHA, then `git log --reverse <branch> --not <oldest>^@` for the commits from there to the head. The `^@` form means "all parents of", so excluding it yields an inclusive range that degrades correctly when the oldest edit is a root commit.
+
+The 50-commit cap this replaced existed for a reason that no longer applies: the REST rewrite spent one content-creating request per commit against a 500/hour ceiling (§1.6). `commit-tree` writes local objects, the worker is always on, and jobs queue behind a concurrency cap — so the only remaining cost of a deep edit is the worker's own time, which nothing is waiting on but the user who asked for it.
+
+Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1.
+
+Gating the apply button: branch protection status, signed commits in the window, open PRs targeting the branch, fork/collaborator count, and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
+
+---
+
+## 5. Audit engine
+
+Runs on load over the last 50 commits of the default branch. Findings are ranked by impact, not count; the email check sits first whenever it fires, because it's the highest-value and least-known problem.
+
+| Check | Data source |
+|---|---|
+| Author email not linked to the account | `GET /user/emails` ∩ commit author emails |
+| Vague messages | Message matches `wip`/`fix`/`update`/`asdf`-class patterns |
+| Web-editor defaults | Message matches `Update <filename>` |
+| Off-hours clustering | Author date hour ∈ 01:00–05:00, local offset |
+| Inconsistent author name | Distinct `commit.author.name` values |
+| Squash candidates | Consecutive commits with an identical single-file `files[]` |
+| No convention | Messages don't parse as Conventional Commits (opt-in) |
+| Timezone anomaly | Distinct UTC offsets in author dates |
+
+The audit runs off REST reads and needs no clone — it is available before, and independent of, any rewrite.
+
+For a backdated commit to actually register as a contribution, all of these must hold: the author email is verified on the account; it's on the default branch (or `gh-pages`); the repo is owned by the user and isn't a fork; private repos need "include private contributions" enabled; and the graph cache has caught up. The UI states these rather than letting users guess.
+
+Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill graphs for commits originally made under a different account even after the email is verified, and GitHub reserves discretion not to display activity patterns it considers suspicious.
+
+---
+
+## 6. Error states
+
+| Condition | Response |
+|---|---|
+| Missing env var at boot | Throw before `listen` |
+| `git` not on PATH at boot | Throw before `listen` |
+| `state` mismatch or missing on callback | Redirect to frontend with `?error=` |
+| GitHub returns `error` on token exchange | Redirect to frontend with GitHub's error description |
+| Token exchange network failure | Redirect to frontend with a generic error; log `err.message` only |
+| No JWT cookie on `/api/auth/me` | 401 `Not authenticated` |
+| Valid JWT, user record gone | 403 — the session outlived its user |
+| Stored token rejected by GitHub (401) | 401; force re-auth. The user revoked us at GitHub |
+| Token fails to decrypt | 500, and fail loudly. **Never** pass a malformed value through as a bearer token |
+| Revoke fails during disconnect | 502, nothing cleared — cookie and User record both survive so the user can retry. Revoke runs before either is touched, precisely so a failure here costs nothing |
+| Worker unreachable from the API | 502 before any job exists. Nothing was dispatched, nothing to clean up |
+| Worker rejects the shared secret | 502. A misconfiguration, not a user error — never surface it as an auth failure to the user |
+| Worker rejects the payload (400) | 502. A 400 means the API built the job wrong; that is a bug here, not something the user can act on |
+| Repo larger than the disk budget | Refuse before cloning, with the real number. The worker owns the limit and answers 413; the API relays it |
+| Nothing actually changed | No push at all. Rewriting with no edits maps every commit to itself, and pushing that would cut a backup ref and force-move a branch to where it already is |
+| SSE stream drops mid-job | The job continues; it does not depend on a listener. `EventSource` reconnects and the worker replays the events it missed |
+| Browser attaches after the job finished | Replay the buffered events, then close. Jobs are retained ~10 minutes past completion for exactly this |
+| Clone fails or is interrupted | Nothing was pushed. Delete the temp directory, report, offer retry |
+| Disk full mid-clone | Same as above; the startup sweep catches anything a hard kill leaves |
+| Concurrency cap reached | Queue the request behind the cap or refuse with a retry hint — never clone anyway |
+| Branch protected | Block. Explain. Never offer to disable the rule. |
+| Head moved since the plan was built | The `--force-with-lease` is rejected by the server; nothing moved. Re-fetch, rebuild the plan |
+| Push rejected for any other reason | Nothing moved — the push is atomic. Report GitHub's message verbatim |
+| 401 mid-job | Nothing was pushed. Re-auth and re-run; the job is cheap to repeat |
+| 403 secondary rate limit on reads | Back off per `Retry-After`, resume (§1.6 — the read path still has a cap) |
+| Diff too large for a suggestion | Fall back to changed filenames |
+| LLM unavailable | Degrade to a plain text field; the app still works |
+| Merge commit in window | Allow (multiple parents are fine), flag in UI |
+| Tab closed mid-rewrite | Nothing applied; the temp clone is swept. `beforeunload` guard |
+| Graph not updated after apply | Pre-empt on the success screen: cached, up to 24h |
+| Worker restarted mid-job | Nothing applied. Temp clones swept at startup, in-memory job state is gone, and the correct recovery is to re-run — the job is cheaper to repeat than to resume |
+
+The shape of this table is the point: because nothing reaches the remote until one atomic push, almost every failure has the same recovery — throw the directory away and start over.
+
+---
+
+## 7. Milestones
+
+| # | Deliverable | Gate | Status |
+|---|---|---|---|
+| M0 | OAuth round-trip, session, logout, disconnect+revoke | Login works, token never reaches the browser | ✅ done |
+| M1 | Repo picker, commit fetch, **`worker/src/git.js` + restore points + restore UI** | Can clone, snapshot, and roll back before any edit exists | 🚧 picker, fetch, worker + dispatch done; restore UI outstanding |
+| M2 | Audit engine + cards (email check first), message editing, review, apply | End-to-end on the highest-value finding | |
+| M3 | Timeline scrubber, shift/snap/redistribute, heatmap preview | The headline date feature | |
+| M4 | LLM message suggestions with diff pane | The differentiator | |
+| M5 | Squash, author rewrite, Portfolio Prep preset, keyboard map | v1 complete | |
+
+**M1 ships before M2, always.** Shipping edit before undo is how you earn a bug report titled "it deleted my history."
+
+**M1 now carries the clone-and-push machinery**, not just the API calls it used to. That is deliberate: the restore-point flow exercises clone, atomic push, and lease rejection end-to-end before a single commit is ever rewritten.
+
+---
+
+## 8. Out of scope
+
+**Deferred to `git-filter-repo`:** reorder, drop, split, and secret-stripping. These change trees, which is a different problem in kind from changing metadata:
+
+- They need every historical **blob**, so they need a **full, unbounded clone**. filter-repo fails with `Blob not found` on a partial or sparse clone and refuses shallow clones outright — so neither the depth bound §4 relies on nor any filter is available. Their clone cost is the whole repository, every time.
+- They need a **real 3-way merge engine**, because dropping or reordering a commit can genuinely conflict. §4's rewrites cannot (§4.1).
+- Driving filter-repo means `--commit-callback`, whose body is **evaluated as Python source**. Interpolating a user-supplied commit message into that string is remote code execution on the box. Any use of it must pass the edit plan out-of-band — write JSON to a file, have the callback read it keyed by original SHA — and never by string interpolation.
+
+**Correcting an earlier framing:** filter-repo is not the general-purpose engine this app was going to unify on. It is a specialized tool for tree-changing rewrites. For metadata, `commit-tree` is smaller, faster, cheaper to clone for, and free of the callback injection surface.
+
+**Not building:** non-GitHub hosts, editing file contents, preserving GPG/SSH signatures (structurally impossible), and any form of activity manufacturing — no empty-commit generation, no graph art, no gap filling. That last one is a recorded product decision, not an oversight; see README.
+
+---
+
+## 9. Open questions
+
+**Resolved by measurement** (seeded repo, git 2.36, `file://` remote):
+
+- ~~Does `git push` from a blobless clone send only the new commits?~~ **No.** Push faults every skipped blob back in: 71 KB clone → 686 KB after push, against 670 KB for a plain full clone. `--filter=blob:none` is a pessimization here and has been removed (§1.7). `GIT_NO_LAZY_FETCH=1` does not prevent it.
+- ~~Does the rewrite preserve content?~~ **Yes, verified.** Rewritten head and backup ref had identical tree SHAs and an empty `git diff`.
+- ~~Does the atomic leased push work?~~ **Yes.** `--atomic` landed the backup ref and the branch move together; `--force-with-lease=<ref>:<sha>` was accepted with the correct expected value.
+
+Still open:
+
+- **Does the REST API preserve the original UTC offset in `commit.author.date`?** §5's timezone-anomaly check and M3's timeline both read offsets, and if REST normalizes to `Z` the check is measuring nothing. The local clone can read exact offsets via `git log --date=raw` if it does — but that would make the audit depend on a clone, which §5 currently avoids. Verify before M2.
+- **Does the contribution graph bucket by author date or committer date?** Undocumented (§1.8), and M3 is built on the answer. Resolve empirically before M3: throwaway repo, commits with author and committer dates deliberately diverged, wait 24h, read the graph. This blocks the milestone.
+- Should committer date follow author date by default? (Proposed: follows unless explicitly set.) Subsumed by the above.
+- What is the disk budget, and what repo size does the pre-flight refuse at (§4.4)? Now the only ceiling on a rewrite, since the commit window is gone.
+- A commit in the window is already referenced by a merged PR — warn or hard-block?
+- Does the audit run on the default branch only, or all branches? (Contributions only count on the default branch, which argues for default-only in v1.)
+- Move to PKCE now, or after M2?
