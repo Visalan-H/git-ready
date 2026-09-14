@@ -23,6 +23,14 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
     const scope = commits.slice(0, oldest + 1);
     const untouched = scope.length - editedShas.length;
 
+    // Only show the author column when an author edit exists, so the common message- or
+    // date-only rewrite stays narrow and readable.
+    const showAuthor = scope.some(
+        (commit) =>
+            edits[commit.sha]?.authorName !== undefined ||
+            edits[commit.sha]?.authorEmail !== undefined,
+    );
+
     return (
         <div className="flex flex-col gap-2">
             <h2 className="font-medium text-gray-900">Review</h2>
@@ -59,7 +67,16 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                                             ? '???????'
                                             : commit.sha.slice(0, 7);
 
-                                    return `${sha}  ${dayKey(date)}  ${subject(message)}`;
+                                    if (!showAuthor) {
+                                        return `${sha}  ${dayKey(date)}  ${subject(message)}`;
+                                    }
+
+                                    const email =
+                                        side === 'after'
+                                            ? (edit?.authorEmail ?? commit.commit.author.email)
+                                            : commit.commit.author.email;
+
+                                    return `${sha}  ${dayKey(date)}  ${email}  ${subject(message)}`;
                                 })
                                 .join('\n')}
                         </pre>
