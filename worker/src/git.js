@@ -186,10 +186,20 @@ function validateTarget({ owner, repo, branch }) {
 }
 
 /**
+ * The remote a job clones and pushes to. Production always builds the github.com URL
+ * from owner/repo; `remote` is a test-only override so the rewrite and restore paths can
+ * run against a local path with no network. It is never read from a job payload (run.js
+ * and server.js pass owner/repo, never remote), so a job cannot redirect the worker.
+ */
+function remoteUrl({ owner, repo, remote }) {
+    return remote ?? `https://github.com/${owner}/${repo}.git`;
+}
+
+/**
  * Clone into a scratch directory, hand it to `fn`, and delete it — whatever happens.
  * Nothing reaches the remote until applyRewrite, so an abort here costs a directory.
  */
-async function withRepo({ token, owner, repo, branch, sizeKb }, fn) {
+async function withRepo({ token, owner, repo, branch, sizeKb, remote }, fn) {
     validateTarget({ owner, repo, branch });
 
     const tooLarge = overSizeBudget(sizeKb);
@@ -214,7 +224,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb }, fn) {
                     '--no-tags',
                     '--branch',
                     branch,
-                    `https://github.com/${owner}/${repo}.git`,
+                    remoteUrl({ owner, repo, remote }),
                     dir,
                 ],
                 { token },
@@ -460,12 +470,12 @@ async function applyRewrite({ dir, token, branch, oldHead, newHead }) {
  * @returns [{ ref, sha, branch, createdAt }] where createdAt is the ms timestamp
  *          applyRewrite stamped into the ref name.
  */
-async function listBackups({ token, owner, repo }) {
+async function listBackups({ token, owner, repo, remote }) {
     check(OWNER_OR_REPO, owner, 'owner');
     check(OWNER_OR_REPO, repo, 'repo');
 
     const stdout = await run(
-        ['ls-remote', `https://github.com/${owner}/${repo}.git`, 'refs/backup/*'],
+        ['ls-remote', remoteUrl({ owner, repo, remote }), 'refs/backup/*'],
         { cwd: WORK_ROOT, token },
     );
 
@@ -517,9 +527,13 @@ module.exports = {
     withRepo,
     listBackups,
     readCommits,
-    // Exported for tests only — jobs reach it through withRepo, which owns the clone
-    // and the cleanup. It is a pure local-object write against a directory the
-    // caller already has, so exposing it escalates nothing.
+    // Exported for tests only — jobs reach these through withRepo, which owns the clone
+    // and the cleanup. rewriteCommits is a pure local-object write against a directory
+    // the caller already has; applyRewrite and fetchRef operate on a dir and token the
+    // caller supplies. Exposing them lets a test drive the full clone-rewrite-push-restore
+    // pipeline against a local remote, and escalates nothing over what withRepo already does.
     rewriteCommits,
+    applyRewrite,
+    fetchRef,
     MAX_REPO_KB,
 };
