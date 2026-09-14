@@ -66,17 +66,17 @@ Copy throughout says *fix*, *correct*, *clean up*. Never *boost* or *improve you
 
 ## Status
 
-Early, but the dangerous half is done. Login, repo selection, and undo work end to
-end: you can list every restore point in a repo and roll a branch back to one, from
-the browser, with a live progress stream. The rewrite engine underneath is built and
-tested, and the API route that dispatches it exists. What it still lacks is a screen
-to build the edits with.
+Early, but the whole spine works end to end. Connect a repo and Git-Ready audits the
+last 50 commits, ranks what's wrong, and lets you rewrite a message with the diff in
+mind, apply it as a leased force-push, and roll it back from the restore point cut in
+that same push. Login, audit, edit, apply, and undo all run from the browser with a
+live progress stream. What's left is widening: dates, LLM suggestions, and squash.
 
 | Milestone | |
 |---|---|
 | **M0** — Auth: OAuth round-trip, session, logout, disconnect+revoke, repo list | ✅ done |
 | **M1** — Read path, worker + dispatch, restore points, restore UI | ✅ done |
-| **M2** — First safe write: edit one message, apply, review, undo | |
+| **M2** — First safe write: edit one message, apply, review, undo | ✅ done |
 | **M3** — Dates: timeline, drag, `+5:30`, live heatmap preview | |
 | **M4** — LLM message suggestions with the diff pane | |
 | **M5** — Squash, author rewrite, Portfolio Prep preset, keyboard map | |
@@ -84,8 +84,8 @@ to build the edits with.
 Numbering matches [PRD.md](./PRD.md) §7, which is the source of truth for milestone
 status — this table is the same roadmap, just in plainer language.
 
-M1 ships before M2, always: shipping edit before undo is how you earn a bug report
-titled "it deleted my history." M2 is the one that matters most after that — it
+M1 shipped before M2, always: shipping edit before undo is how you earn a bug report
+titled "it deleted my history." M2 was the one that mattered most after that. It
 proves the whole spine, read through rollback, on the simplest possible edit.
 Everything after it is widening.
 
