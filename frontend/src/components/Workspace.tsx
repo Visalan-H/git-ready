@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiError, fetchAudit, startRewrite, type Audit, type Edit, type Edits, type Repo } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
+import { useKeyboardMap } from '../hooks/useKeyboardMap';
 import { AuditCards } from './AuditCards';
-import { CommitList } from './CommitList';
+import { CommitList, type CommitListHandle } from './CommitList';
+import { KeyboardHelp } from './KeyboardHelp';
 import { Timeline } from './Timeline';
 import { AuthorPanel } from './AuthorPanel';
 import { PortfolioPrep } from './PortfolioPrep';
@@ -26,9 +28,23 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [confirming, setConfirming] = useState(false);
     const [restoreKey, setRestoreKey] = useState(0);
     const close = useRef<(() => void) | null>(null);
+    const commitList = useRef<CommitListHandle>(null);
 
     const running = event?.type === 'progress';
     const editedCount = Object.keys(edits).length;
+
+    // Computed ahead of the loading/error early returns below so the shape stays stable
+    // for useKeyboardMap, which (like every hook) can't be called conditionally.
+    const commits = audit?.commits ?? [];
+    const finding = audit?.findings.find((f) => f.id === selected) ?? null;
+    const shown = finding ? commits.filter((commit) => finding.shas.includes(commit.sha)) : commits;
+
+    const { focusedSha, showHelp, setShowHelp } = useKeyboardMap({
+        commits: shown,
+        disabled: running,
+        onFocusMessage: (sha) => commitList.current?.focusMessage(sha),
+        onSuggest: (sha) => commitList.current?.suggest(sha),
+    });
 
     const load = useCallback(() => {
         setError(null);
@@ -126,13 +142,10 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     if (!audit) return <p className="text-gray-500">Reading the last commits...</p>;
 
-    const finding = audit.findings.find((f) => f.id === selected);
-    const shown = finding
-        ? audit.commits.filter((commit) => finding.shas.includes(commit.sha))
-        : audit.commits;
-
     return (
         <div className="w-full max-w-3xl flex flex-col gap-8">
+            <KeyboardHelp open={showHelp} onClose={() => setShowHelp(false)} />
+
             <AuditCards
                 findings={audit.findings}
                 window={audit.window}
@@ -156,12 +169,14 @@ export function Workspace({ repo }: { repo: Repo }) {
                 </div>
 
                 <CommitList
+                    ref={commitList}
                     commits={shown}
                     edits={edits}
                     onEdit={edit}
                     onSquash={(sha, squash) => update(sha, { squash })}
                     disabled={running}
                     fullName={repo.full_name}
+                    focusedSha={focusedSha}
                 />
             </div>
 

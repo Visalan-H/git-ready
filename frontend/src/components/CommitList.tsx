@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { apiError, fetchCommitPatch, suggestMessage, type Commit, type Edits, type Patch } from '../lib/github';
 
 function subject(message: string) {
@@ -39,6 +39,13 @@ function runMembers(commits: Commit[], survivors: Map<string, string>, survivorS
  * UI state about a request, not a pending change to apply. */
 type Pending = 'loading' | { error: string } | { patch: Patch | 'unavailable'; source: 'diff' | 'filenames' };
 
+/** What the keyboard map reaches in from Workspace: put a commit's message field in
+ * focus, or fire its Suggest button, without the mouse. */
+export interface CommitListHandle {
+    focusMessage: (sha: string) => void;
+    suggest: (sha: string) => void;
+}
+
 /**
  * The window of commits, newest first, with the message editable in place.
  *
@@ -61,23 +68,33 @@ type Pending = 'loading' | { error: string } | { patch: Patch | 'unavailable'; s
  * by a parallel change and isn't wired yet. Once free, Workspace needs to pass
  * `onSquash={(sha, squash) => update(sha, { squash })}` alongside its existing `onEdit`, or
  * the squash toggle below has no effect.
+ *
+ * `ref` exposes `focusMessage`/`suggest` for the keyboard map (M5): `e` and `s` act on
+ * whichever commit Workspace has focused, and this is the component that owns the
+ * textarea and the suggest button they need to reach. `focusedSha` draws the ring that
+ * shows which commit that is.
  */
-export function CommitList({
-    commits,
-    edits,
-    onEdit,
-    onSquash = () => {},
-    disabled,
-    fullName,
-}: {
+export const CommitList = forwardRef<CommitListHandle, {
     commits: Commit[];
     edits: Edits;
     onEdit: (sha: string, message: string) => void;
     onSquash?: (sha: string, squash: boolean) => void;
     disabled: boolean;
     fullName: string;
-}) {
+    focusedSha?: string | null;
+}>(function CommitList(
+    { commits, edits, onEdit, onSquash = () => {}, disabled, fullName, focusedSha = null },
+    ref,
+) {
     const [pending, setPending] = useState<Record<string, Pending>>({});
+    const textareas = useRef<Record<string, HTMLTextAreaElement | null>>({});
+
+    // Registered before the empty-list early return below: hooks can't be conditional,
+    // and there is nothing here for the keyboard map to reach anyway when it fires.
+    useImperativeHandle(ref, () => ({
+        focusMessage: (sha) => textareas.current[sha]?.focus(),
+        suggest,
+    }));
 
     if (!commits.length) {
         return <p className="text-gray-500">No commits match that finding.</p>;
@@ -151,7 +168,9 @@ export function CommitList({
                 return (
                     <li
                         key={commit.sha}
-                        className={`px-4 py-3 flex flex-col gap-1 ${squashed ? 'bg-gray-50' : ''}`}
+                        className={`px-4 py-3 flex flex-col gap-1 ${squashed ? 'bg-gray-50' : ''} ${
+                            commit.sha === focusedSha ? 'ring-2 ring-inset ring-blue-400' : ''
+                        }`}
                     >
                         <div className="flex items-center gap-2 text-sm">
                             <span className="font-mono text-gray-400">
@@ -189,6 +208,9 @@ export function CommitList({
                         {!squashed && (
                             <div className="flex items-start gap-2">
                                 <textarea
+                                    ref={(el) => {
+                                        textareas.current[commit.sha] = el;
+                                    }}
                                     value={value}
                                     rows={value.includes('\n') ? 3 : 1}
                                     disabled={disabled}
@@ -259,4 +281,4 @@ export function CommitList({
             })}
         </ul>
     );
-}
+});
