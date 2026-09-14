@@ -384,6 +384,14 @@ The fetch is cheap despite the clone being `--single-branch`: a restore point sh
 
 **Verified against a local remote:** the round trip lands the branch back on the original commit, keeps the pre-restore state as a second restore point, and a push whose lease no longer matches fails with `stale info`, which is what `isLeaseRejection` matches on.
 
+### 4.6 Download instead of push
+
+The same rewrite has a second output. A job runs in `push` mode by default; in `download` mode it clones and rebuilds exactly as above, then stops before the remote. It moves the clone's branch ref to the new head, cuts a `git bundle` of that branch, and wraps the bundle in a zip alongside a README of the push commands. The browser fetches the file straight from the worker, and GitHub is never touched.
+
+This is the cautious path and the no-force-push path in one. Someone who does not want the app pushing on their behalf, or who wants to inspect the result first, downloads it and pushes it themselves with the leased-push command in the README. Two shapes ship because the audiences differ: a `.bundle` for people comfortable with git, and a `.zip` wrapping it with instructions for people who are not.
+
+The artifacts live under a dedicated root, not the temp clone, so they outlive the clone's cleanup; they are removed when the job is swept from memory (~10 minutes) and on boot. A download job cuts no restore point, because it changes nothing to restore from. The `remote` override that makes `withRepo` and `listBackups` testable against a local path is the same seam the offline pipeline test drives, and it never comes from a job payload.
+
 ---
 
 ## 5. Audit engine

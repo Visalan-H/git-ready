@@ -99,11 +99,20 @@ export interface Edit {
 /** Keyed by the SHA each edit applies to. */
 export type Edits = Record<string, Edit>;
 
+/** Worker-hosted links to a download job's files, present only when output is download. */
+export interface Downloads {
+    zip: string;
+    bundle: string;
+}
+
 export async function startRewrite(
     fullName: string,
-    body: { branch: string; edits: Edits },
-): Promise<JobHandle> {
-    const { data } = await api.post<JobHandle>(`/api/repos/${fullName}/rewrite`, body);
+    body: { branch: string; edits: Edits; output?: 'push' | 'download' },
+): Promise<JobHandle & { downloads?: Downloads }> {
+    const { data } = await api.post<JobHandle & { downloads?: Downloads }>(
+        `/api/repos/${fullName}/rewrite`,
+        body,
+    );
     return data;
 }
 

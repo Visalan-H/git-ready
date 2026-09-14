@@ -41,6 +41,7 @@ Git makes the two most-regretted parts of a commit — its **message** and its *
 
 - **Rewrite messages with the diff in front of you.** You don't remember what `wip` did — so the patch sits on the left, and a suggested Conventional Commit message sits on the right. Every suggestion needs your explicit accept. Your name goes on these messages.
 - **Fix dates on a timeline, not in 50 date pickers.** Drag a commit. Box-select a cluster and shift it. Type `+5:30` to fix the classic IST misconfiguration in one move. Watch a live before/after contribution heatmap as you go.
+- **Push it for you, or hand you the file.** Apply the rewrite as a leased force-push, or download the fixed history as a zip or a git bundle and push it yourself. The download path never touches GitHub.
 - **Review as `git log`.** Before and after, side by side, in the format you already read faster than any table.
 
 ## Safety is the feature

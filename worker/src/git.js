@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const AdmZip = require('adm-zip');
 // p-limit is ESM-only; Node 22 and Bun both require() it fine, but the interop
 // lands the callable on .default.
 const pLimit = require('p-limit').default;
@@ -16,6 +17,9 @@ const pLimit = require('p-limit').default;
 // database. See PRD 2.2.
 
 const WORK_ROOT = process.env.GIT_WORK_ROOT || path.join(os.tmpdir(), 'gitready');
+// Download-mode artifacts live here, not under WORK_ROOT: the temp clone is deleted the
+// moment the rewrite finishes, but a bundle has to outlive it until the browser fetches it.
+const ARTIFACT_ROOT = process.env.GIT_ARTIFACT_ROOT || path.join(os.tmpdir(), 'gitready-artifacts');
 const MAX_CONCURRENT_JOBS = Number(process.env.GIT_MAX_CONCURRENT_JOBS || 2);
 const MAX_REPO_KB = Number(process.env.GIT_MAX_REPO_KB || 512 * 1024);
 const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
@@ -24,6 +28,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const OWNER_OR_REPO = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const BACKUP_REF = /^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const JOB_ID = /^[0-9a-f-]{36}$/; // crypto.randomUUID, and the only thing that names an artifact dir
 
 class GitError extends Error {
     constructor(subcommand, code, stderr) {
@@ -236,6 +241,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote }, fn) {
                 fetchRef: (ref) => fetchRef({ dir, token, ref }),
                 rewriteCommits: (options) => rewriteCommits({ dir, ...options }),
                 applyRewrite: (options) => applyRewrite({ dir, token, branch, ...options }),
+                packageBranch: (options) => packageBranch({ dir, branch, ...options }),
             });
         } finally {
             // Logged, not swallowed: a failed cleanup is a disk leak, and the
@@ -458,6 +464,74 @@ async function applyRewrite({ dir, token, branch, oldHead, newHead }) {
     return backupRef;
 }
 
+// --- packaging (download instead of push) ----------------------------------
+
+// Copy-paste steps that ship inside the zip so a non-expert can put the rewritten
+// history on GitHub themselves. Kept deliberately plain: verify, fetch into a scratch
+// branch to inspect, then a leased force-push, the same safety the app itself uses.
+function pushReadme(branch) {
+    return [
+        `This bundle holds your rewritten "${branch}" history.`,
+        '',
+        'Nothing has been pushed to GitHub. To apply it yourself, from a clone of the',
+        'repo:',
+        '',
+        '  git bundle verify rewritten.bundle',
+        `  git fetch rewritten.bundle ${branch}:${branch}-rewritten`,
+        `  git switch ${branch}-rewritten        # look it over first`,
+        `  git push --force-with-lease origin ${branch}-rewritten:${branch}`,
+        '',
+        'The force-with-lease refuses if the branch moved since, so a push from another',
+        'machine in the meantime is not silently overwritten. Old commits stay reachable',
+        'in existing clones until GitHub garbage-collects them.',
+        '',
+    ].join('\n');
+}
+
+/**
+ * Package the rewritten branch as files to download instead of pushing it. Writes a git
+ * bundle of the branch and a zip wrapping that bundle with push instructions, into a
+ * per-job directory under ARTIFACT_ROOT that survives the temp clone's cleanup.
+ *
+ * rewriteCommits only writes objects, so the clone's branch ref still points at the old
+ * head; it is moved to newHead here before the bundle is cut, so the bundle carries the
+ * rewritten history under the branch name the user already knows.
+ */
+async function packageBranch({ dir, branch, newHead, jobId }) {
+    check(SHA, newHead, 'new head');
+    check(JOB_ID, jobId, 'job id');
+
+    const outDir = path.join(ARTIFACT_ROOT, jobId);
+    await fs.mkdir(outDir, { recursive: true });
+
+    // Point the local branch at the rewritten tip, then bundle it. commit-tree left the
+    // ref untouched, so without this the bundle would carry the original history.
+    await run(['update-ref', `refs/heads/${branch}`, newHead], { cwd: dir });
+
+    const bundlePath = path.join(outDir, 'rewritten.bundle');
+    await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
+
+    const zip = new AdmZip();
+    zip.addLocalFile(bundlePath);
+    zip.addFile('README.txt', Buffer.from(pushReadme(branch), 'utf8'));
+    const zipPath = path.join(outDir, 'rewritten.zip');
+    zip.writeZip(zipPath);
+
+    return { dir: outDir, bundle: bundlePath, zip: zipPath };
+}
+
+/** Remove one job's artifact directory. Called when the job is swept from memory. */
+async function removeArtifacts(jobId) {
+    if (!JOB_ID.test(jobId)) return;
+    await fs.rm(path.join(ARTIFACT_ROOT, jobId), { recursive: true, force: true }).catch(() => {});
+}
+
+/** Clear any artifacts a crash or hard kill left behind, mirroring sweepWorkRoot. */
+async function sweepArtifacts() {
+    await fs.rm(ARTIFACT_ROOT, { recursive: true, force: true });
+    await fs.mkdir(ARTIFACT_ROOT, { recursive: true });
+}
+
 // --- restore points --------------------------------------------------------
 
 /**
@@ -522,6 +596,8 @@ module.exports = {
     isLeaseRejection,
     assertGitAvailable,
     sweepWorkRoot,
+    sweepArtifacts,
+    removeArtifacts,
     validateTarget,
     overSizeBudget,
     withRepo,
@@ -535,5 +611,6 @@ module.exports = {
     rewriteCommits,
     applyRewrite,
     fetchRef,
+    packageBranch,
     MAX_REPO_KB,
 };

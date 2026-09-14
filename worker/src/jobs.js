@@ -67,7 +67,12 @@ setInterval(() => {
     const cutoff = Date.now() - RETENTION_MS;
 
     jobs.forEach((job, id) => {
-        if (job.finishedAt && job.finishedAt < cutoff) jobs.delete(id);
+        if (job.finishedAt && job.finishedAt < cutoff) {
+            // Download jobs leave a bundle on disk; a job may register a cleanup to run
+            // when it leaves memory so the artifact does not outlive the token to fetch it.
+            job.cleanup?.();
+            jobs.delete(id);
+        }
     });
 }, SWEEP_MS).unref();
 

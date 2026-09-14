@@ -17,13 +17,14 @@ function client() {
  *
  * @returns { jobId, jobToken }
  */
-async function dispatchRewrite(storedToken, { owner, repo, branch, sizeKb, edits }) {
+async function dispatchRewrite(storedToken, { owner, repo, branch, sizeKb, edits, output }) {
     const { data } = await client().post('/jobs', {
         owner,
         repo,
         branch,
         sizeKb,
         edits,
+        output,
         token: decrypt(storedToken),
     });
 
@@ -74,4 +75,13 @@ function streamUrl({ jobId, jobToken }) {
     return `${process.env.WORKER_URL}/jobs/${jobId}/events?token=${encodeURIComponent(jobToken)}`;
 }
 
-module.exports = { dispatchRewrite, listBackups, dispatchRestore, streamUrl };
+/**
+ * Where the browser fetches a download-mode job's file once it finishes. Same job token
+ * as the stream, same reasoning about it riding in the query string.
+ */
+function artifactUrl({ jobId, jobToken }, format) {
+    const token = encodeURIComponent(jobToken);
+    return `${process.env.WORKER_URL}/jobs/${jobId}/artifact?format=${format}&token=${token}`;
+}
+
+module.exports = { dispatchRewrite, listBackups, dispatchRestore, streamUrl, artifactUrl };

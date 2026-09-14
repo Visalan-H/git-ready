@@ -1,5 +1,5 @@
 const { getRepo } = require('../services/github');
-const { dispatchRewrite, streamUrl } = require('../services/worker');
+const { dispatchRewrite, streamUrl, artifactUrl } = require('../services/worker');
 
 /**
  * Pre-flight against GitHub, then hand the edits to the worker. Returns 202 with a
@@ -12,7 +12,8 @@ const { dispatchRewrite, streamUrl } = require('../services/worker');
  */
 async function startRewrite(req, res) {
     const { owner, repo } = req.params;
-    const { branch, edits } = req.body ?? {};
+    const { branch, edits, output } = req.body ?? {};
+    const download = output === 'download';
 
     try {
         const meta = await getRepo(req.user.accessToken, owner, repo);
@@ -23,9 +24,18 @@ async function startRewrite(req, res) {
             branch: branch || meta.default_branch,
             sizeKb: meta.sizeKb,
             edits,
+            output: download ? 'download' : 'push',
         });
 
-        res.status(202).json({ jobId: job.jobId, streamUrl: streamUrl(job) });
+        res.status(202).json({
+            jobId: job.jobId,
+            streamUrl: streamUrl(job),
+            // The download links are known up front, but the files only exist once the
+            // job finishes, so the browser waits for the done event before using them.
+            downloads: download
+                ? { zip: artifactUrl(job, 'zip'), bundle: artifactUrl(job, 'bundle') }
+                : undefined,
+        });
     } catch (err) {
         console.error('Failed to start rewrite:', err.message);
 

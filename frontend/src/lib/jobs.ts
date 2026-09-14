@@ -1,9 +1,18 @@
 /** Worker phases, in the order they are published. */
-export type Phase = 'cloning' | 'rewriting' | 'pushing';
+export type Phase = 'cloning' | 'rewriting' | 'pushing' | 'packaging';
 
 export type JobEvent =
     | { type: 'progress'; phase: Phase; commits?: number }
-    | { type: 'done'; backupRef: string; newHead: string; restoredFrom?: string }
+    | {
+          type: 'done';
+          // A push job reports the branch move; a download job reports the file formats
+          // it produced and touches neither backupRef nor newHead.
+          output?: 'push' | 'download';
+          formats?: string[];
+          backupRef?: string;
+          newHead?: string;
+          restoredFrom?: string;
+      }
     | { type: 'noop' }
     | { type: 'lease-rejected' }
     | { type: 'failed'; message: string };
@@ -52,6 +61,7 @@ const PHASE_TEXT: Record<Phase, string> = {
     cloning: 'Cloning the repository...',
     rewriting: 'Rebuilding commits...',
     pushing: 'Pushing...',
+    packaging: 'Packaging the download...',
 };
 
 /** One line of plain English for any job event, shared by every screen that runs one. */
@@ -60,7 +70,9 @@ export function describeJob(event: JobEvent): string {
         case 'progress':
             return PHASE_TEXT[event.phase];
         case 'done':
-            return 'Done. A restore point was saved in the same push.';
+            return event.output === 'download'
+                ? 'Ready. Your rewritten history is packaged below, and GitHub was left untouched.'
+                : 'Done. A restore point was saved in the same push.';
         case 'noop':
             return 'Nothing to do: the history already matches.';
         case 'lease-rejected':
