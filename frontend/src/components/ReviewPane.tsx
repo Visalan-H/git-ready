@@ -12,6 +12,10 @@ function subject(message: string) {
  * It shows the full rewrite scope, not only the edited commits. Everything above the
  * oldest edit gets a new SHA whether or not its message changed, and hiding that would
  * be hiding the actual cost of the operation.
+ *
+ * A squashed run is where before and after genuinely diverge in shape, not only in
+ * text: the before side still lists every commit in the run, but the after side shows
+ * the survivor once, because that run really does become one commit.
  */
 export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits }) {
     const editedShas = Object.keys(edits);
@@ -22,6 +26,8 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
     const oldest = commits.map((c) => c.sha).findLastIndex((sha) => sha in edits);
     const scope = commits.slice(0, oldest + 1);
     const untouched = scope.length - editedShas.length;
+    // The after side drops every squashed commit and keeps only its survivor.
+    const afterScope = scope.filter((commit) => !edits[commit.sha]?.squash);
 
     // Only show the author column when an author edit exists, so the common message- or
     // date-only rewrite stays narrow and readable.
@@ -51,7 +57,7 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                     <div key={side}>
                         <p className="text-sm text-gray-500 mb-1">{side}</p>
                         <pre className="text-xs font-mono bg-gray-50 border border-gray-200 rounded p-3 overflow-x-auto">
-                            {scope
+                            {(side === 'after' ? afterScope : scope)
                                 .map((commit) => {
                                     const edit = edits[commit.sha];
                                     const message =

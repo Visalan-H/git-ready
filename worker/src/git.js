@@ -319,23 +319,57 @@ async function readCommits({ dir, branch, editShas }) {
  * is empty by construction for every rewritten commit, so a rewrite provably cannot
  * change file content, and a metadata rewrite can never produce a merge conflict.
  *
+ * Squash rides the same loop rather than a pass of its own. `edit.squash` on a commit
+ * means "fold me into the next newer commit"; a run of consecutive squash commits all
+ * fold into the first non-squash commit above them, the run's survivor. A squash
+ * commit never gets a commit-tree call of its own: `runParent` remembers the parent
+ * the eventual survivor should use (the run's oldest commit's own mapped parent), and
+ * every sha absorbed into the run is remembered so the survivor's new sha can be
+ * fanned back out to all of them once it exists. The survivor keeps its own tree and
+ * reads its message the normal way, so squash needs no message handling here beyond
+ * that — the combined text arrives as an ordinary `message` edit on the survivor.
+ *
  * Writes detached objects into the clone only. Nothing is applied here.
  *
  * @param commits GitHub REST commit objects, oldest first.
  * @param edits   Map of original SHA -> { message, authorName, authorEmail,
- *                authorDate, committerDate }; any field may be omitted.
+ *                authorDate, committerDate, squash }; any field may be omitted.
  * @returns Map of original SHA -> new SHA (unchanged commits map to themselves).
  */
 async function rewriteCommits({ dir, commits, edits = new Map() }) {
     const map = new Map();
+    // Parent the survivor will use once the run closes, and the shas riding along
+    // with it. null means no run is currently open.
+    let runParent = null;
+    let runShas = [];
 
     for (const commit of commits) {
         const edit = edits.get(commit.sha);
+
+        if (edit?.squash) {
+            // Squashing a merge would silently drop one of its parent lines, so this
+            // is refused outright rather than guessed at.
+            if (commit.parents.length !== 1) {
+                throw new Error(`Cannot squash merge commit ${commit.sha}`);
+            }
+
+            if (runParent === null) {
+                const [parent] = commit.parents;
+                runParent = map.get(parent.sha) ?? parent.sha;
+            }
+
+            runShas.push(commit.sha);
+            continue;
+        }
+
+        const inRun = runParent !== null;
         const originalParents = commit.parents.map((parent) => parent.sha);
-        const parents = originalParents.map((sha) => map.get(sha) ?? sha);
+        const parents = inRun
+            ? [runParent]
+            : originalParents.map((sha) => map.get(sha) ?? sha);
         const parentsMoved = parents.some((sha, i) => sha !== originalParents[i]);
 
-        if (!edit && !parentsMoved) {
+        if (!edit && !parentsMoved && !inRun) {
             map.set(commit.sha, commit.sha);
             continue;
         }
@@ -365,7 +399,18 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
             },
         );
 
-        map.set(commit.sha, check(SHA, stdout.trim(), 'rewritten sha'));
+        const newSha = check(SHA, stdout.trim(), 'rewritten sha');
+        map.set(commit.sha, newSha);
+
+        if (inRun) {
+            for (const sha of runShas) map.set(sha, newSha);
+            runParent = null;
+            runShas = [];
+        }
+    }
+
+    if (runParent !== null) {
+        throw new Error('Squash run has no survivor: the newest commit cannot be squash:true');
     }
 
     return map;
