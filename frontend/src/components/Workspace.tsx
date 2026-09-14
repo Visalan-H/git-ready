@@ -82,6 +82,8 @@ export function Workspace({ repo }: { repo: Repo }) {
     // dropped entirely, because an edit at depth N rebuilds every commit above it and a
     // no-op edit deep in the history would rewrite the whole log for nothing.
     function update(sha: string, patch: Edit) {
+        // A download link reflects the edit set at generation time, so any new edit makes it stale.
+        setDownloads(null);
         setEdits((current) => {
             const commit = audit?.commits.find((c) => c.sha === sha);
             const merged: Edit = { ...current[sha], ...patch };
