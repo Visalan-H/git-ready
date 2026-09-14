@@ -1,4 +1,5 @@
 import type { Commit, Edits } from '../lib/github';
+import { dayKey } from '../lib/dates';
 
 function subject(message: string) {
     return message.split('\n')[0];
@@ -44,16 +45,21 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                         <pre className="text-xs font-mono bg-gray-50 border border-gray-200 rounded p-3 overflow-x-auto">
                             {scope
                                 .map((commit) => {
+                                    const edit = edits[commit.sha];
                                     const message =
                                         side === 'after'
-                                            ? (edits[commit.sha]?.message ?? commit.commit.message)
+                                            ? (edit?.message ?? commit.commit.message)
                                             : commit.commit.message;
+                                    const date =
+                                        side === 'after'
+                                            ? (edit?.authorDate ?? commit.commit.author.date)
+                                            : commit.commit.author.date;
                                     const sha =
                                         side === 'after'
                                             ? '???????'
                                             : commit.sha.slice(0, 7);
 
-                                    return `${sha}  ${subject(message)}`;
+                                    return `${sha}  ${dayKey(date)}  ${subject(message)}`;
                                 })
                                 .join('\n')}
                         </pre>

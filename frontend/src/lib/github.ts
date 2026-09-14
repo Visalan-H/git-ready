@@ -77,8 +77,15 @@ export async function fetchAudit(fullName: string): Promise<Audit> {
     return data;
 }
 
-/** Keyed by the SHA each edit applies to. Any field may be omitted. */
-export type Edits = Record<string, { message?: string }>;
+/** One commit's pending changes. Any field may be omitted; an absent field is unchanged. */
+export interface Edit {
+    message?: string;
+    /** ISO 8601 with an explicit offset. The committer date follows it on the worker. */
+    authorDate?: string;
+}
+
+/** Keyed by the SHA each edit applies to. */
+export type Edits = Record<string, Edit>;
 
 export async function startRewrite(
     fullName: string,
