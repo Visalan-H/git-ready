@@ -82,6 +82,10 @@ export interface Edit {
     message?: string;
     /** ISO 8601 with an explicit offset. The committer date follows it on the worker. */
     authorDate?: string;
+    /** New author name. The worker sets GIT_AUTHOR_NAME; committer name is left alone. */
+    authorName?: string;
+    /** New author email. This is what decides whether a commit counts as a contribution. */
+    authorEmail?: string;
 }
 
 /** Keyed by the SHA each edit applies to. */

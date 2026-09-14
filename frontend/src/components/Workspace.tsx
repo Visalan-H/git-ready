@@ -4,6 +4,7 @@ import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
 import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
 import { Timeline } from './Timeline';
+import { AuthorPanel } from './AuthorPanel';
 import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
 import { RestorePanel } from './RestorePanel';
@@ -68,6 +69,8 @@ export function Workspace({ repo }: { repo: Repo }) {
 
             if (merged.message === commit?.commit.message) delete merged.message;
             if (merged.authorDate === commit?.commit.author.date) delete merged.authorDate;
+            if (merged.authorName === commit?.commit.author.name) delete merged.authorName;
+            if (merged.authorEmail === commit?.commit.author.email) delete merged.authorEmail;
 
             const next = { ...current };
             if (Object.keys(merged).length === 0) delete next[sha];
@@ -79,6 +82,8 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     const edit = (sha: string, message: string) => update(sha, { message });
     const editDate = (sha: string, authorDate: string) => update(sha, { authorDate });
+    const editAuthor = (sha: string, authorName: string, authorEmail: string) =>
+        update(sha, { authorName, authorEmail });
 
     async function apply() {
         if (!audit?.branch) return;
@@ -159,6 +164,13 @@ export function Workspace({ repo }: { repo: Repo }) {
                 commits={audit.commits}
                 edits={edits}
                 onEditDate={editDate}
+                disabled={running}
+            />
+
+            <AuthorPanel
+                commits={audit.commits}
+                edits={edits}
+                onEditAuthor={editAuthor}
                 disabled={running}
             />
 
