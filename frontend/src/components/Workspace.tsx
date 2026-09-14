@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiError, fetchAudit, startRewrite, type Audit, type Edits, type Repo } from '../lib/github';
+import { apiError, fetchAudit, startRewrite, type Audit, type Edit, type Edits, type Repo } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
 import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
+import { Timeline } from './Timeline';
+import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
 import { RestorePanel } from './RestorePanel';
 
@@ -54,19 +56,29 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     useEffect(() => () => close.current?.(), []);
 
-    function edit(sha: string, message: string) {
+    // Message and date edits are independent fields on one commit, so they merge rather
+    // than overwrite: dragging a date must not wipe a rewritten message, or the reverse.
+    // A field that matches the original is dropped, and a commit with no fields left is
+    // dropped entirely, because an edit at depth N rebuilds every commit above it and a
+    // no-op edit deep in the history would rewrite the whole log for nothing.
+    function update(sha: string, patch: Edit) {
         setEdits((current) => {
-            const next = { ...current };
-            const original = audit?.commits.find((c) => c.sha === sha)?.commit.message;
+            const commit = audit?.commits.find((c) => c.sha === sha);
+            const merged: Edit = { ...current[sha], ...patch };
 
-            // Typed back to the original, so there is no edit any more. Leaving one
-            // here would rebuild every commit above it for no change at all.
-            if (message === original) delete next[sha];
-            else next[sha] = { message };
+            if (merged.message === commit?.commit.message) delete merged.message;
+            if (merged.authorDate === commit?.commit.author.date) delete merged.authorDate;
+
+            const next = { ...current };
+            if (Object.keys(merged).length === 0) delete next[sha];
+            else next[sha] = merged;
 
             return next;
         });
     }
+
+    const edit = (sha: string, message: string) => update(sha, { message });
+    const editDate = (sha: string, authorDate: string) => update(sha, { authorDate });
 
     async function apply() {
         if (!audit?.branch) return;
@@ -136,6 +148,15 @@ export function Workspace({ repo }: { repo: Repo }) {
 
                 <CommitList commits={shown} edits={edits} onEdit={edit} disabled={running} />
             </div>
+
+            <Timeline
+                commits={audit.commits}
+                edits={edits}
+                onEditDate={editDate}
+                disabled={running}
+            />
+
+            <Heatmap commits={audit.commits} edits={edits} />
 
             <ReviewPane commits={audit.commits} edits={edits} />
 

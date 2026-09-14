@@ -70,14 +70,15 @@ Early, but the whole spine works end to end. Connect a repo and Git-Ready audits
 last 50 commits, ranks what's wrong, and lets you rewrite a message with the diff in
 mind, apply it as a leased force-push, and roll it back from the restore point cut in
 that same push. Login, audit, edit, apply, and undo all run from the browser with a
-live progress stream. What's left is widening: dates, LLM suggestions, and squash.
+live progress stream. Dates now edit on a timeline with a live before/after heatmap.
+What's left is widening: LLM message suggestions and squash.
 
 | Milestone | |
 |---|---|
 | **M0** — Auth: OAuth round-trip, session, logout, disconnect+revoke, repo list | ✅ done |
 | **M1** — Read path, worker + dispatch, restore points, restore UI | ✅ done |
 | **M2** — First safe write: edit one message, apply, review, undo | ✅ done |
-| **M3** — Dates: timeline, drag, `+5:30`, live heatmap preview | |
+| **M3** — Dates: timeline, drag, `+5:30`, live heatmap preview | ✅ done |
 | **M4** — LLM message suggestions with the diff pane | |
 | **M5** — Squash, author rewrite, Portfolio Prep preset, keyboard map | |
 
