@@ -5,6 +5,7 @@ import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
 import { Timeline } from './Timeline';
 import { AuthorPanel } from './AuthorPanel';
+import { PortfolioPrep } from './PortfolioPrep';
 import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
 import { RestorePanel } from './RestorePanel';
@@ -71,6 +72,9 @@ export function Workspace({ repo }: { repo: Repo }) {
             if (merged.authorDate === commit?.commit.author.date) delete merged.authorDate;
             if (merged.authorName === commit?.commit.author.name) delete merged.authorName;
             if (merged.authorEmail === commit?.commit.author.email) delete merged.authorEmail;
+            // squash is a flag, not a value edit: false means "not folded", same as absent, so
+            // drop it rather than leaving {squash:false} to widen the rewrite scope for nothing.
+            if (!merged.squash) delete merged.squash;
 
             const next = { ...current };
             if (Object.keys(merged).length === 0) delete next[sha];
@@ -155,6 +159,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                     commits={shown}
                     edits={edits}
                     onEdit={edit}
+                    onSquash={(sha, squash) => update(sha, { squash })}
                     disabled={running}
                     fullName={repo.full_name}
                 />
@@ -171,6 +176,15 @@ export function Workspace({ repo }: { repo: Repo }) {
                 commits={audit.commits}
                 edits={edits}
                 onEditAuthor={editAuthor}
+                disabled={running}
+            />
+
+            <PortfolioPrep
+                audit={audit}
+                edits={edits}
+                fullName={repo.full_name}
+                onEditAuthor={editAuthor}
+                onEditMessage={edit}
                 disabled={running}
             />
 

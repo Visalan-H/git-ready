@@ -50,6 +50,7 @@ const edit = z.object({
     authorEmail: z.string().optional(),
     authorDate: z.string().optional(),
     committerDate: z.string().optional(),
+    squash: z.boolean().optional(),
 });
 
 const target = {
