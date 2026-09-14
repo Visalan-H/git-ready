@@ -66,12 +66,14 @@ Copy throughout says *fix*, *correct*, *clean up*. Never *boost* or *improve you
 
 ## Status
 
-Early, but the whole spine works end to end. Connect a repo and Git-Ready audits the
+The v1 feature set is in. Connect a repo and Git-Ready audits the
 last 50 commits, ranks what's wrong, and lets you rewrite a message with the diff in
 mind, apply it as a leased force-push, and roll it back from the restore point cut in
 that same push. Login, audit, edit, apply, and undo all run from the browser with a
-live progress stream. Dates edit on a timeline with a live before/after heatmap, and
-any commit can pull an LLM-suggested message from its own diff. What's left is squash.
+live progress stream. Dates edit on a timeline with a live before/after heatmap, any
+commit can pull an LLM-suggested message from its own diff, and you can rewrite author
+identity, squash a run of commits, and stage the recommended fixes in one move. That is
+the v1 feature set.
 
 | Milestone | |
 |---|---|
@@ -80,7 +82,7 @@ any commit can pull an LLM-suggested message from its own diff. What's left is s
 | **M2** — First safe write: edit one message, apply, review, undo | ✅ done |
 | **M3** — Dates: timeline, drag, `+5:30`, live heatmap preview | ✅ done |
 | **M4** — LLM message suggestions with the diff pane | ✅ done |
-| **M5** — Squash, author rewrite, Portfolio Prep preset, keyboard map | |
+| **M5** — Squash, author rewrite, Portfolio Prep preset, keyboard map | ✅ done |
 
 Numbering matches [PRD.md](./PRD.md) §7, which is the source of truth for milestone
 status — this table is the same roadmap, just in plainer language.
