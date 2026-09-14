@@ -1,4 +1,4 @@
-const { withRepo, isLeaseRejection } = require('./git');
+const { withRepo, isLeaseRejection, removeArtifacts } = require('./git');
 const { publish, finish } = require('./jobs');
 
 /**
@@ -9,14 +9,15 @@ const { publish, finish } = require('./jobs');
  * the wall time and a stream silent for twenty seconds reads as a hang.
  */
 async function runRewrite(job, spec) {
-    const { token, owner, repo, branch, sizeKb, edits } = spec;
+    const { token, owner, repo, branch, sizeKb, edits, output } = spec;
+    const download = output === 'download';
 
     try {
         publish(job, 'progress', { phase: 'cloning' });
 
         const result = await withRepo(
             { token, owner, repo, branch, sizeKb },
-            async ({ readCommits, rewriteCommits, applyRewrite }) => {
+            async ({ readCommits, rewriteCommits, applyRewrite, packageBranch }) => {
                 // Read from the clone, not from the payload: it is the same data
                 // and it cannot have gone stale between the fetch and the clone.
                 const { commits, head } = await readCommits({
@@ -33,10 +34,19 @@ async function runRewrite(job, spec) {
                 });
                 const newHead = map.get(head);
 
-                // Every commit mapped to itself, so the edits changed nothing.
-                // Pushing would cut a backup ref and force-move the branch to where
-                // it already is.
+                // Every commit mapped to itself, so the edits changed nothing. Neither
+                // path has anything to do: a push would move the branch to where it
+                // already is, and a download would bundle the history unchanged.
                 if (newHead === head) return null;
+
+                // Download mode stops before the remote: package the rewritten branch
+                // into files the browser fetches, and leave GitHub untouched.
+                if (download) {
+                    publish(job, 'progress', { phase: 'packaging' });
+
+                    const artifacts = await packageBranch({ newHead, jobId: job.id });
+                    return { output: 'download', rewritten: commits.length, dir: artifacts.dir };
+                }
 
                 publish(job, 'progress', { phase: 'pushing' });
 
@@ -49,6 +59,18 @@ async function runRewrite(job, spec) {
         );
 
         if (!result) return finish(job, 'noop');
+
+        if (result.output === 'download') {
+            // The artifact dir outlives the clone; tie its cleanup to the job so it is
+            // removed when the job is swept from memory (or served until then).
+            job.artifactDir = result.dir;
+            job.cleanup = () => removeArtifacts(job.id);
+            return finish(job, 'done', {
+                output: 'download',
+                formats: ['zip', 'bundle'],
+                rewritten: result.rewritten,
+            });
+        }
 
         finish(job, 'done', result);
     } catch (err) {

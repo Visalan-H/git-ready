@@ -4,6 +4,8 @@ const loadEnv = require('../env');
 loadEnv();
 
 const crypto = require('crypto');
+const path = require('path');
+const { existsSync } = require('fs');
 const express = require('express');
 const cors = require('cors');
 const { z } = require('zod');
@@ -11,6 +13,7 @@ const { z } = require('zod');
 const {
     assertGitAvailable,
     sweepWorkRoot,
+    sweepArtifacts,
     validateTarget,
     overSizeBudget,
     listBackups,
@@ -81,6 +84,9 @@ const jobSpec = z
         edits: z.record(z.string(), edit).refine((value) => Object.keys(value).length > 0, {
             message: 'edits must not be empty',
         }),
+        // push moves the branch on GitHub; download packages the rewrite as files and
+        // never touches the remote. Absent means push, the original behaviour.
+        output: z.enum(['push', 'download']).optional(),
     })
     .superRefine(checkTarget);
 
@@ -206,6 +212,28 @@ app.get('/jobs/:id/events', cors({ origin: process.env.FRONTEND_URL }), (req, re
     });
 });
 
+// Download mode's counterpart to the push: the browser fetches the packaged rewrite
+// here. Browser-facing like the event stream, so it carries the same token-in-query
+// guard and CORS. The file only exists on a download job that has finished; anything
+// else is a 404, the same non-committal answer a wrong token gets.
+app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
+    const job = jobs.get(req.params.id);
+
+    if (!job || !safeEqual(req.query.token, job.token)) {
+        return res.status(404).json({ error: 'No such job' });
+    }
+
+    const format = req.query.format === 'bundle' ? 'bundle' : 'zip';
+    const name = format === 'bundle' ? 'rewritten.bundle' : 'rewritten.zip';
+    const file = job.artifactDir && path.join(job.artifactDir, name);
+
+    if (!file || !existsSync(file)) {
+        return res.status(404).json({ error: 'No artifact for this job' });
+    }
+
+    res.download(file, name);
+});
+
 // Without this Express renders its default handler, which ships a full stack trace —
 // absolute paths and dependency versions — to whoever made the request.
 app.use((err, req, res, next) => {
@@ -218,8 +246,9 @@ app.use((err, req, res, next) => {
 
 async function start() {
     const version = await assertGitAvailable();
-    // Anything under the work root at boot is debris from a crash.
+    // Anything under the work root or artifact root at boot is debris from a crash.
     await sweepWorkRoot();
+    await sweepArtifacts();
 
     app.listen(PORT, () => {
         console.log(`${version} · worker running on http://localhost:${PORT}`);

@@ -7,6 +7,8 @@
 const { test, expect, beforeAll, afterAll } = require('bun:test');
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
+const crypto = require('crypto');
+const AdmZip = require('adm-zip');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,6 +17,7 @@ const {
     listBackups,
     isLeaseRejection,
     sweepWorkRoot,
+    removeArtifacts,
 } = require('../src/git');
 
 function git(dir, args, env) {
@@ -196,4 +199,39 @@ test('a stale lease is rejected, nothing moves', async () => {
 
     expect(rejected).toBe(true);
     expect(remoteHead(remote)).toBe(shas[1]); // untouched
+});
+
+test('download mode packages the rewrite as a bundle and zip, and leaves the remote alone', async () => {
+    const { remote, shas } = seedRemote([{ message: 'first' }, { message: 'second' }]);
+    const oldHead = shas[1];
+    const jobId = crypto.randomUUID();
+
+    const artifacts = await withRepo(target(remote), async ({ readCommits, rewriteCommits, packageBranch }) => {
+        const { commits, head } = await readCommits({ editShas: new Set([oldHead]) });
+        const map = await rewriteCommits({
+            commits,
+            edits: new Map([[oldHead, { message: 'second, edited' }]]),
+        });
+        return { ...(await packageBranch({ newHead: map.get(head), jobId })), newHead: map.get(head) };
+    });
+
+    // The remote never moved: download mode does not touch GitHub.
+    expect(remoteHead(remote)).toBe(oldHead);
+
+    // The bundle reconstructs the rewritten history: cloning from it lands the branch on
+    // the new head with the edited message.
+    expect(fs.existsSync(artifacts.bundle)).toBe(true);
+    const restored = fs.mkdtempSync(path.join(os.tmpdir(), 'gitready-frombundle-'));
+    bases.push(restored);
+    execFileSync('git', ['clone', '-q', '--branch', 'main', artifacts.bundle, restored]);
+    expect(git(restored, ['rev-parse', 'HEAD']).trim()).toBe(artifacts.newHead);
+    expect(git(restored, ['log', '-1', '--format=%B', 'HEAD'])).toBe('second, edited\n');
+
+    // The zip carries the bundle plus the human-readable push instructions.
+    const entries = new AdmZip(artifacts.zip).getEntries().map((e) => e.entryName);
+    expect(entries).toContain('rewritten.bundle');
+    expect(entries).toContain('README.txt');
+
+    await removeArtifacts(jobId);
+    expect(fs.existsSync(artifacts.zip)).toBe(false);
 });
