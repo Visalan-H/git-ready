@@ -3,7 +3,7 @@
 Architecture and implementation reference. Product positioning lives in [README.md](./README.md).
 
 **Owner:** Visalan H
-**Status:** M0 through M4 done, M5 next
+**Status:** M0 through M5 done, v1 complete
 
 ---
 
@@ -460,7 +460,7 @@ The shape of this table is the point: because nothing reaches the remote until o
 | M2 | Audit engine + cards (email check first), message editing, review, apply | End-to-end on the highest-value finding | ✅ done |
 | M3 | Timeline scrubber, drag/box-select/offset re-tag, heatmap preview | The headline date feature | ✅ done |
 | M4 | LLM message suggestions with diff pane | The differentiator | ✅ done |
-| M5 | Squash, author rewrite, Portfolio Prep preset, keyboard map | v1 complete | |
+| M5 | Squash, author rewrite, Portfolio Prep preset, keyboard map | v1 complete | ✅ done |
 
 **M1 ships before M2, always.** Shipping edit before undo is how you earn a bug report titled "it deleted my history."
 
