@@ -11,6 +11,7 @@ const REQUIRED = [
     'ENCRYPTION_SALT',
     'WORKER_URL',
     'WORKER_SHARED_SECRET',
+    'ANTHROPIC_API_KEY',
 ];
 
 function loadEnv() {

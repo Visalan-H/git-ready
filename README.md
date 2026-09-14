@@ -70,8 +70,8 @@ Early, but the whole spine works end to end. Connect a repo and Git-Ready audits
 last 50 commits, ranks what's wrong, and lets you rewrite a message with the diff in
 mind, apply it as a leased force-push, and roll it back from the restore point cut in
 that same push. Login, audit, edit, apply, and undo all run from the browser with a
-live progress stream. Dates now edit on a timeline with a live before/after heatmap.
-What's left is widening: LLM message suggestions and squash.
+live progress stream. Dates edit on a timeline with a live before/after heatmap, and
+any commit can pull an LLM-suggested message from its own diff. What's left is squash.
 
 | Milestone | |
 |---|---|
@@ -79,7 +79,7 @@ What's left is widening: LLM message suggestions and squash.
 | **M1** — Read path, worker + dispatch, restore points, restore UI | ✅ done |
 | **M2** — First safe write: edit one message, apply, review, undo | ✅ done |
 | **M3** — Dates: timeline, drag, `+5:30`, live heatmap preview | ✅ done |
-| **M4** — LLM message suggestions with the diff pane | |
+| **M4** — LLM message suggestions with the diff pane | ✅ done |
 | **M5** — Squash, author rewrite, Portfolio Prep preset, keyboard map | |
 
 Numbering matches [PRD.md](./PRD.md) §7, which is the source of truth for milestone
