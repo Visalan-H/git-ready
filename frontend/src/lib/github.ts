@@ -95,6 +95,30 @@ export async function startRewrite(
     return data;
 }
 
+/** A suggested message for one commit, drawn from its diff or, past a size limit, its filenames. */
+export interface Suggestion {
+    message: string;
+    source: 'diff' | 'filenames';
+}
+
+export async function suggestMessage(fullName: string, sha: string): Promise<Suggestion> {
+    const { data } = await api.post<Suggestion>(`/api/repos/${fullName}/suggest`, { sha });
+    return data;
+}
+
+/** A commit's patch for the diff pane. */
+export interface Patch {
+    patch: string;
+    filenames: string[];
+}
+
+// The diff shown beside a suggestion. Fetched lazily and treated as non-fatal by the caller,
+// so a suggestion still renders if this read fails.
+export async function fetchCommitPatch(fullName: string, sha: string): Promise<Patch> {
+    const { data } = await api.get<Patch>(`/api/repos/${fullName}/commits/${sha}/patch`);
+    return data;
+}
+
 /** The API's own error message when it sent one, and a plain fallback when it did not. */
 export function apiError(err: unknown): string {
     const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;

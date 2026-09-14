@@ -146,7 +146,13 @@ export function Workspace({ repo }: { repo: Repo }) {
                     </span>
                 </div>
 
-                <CommitList commits={shown} edits={edits} onEdit={edit} disabled={running} />
+                <CommitList
+                    commits={shown}
+                    edits={edits}
+                    onEdit={edit}
+                    disabled={running}
+                    fullName={repo.full_name}
+                />
             </div>
 
             <Timeline

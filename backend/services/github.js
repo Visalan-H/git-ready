@@ -99,6 +99,24 @@ async function getRepo(storedToken, owner, repo) {
 }
 
 /**
+ * One commit's patch, ready for the suggestion prompt. Fetched lazily, only when a
+ * user asks for a suggestion on that commit, per the spec: opening the audit should
+ * not pull a patch for every commit up front.
+ */
+async function getCommitPatch(storedToken, owner, repo, sha) {
+    const { data } = await client(storedToken).get(`/repos/${owner}/${repo}/commits/${sha}`);
+
+    const files = data.files || [];
+
+    return {
+        // Files with no patch (binary, renamed-only) contribute nothing to read.
+        patch: files.filter((file) => file.patch).map((file) => file.patch).join('\n'),
+        filenames: files.map((file) => file.filename),
+        currentMessage: data.commit.message,
+    };
+}
+
+/**
  * Decrypt lives in this module and services/worker.js only, so the plaintext token
  * never spreads to a controller.
  */
@@ -106,4 +124,4 @@ async function revokeStoredToken(storedToken) {
     await revokeToken(decrypt(storedToken));
 }
 
-module.exports = { listRepos, getRepo, listCommits, listEmails, revokeStoredToken };
+module.exports = { listRepos, getRepo, listCommits, listEmails, getCommitPatch, revokeStoredToken };

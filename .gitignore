@@ -18,3 +18,6 @@ coverage/
 .DS_Store
 
 .claude/
+
+# Workflow scratch: specs-in-progress, ticket breakdowns, agent notes.
+.scratch/
