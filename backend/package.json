@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "start": "bun server.js",
-    "dev": "bun --watch server.js"
+    "dev": "bun --watch server.js",
+    "test": "bun test"
   },
   "type": "commonjs",
   "dependencies": {
