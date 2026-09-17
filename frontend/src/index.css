@@ -1,1 +1,181 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Geist Sans for the UI, Geist Mono for display headings and code. Terminal-minimal
+     register: bold mono identity, plain sans for body and component titles. */
+  --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* DESIGN.md tokens — light register uses canvas/ink (the brand's white body),
+     dark register uses primary/primary-deep (the brand's indigo hero) so the
+     app's light/dark toggle maps onto the brand's two existing canvases
+     instead of an arbitrary third grayscale. */
+  --color-primary: #131313;
+  --color-primary-deep: #0a0a0a;
+  --color-primary-panel: #141414;
+  --color-primary-raised: #1f1f1f;
+  --color-on-primary: #fafafa;
+  --color-ink: #18181b;
+  --color-ink-mute: #57534e;
+  --color-ink-faint: #8c877d;
+  --color-canvas: #f4f2ec;
+  --color-canvas-soft: #e9e5db;
+  --color-violet-soft: #4ade80;
+  --color-teal-deep: #14532d;
+  --color-teal-mid: #15803d;
+  --color-teal-bright: #4ade80;
+  --color-hairline: #e2ddd1;
+  --color-hairline-dark: #262626;
+  --color-hairline-strong: #a8a29a;
+  --color-on-dark-mute: #a1a1a1;
+  --color-on-dark-faint: #6b6b6b;
+
+  /* DESIGN.md radius scale, keyed to its own token names */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
+
+/* Custom minimal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.45);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* For the mobile tab strip: a horizontal-scroll affordance without a visible
+   scrollbar cluttering a small control. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* DESIGN.md typography scale — sub-default Inter Variable weights (460/540/600/700)
+   instead of the default 400/500/700 stack.
+
+   These only carry family/weight/line-height/letter-spacing. Font *size* is not set
+   here: a plain CSS class like `lg:text-display-xl` is invisible to Tailwind's variant
+   scanner (it only generates responsive CSS for utilities it recognizes), so a
+   breakpoint-prefixed custom class silently does nothing. Responsive sizing goes on the
+   element itself via Tailwind's own text-[…] arbitrary values, which real breakpoint
+   prefixes do apply to. */
+.font-display-heading {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.text-heading-lg {
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.text-body-strong {
+  font-weight: 700;
+}
+
+/* One consistent section eyebrow, replacing the ad-hoc all-caps mono labels that
+   sat on top of every panel. Sans, tracked, quiet — a label, not code. */
+.section-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The one card surface used across the app, so panels stop each inventing their own
+   border/background combination. */
+.panel {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-lg);
+}
+
+.dark .panel {
+  background: var(--color-primary-panel);
+  border-color: var(--color-hairline-dark);
+}
+
+.text-button {
+  font-weight: 700;
+}
+
+.text-button-cap {
+  font-weight: 600;
+}
+
+/* Base HTML smoothness */
+html {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Every Tailwind utility here (text-*, p-*, gap-*, h-*, w-*, rounded-*) is rem-based,
+   so nudging the root size scales the whole app proportionally — text, spacing, icons,
+   buttons together — instead of hunting down individual components. Mobile is
+   untouched. Kept modest: this is a 100%-OS-zoom desktop reading a bit bigger, not a
+   redesign. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 17px;
+  }
+}
+
+@media (min-width: 1536px) {
+  html {
+    font-size: 18px;
+  }
+}
+
+/* Tactile button active states and focus visible */
+button, a, input, textarea {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-duration: 150ms;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(27 25 56 / 0.7);
+  outline-offset: 1px;
+}
+
+.dark :focus-visible {
+  outline-color: rgb(53 201 181 / 0.8);
+}

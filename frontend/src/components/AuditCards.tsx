@@ -1,12 +1,11 @@
 import type { Finding } from '../lib/github';
 
-/**
- * What the audit found, worst first.
- *
- * Selecting a card filters the commit list below it to that finding's commits, which
- * is the whole point of ranking them: the user works one problem at a time instead of
- * scrolling 50 commits deciding what to care about.
- */
+function severityLabel(severity: number) {
+    if (severity >= 3) return 'High';
+    if (severity >= 2) return 'Medium';
+    return 'Low';
+}
+
 export function AuditCards({
     findings,
     window,
@@ -20,63 +19,97 @@ export function AuditCards({
 }) {
     if (!findings.length) {
         return (
-            <p className="text-gray-600">
-                Nothing to fix in the last {window} commits. That log reads fine.
-            </p>
+            <div className="flex items-center gap-3 rounded-md border border-teal-mid/30 bg-teal-mid/[0.04] p-4 dark:border-teal-bright/20">
+                <span className="text-teal-mid dark:text-teal-bright font-mono font-bold text-sm">✓</span>
+                <div>
+                    <p className="text-sm font-semibold text-ink dark:text-on-primary">Clean history</p>
+                    <p className="text-xs text-ink-mute dark:text-on-dark-mute">
+                        Nothing to fix in the last {window} commits. This log is ready for review.
+                    </p>
+                </div>
+            </div>
         );
     }
 
+    // Worst first — order is the primary encoding channel.
+    const ordered = [...findings].sort((a, b) => b.severity - a.severity || b.count - a.count);
+    const total = findings.reduce((sum, f) => sum + f.count, 0);
+
     return (
-        <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between">
-                <h2 className="font-medium text-gray-900">
-                    {findings.length === 1 ? '1 finding' : `${findings.length} findings`} in the
-                    last {window} commits
-                </h2>
+        <section className="flex flex-col">
+            <div className="flex items-baseline justify-between pb-2">
+                <div className="flex items-baseline gap-2">
+                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">Audit findings</h2>
+                    <span className="text-xs text-ink-faint dark:text-on-dark-faint">
+                        {total} across last {window} commits
+                    </span>
+                </div>
 
                 {selected && (
                     <button
                         type="button"
                         onClick={() => onSelect(null)}
-                        className="text-sm text-gray-500 underline"
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-mono text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary"
                     >
-                        Show all commits
+                        <span>[clear filter]</span>
                     </button>
                 )}
             </div>
 
-            <ul className="flex flex-col gap-2">
-                {findings.map((finding) => {
+            {/* A list, not a grid of cards: findings read top-to-bottom, worst first. */}
+            <ul className="overflow-hidden rounded-md border border-hairline dark:border-hairline-dark divide-y divide-hairline dark:divide-hairline-dark">
+                {ordered.map((finding) => {
                     const active = selected === finding.id;
-
                     return (
                         <li key={finding.id}>
                             <button
                                 type="button"
                                 onClick={() => onSelect(active ? null : finding.id)}
                                 aria-pressed={active}
-                                className={`w-full text-left px-4 py-3 rounded border ${
+                                className={`group flex w-full cursor-pointer items-center gap-3.5 px-3.5 py-3 text-left transition-colors ${
                                     active
-                                        ? 'border-gray-900 bg-gray-50'
-                                        : 'border-gray-200 hover:bg-gray-50'
+                                        ? 'bg-teal-bright/[0.07] dark:bg-teal-bright/[0.08]'
+                                        : 'bg-canvas hover:bg-canvas-soft dark:bg-primary-panel dark:hover:bg-primary-raised/50'
                                 }`}
                             >
-                                <p className="text-gray-900">{finding.title}</p>
-                                <p className="text-sm text-gray-600 mt-1">{finding.detail}</p>
-                                <p className="text-sm text-gray-400 mt-1">
-                                    {active
-                                        ? 'Showing these commits'
-                                        : `Show the ${finding.count} affected`}
-                                </p>
+                                <span className="min-w-0 flex-1">
+                                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                        <span className="text-sm font-semibold text-ink dark:text-on-primary">
+                                            {finding.title}
+                                        </span>
+                                        <span className="shrink-0 text-[11px] uppercase tracking-wide text-ink-faint dark:text-on-dark-faint">
+                                            {severityLabel(finding.severity)}
+                                        </span>
+                                    </span>
+                                    <span className="mt-0.5 line-clamp-2 block text-xs text-ink-mute dark:text-on-dark-mute">
+                                        {finding.detail}
+                                    </span>
+                                </span>
+
+                                <span className="flex shrink-0 items-center gap-3">
+                                    <span className="text-right">
+                                        <span className="block font-mono text-sm font-semibold tabular-nums text-ink dark:text-on-primary">
+                                            {finding.count}
+                                        </span>
+                                        <span className="block text-[10px] text-ink-faint dark:text-on-dark-faint">
+                                            {finding.count === 1 ? 'commit' : 'commits'}
+                                        </span>
+                                    </span>
+                                    <span
+                                        className={`font-mono text-xs transition-transform ${
+                                            active
+                                                ? 'text-teal-mid dark:text-teal-bright font-bold'
+                                                : 'text-ink-faint/50 group-hover:text-ink-mute'
+                                        }`}
+                                    >
+                                        →
+                                    </span>
+                                </span>
                             </button>
                         </li>
                     );
                 })}
             </ul>
-
-            <p className="text-sm text-gray-400">
-                Off-hours and timezone checks need a clone, so they are not in this list yet.
-            </p>
-        </div>
+        </section>
     );
 }
