@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiError, fetchAudit, startRewrite, type Audit, type Downloads, type Edit, type Edits, type Repo } from '../lib/github';
+import {
+    apiError,
+    fetchAudit,
+    startRewrite,
+    type Audit,
+    type Downloads,
+    type Edit,
+    type Edits,
+    type Repo,
+} from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
 import { useKeyboardMap } from '../hooks/useKeyboardMap';
 import { AuditCards } from './AuditCards';
@@ -11,14 +20,11 @@ import { PortfolioPrep } from './PortfolioPrep';
 import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
 import { RestorePanel } from './RestorePanel';
+import { Button } from './ui/button';
+import { Modal } from './ui/modal';
 
-/**
- * One repository, end to end: what is wrong with it, the edits, the review, the
- * force-push, and the way back.
- *
- * The restore panel sits on the same screen rather than behind a menu. Undo is a
- * feature of this app, so it is visible before the user needs it, not after.
- */
+type Tab = 'commits' | 'timeline' | 'author' | 'restore';
+
 export function Workspace({ repo }: { repo: Repo }) {
     const [audit, setAudit] = useState<Audit | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -28,14 +34,16 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [confirming, setConfirming] = useState(false);
     const [downloads, setDownloads] = useState<Downloads | null>(null);
     const [restoreKey, setRestoreKey] = useState(0);
+    const [activeTab, setActiveTab] = useState<Tab>('commits');
+    const [showDiffModal, setShowDiffModal] = useState(false);
+    const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
+
     const close = useRef<(() => void) | null>(null);
     const commitList = useRef<CommitListHandle>(null);
 
     const running = event?.type === 'progress';
     const editedCount = Object.keys(edits).length;
 
-    // Computed ahead of the loading/error early returns below so the shape stays stable
-    // for useKeyboardMap, which (like every hook) can't be called conditionally.
     const commits = audit?.commits ?? [];
     const finding = audit?.findings.find((f) => f.id === selected) ?? null;
     const shown = finding ? commits.filter((commit) => finding.shas.includes(commit.sha)) : commits;
@@ -43,8 +51,14 @@ export function Workspace({ repo }: { repo: Repo }) {
     const { focusedSha, showHelp, setShowHelp } = useKeyboardMap({
         commits: shown,
         disabled: running,
-        onFocusMessage: (sha) => commitList.current?.focusMessage(sha),
-        onSuggest: (sha) => commitList.current?.suggest(sha),
+        onFocusMessage: (sha) => {
+            setActiveTab('commits');
+            commitList.current?.focusMessage(sha);
+        },
+        onSuggest: (sha) => {
+            setActiveTab('commits');
+            commitList.current?.suggest(sha);
+        },
     });
 
     const load = useCallback(() => {
@@ -57,7 +71,6 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     useEffect(load, [load]);
 
-    // Reset when the repo changes: edits are keyed by SHA and mean nothing elsewhere.
     useEffect(() => {
         setEdits({});
         setSelected(null);
@@ -67,22 +80,14 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     useEffect(() => {
         if (!running) return;
-
         const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
     }, [running]);
 
     useEffect(() => () => close.current?.(), []);
 
-    // Message and date edits are independent fields on one commit, so they merge rather
-    // than overwrite: dragging a date must not wipe a rewritten message, or the reverse.
-    // A field that matches the original is dropped, and a commit with no fields left is
-    // dropped entirely, because an edit at depth N rebuilds every commit above it and a
-    // no-op edit deep in the history would rewrite the whole log for nothing.
     function update(sha: string, patch: Edit) {
-        // A download link reflects the edit set at generation time, so any new edit makes it stale.
         setDownloads(null);
         setEdits((current) => {
             const commit = audit?.commits.find((c) => c.sha === sha);
@@ -92,8 +97,6 @@ export function Workspace({ repo }: { repo: Repo }) {
             if (merged.authorDate === commit?.commit.author.date) delete merged.authorDate;
             if (merged.authorName === commit?.commit.author.name) delete merged.authorName;
             if (merged.authorEmail === commit?.commit.author.email) delete merged.authorEmail;
-            // squash is a flag, not a value edit: false means "not folded", same as absent, so
-            // drop it rather than leaving {squash:false} to widen the rewrite scope for nothing.
             if (!merged.squash) delete merged.squash;
 
             const next = { ...current };
@@ -123,7 +126,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                 setEvent(next);
 
                 if (next.type === 'done') {
-                    // The SHAs in `edits` no longer exist, and a new restore point does.
                     setEdits({});
                     setRestoreKey((key) => key + 1);
                     load();
@@ -134,9 +136,6 @@ export function Workspace({ repo }: { repo: Repo }) {
         }
     }
 
-    // The same rewrite, packaged for download instead of pushed. GitHub is untouched, so
-    // the edits and the audit stay put, and the links the response carried are revealed
-    // once the files exist on the worker.
     async function download() {
         if (!audit?.branch) return;
 
@@ -161,157 +160,359 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     if (error) {
         return (
-            <div className="w-full max-w-3xl text-center">
-                <p className="text-red-600">{error}</p>
-                <button type="button" onClick={load} className="text-sm text-gray-500 underline">
+            <div className="w-full max-w-4xl mx-auto py-12 px-4 text-center flex flex-col items-center gap-3">
+                <span className="font-mono text-xs font-bold text-rose-500">[error]</span>
+                <p className="text-sm font-medium text-rose-600 dark:text-rose-400">{error}</p>
+                <Button variant="outline" size="sm" onClick={load}>
                     Try again
-                </button>
+                </Button>
             </div>
         );
     }
 
-    if (!audit) return <p className="text-gray-500">Reading the last commits...</p>;
+    if (!audit) {
+        return (
+            <div className="w-full max-w-4xl mx-auto py-24 px-4 text-center flex flex-col items-center justify-center gap-3">
+                <span className="text-sm font-mono animate-pulse text-ink-mute dark:text-on-dark-mute">
+                    [ auditing commit history... ]
+                </span>
+            </div>
+        );
+    }
 
     return (
-        <div className="w-full max-w-3xl flex flex-col gap-8">
+        <div className="w-full max-w-6xl mx-auto flex flex-col gap-5 pb-28">
             <KeyboardHelp open={showHelp} onClose={() => setShowHelp(false)} />
 
-            <AuditCards
-                findings={audit.findings}
-                window={audit.window}
-                selected={selected}
-                onSelect={setSelected}
-            />
+            {/* Modal for full review diff */}
+            <Modal
+                open={showDiffModal}
+                onClose={() => setShowDiffModal(false)}
+                maxWidth="4xl"
+                title="Review Staged Changes"
+                description="Inspect the rewritten commit history before applying or downloading."
+            >
+                <ReviewPane commits={audit.commits} edits={edits} />
+            </Modal>
 
-            <div className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between">
-                    <h2 className="font-medium text-gray-900">
-                        {audit.branch}
-                        {finding && (
-                            <span className="text-gray-500 font-normal"> · {finding.title}</span>
-                        )}
-                    </h2>
-                    <span className="text-sm text-gray-500">
-                        {editedCount === 0
-                            ? 'Edit any message below'
-                            : `${editedCount} edited`}
+            {/* Confirmation Modal */}
+            <Modal
+                open={confirming}
+                onClose={() => setConfirming(false)}
+                maxWidth="md"
+                title={
+                    <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-mono text-sm font-bold">
+                        <span>[!]</span>
+                        <span>Force-Push Confirmation</span>
+                    </div>
+                }
+            >
+                <div className="flex flex-col gap-4">
+                    <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                        This force-pushes branch <span className="font-semibold text-ink dark:text-on-primary font-mono">{audit.branch}</span> to GitHub with {editedCount} staged edits.
+                    </p>
+                    <div className="p-3 rounded-lg border border-teal-mid/30 bg-teal-mid/5 text-xs text-ink dark:text-on-primary">
+                        <p className="font-semibold font-mono text-teal-mid dark:text-teal-bright">
+                            ✓ Safety net enabled
+                        </p>
+                        <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            A restore point is cut in the exact same push, so you can roll back anytime with 1-click.
+                        </p>
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                        <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                            Cancel
+                        </Button>
+                        <Button variant="destructive" size="sm" onClick={apply}>
+                            Rewrite & Force-Push
+                        </Button>
+                    </div>
+                </div>
+            </Modal>
+
+            {/* Sub-header status strip */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline dark:border-hairline-dark pb-3">
+                <div className="flex items-center gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-canvas-soft px-2.5 py-1 font-mono text-xs font-semibold text-ink dark:bg-primary-raised dark:text-on-primary">
+                        <span className="text-ink-faint dark:text-on-dark-faint text-[10px]">branch:</span>
+                        <span>{audit.branch}</span>
+                    </span>
+                    <span className="text-ink-mute dark:text-on-dark-mute text-xs">
+                        {audit.commits.length} commits in scope
                     </span>
                 </div>
 
-                <CommitList
-                    ref={commitList}
-                    commits={shown}
-                    edits={edits}
-                    onEdit={edit}
-                    onSquash={(sha, squash) => update(sha, { squash })}
-                    disabled={running}
-                    fullName={repo.full_name}
-                    focusedSha={focusedSha}
-                />
+                {/* Segmented view tabs. Horizontal scroll on mobile instead of letting
+                    the labels wrap onto two lines inside their pills — four full-length
+                    labels don't fit a 390px screen any other way without truncating. */}
+                <div className="max-w-full overflow-x-auto no-scrollbar">
+                    <div className="inline-flex rounded-lg p-1 bg-canvas-soft dark:bg-primary-deep border border-hairline dark:border-hairline-dark text-xs font-medium">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('commits')}
+                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
+                                activeTab === 'commits'
+                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
+                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                            }`}
+                        >
+                            <span>Commits ({audit.commits.length})</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('timeline')}
+                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
+                                activeTab === 'timeline'
+                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
+                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                            }`}
+                        >
+                            <span>Timeline & Graph</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('author')}
+                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
+                                activeTab === 'author'
+                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
+                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                            }`}
+                        >
+                            <span>Author Signature</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('restore')}
+                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
+                                activeTab === 'restore'
+                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
+                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                            }`}
+                        >
+                            <span>Restore Points</span>
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            <Timeline
-                commits={audit.commits}
-                edits={edits}
-                onEditDate={editDate}
-                disabled={running}
-            />
+            {/* Active Job Progress Banner */}
+            {event && (
+                <div
+                    className={`p-4 rounded-lg border flex items-center gap-3 text-xs ${
+                        event.type === 'failed'
+                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                            : 'bg-canvas-soft dark:bg-primary-panel border-hairline dark:border-hairline-dark text-ink dark:text-on-dark-mute'
+                    }`}
+                >
+                    <span className="font-mono font-bold text-xs">
+                        {running ? '[working]' : event.type === 'done' ? '[done]' : '[error]'}
+                    </span>
+                    <span className="font-medium">{describeJob(event)}</span>
+                </div>
+            )}
 
-            <AuthorPanel
-                commits={audit.commits}
-                edits={edits}
-                onEditAuthor={editAuthor}
-                disabled={running}
-            />
-
-            <PortfolioPrep
-                audit={audit}
-                edits={edits}
-                fullName={repo.full_name}
-                onEditAuthor={editAuthor}
-                onEditMessage={edit}
-                disabled={running}
-            />
-
-            <Heatmap commits={audit.commits} edits={edits} />
-
-            <ReviewPane commits={audit.commits} edits={edits} />
-
-            <div className="flex flex-col gap-2">
-                {event && (
-                    <p className={event.type === 'failed' ? 'text-red-600' : 'text-gray-700'}>
-                        {describeJob(event)}
-                    </p>
-                )}
-
-                {confirming ? (
-                    <div className="flex flex-col gap-2">
-                        <p className="text-sm text-gray-600">
-                            This force-pushes {audit.branch}. A restore point is cut in the same
-                            push, so you can put it back. Anyone who already cloned this repo
-                            keeps the old commits.
+            {/* Downloads Notification Box */}
+            {downloads && !running && (
+                <div className="p-4 rounded-lg border border-teal-mid/30 dark:border-teal-bright/20 bg-teal-bright/[0.04] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                    <div>
+                        <p className="font-semibold text-ink dark:text-on-primary">
+                            Rewritten History Ready for Download
                         </p>
-                        <div className="flex items-center gap-3">
-                            <button
-                                type="button"
-                                onClick={apply}
-                                className="px-4 py-2 rounded bg-red-600 text-white hover:bg-red-700"
-                            >
-                                Rewrite {editedCount} and force-push
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setConfirming(false)}
-                                className="text-sm text-gray-500 underline"
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="flex flex-wrap items-center gap-3">
-                        <button
-                            type="button"
-                            disabled={editedCount === 0 || running}
-                            onClick={() => setConfirming(true)}
-                            className="self-start px-4 py-2 rounded bg-black text-white hover:bg-gray-800 disabled:opacity-40"
-                        >
-                            Apply {editedCount || ''} {editedCount === 1 ? 'edit' : 'edits'}
-                        </button>
-                        <button
-                            type="button"
-                            disabled={editedCount === 0 || running}
-                            onClick={download}
-                            className="text-sm text-gray-600 underline disabled:opacity-40 disabled:no-underline"
-                        >
-                            Download the fixed history instead
-                        </button>
-                    </div>
-                )}
-
-                {downloads && !running && (
-                    <div className="flex flex-col gap-1 rounded border border-gray-200 bg-gray-50 p-3 text-sm">
-                        <p className="text-gray-600">
-                            Your rewritten history, ready to push yourself. Nothing was sent to
-                            GitHub.
+                        <p className="text-ink-mute dark:text-on-dark-mute">
+                            GitHub was untouched. You can test and push this bundle locally.
                         </p>
-                        <div className="flex flex-wrap gap-4">
-                            <a href={downloads.zip} className="text-gray-900 underline">
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        <a href={downloads.zip} download>
+                            <Button variant="secondary" size="sm" className="gap-1 text-xs">
                                 Download .zip
-                            </a>
-                            <a href={downloads.bundle} className="text-gray-900 underline">
-                                Download .bundle (advanced)
-                            </a>
-                        </div>
-                        <p className="text-gray-400">
-                            The zip includes a README with the exact commands to push it when you
-                            are ready.
-                        </p>
+                            </Button>
+                        </a>
+                        <a href={downloads.bundle} download>
+                            <Button variant="outline" size="sm" className="gap-1 text-xs">
+                                .bundle
+                            </Button>
+                        </a>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
 
-            <RestorePanel repo={repo} refreshKey={restoreKey} />
+            {/* Tab 1: Commits & Audit — commits are the primary content, so they lead
+                and take the wide column; the audit summary rides alongside as a sticky
+                sidebar on desktop instead of pushing the commit log down the page. There's
+                no room for a sidebar on mobile, and stacking it below 12 commits just
+                buries it again — so mobile gets a collapsed summary right under the tabs
+                instead: one line, tap to expand, doesn't push the commit log down. */}
+            {activeTab === 'commits' && (
+                <div className="flex flex-col gap-4 animate-in fade-in duration-150">
+                    <div className="lg:hidden flex flex-col gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setMobileAuditOpen((open) => !open)}
+                            aria-expanded={mobileAuditOpen}
+                            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel cursor-pointer"
+                        >
+                            <span className="flex items-center gap-2 text-xs">
+                                <span className="font-semibold text-ink dark:text-on-primary">Quick fixes & audit</span>
+                                {audit.findings.length > 0 ? (
+                                    <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                        {audit.findings.reduce((sum, f) => sum + f.count, 0)} issues
+                                    </span>
+                                ) : (
+                                    <span className="text-teal-mid dark:text-teal-bright font-medium">clean</span>
+                                )}
+                            </span>
+                            <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
+                                {mobileAuditOpen ? 'hide ▲' : 'review ▼'}
+                            </span>
+                        </button>
+
+                        {mobileAuditOpen && (
+                            <div className="flex flex-col gap-4">
+                                <PortfolioPrep
+                                    audit={audit}
+                                    edits={edits}
+                                    fullName={repo.full_name}
+                                    onEditAuthor={editAuthor}
+                                    onEditMessage={edit}
+                                    disabled={running}
+                                />
+
+                                <AuditCards
+                                    findings={audit.findings}
+                                    window={audit.window}
+                                    selected={selected}
+                                    onSelect={setSelected}
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] gap-6 items-start">
+                        <div className="flex flex-col gap-2 min-w-0">
+                            <div className="flex items-baseline justify-between">
+                                <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
+                                    Commit log
+                                    {finding && (
+                                        <span className="ml-1.5 font-normal normal-case tracking-normal text-ink-faint dark:text-on-dark-faint">
+                                            · {finding.title}
+                                        </span>
+                                    )}
+                                </h2>
+                                <span className="text-xs tabular-nums text-ink-faint dark:text-on-dark-faint">
+                                    {shown.length} {shown.length === 1 ? 'commit' : 'commits'}
+                                </span>
+                            </div>
+
+                            <CommitList
+                                ref={commitList}
+                                commits={shown}
+                                edits={edits}
+                                onEdit={edit}
+                                onSquash={(sha, squash) => update(sha, { squash })}
+                                disabled={running}
+                                fullName={repo.full_name}
+                                focusedSha={focusedSha}
+                            />
+                        </div>
+
+                        <div className="hidden lg:flex lg:flex-col gap-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
+                            <PortfolioPrep
+                                audit={audit}
+                                edits={edits}
+                                fullName={repo.full_name}
+                                onEditAuthor={editAuthor}
+                                onEditMessage={edit}
+                                disabled={running}
+                            />
+
+                            <AuditCards
+                                findings={audit.findings}
+                                window={audit.window}
+                                selected={selected}
+                                onSelect={setSelected}
+                            />
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Tab 2: Timeline & Heatmap */}
+            {activeTab === 'timeline' && (
+                <div className="flex flex-col gap-6 animate-in fade-in duration-150">
+                    <Timeline
+                        commits={audit.commits}
+                        edits={edits}
+                        onEditDate={editDate}
+                        disabled={running}
+                    />
+
+                    <Heatmap commits={audit.commits} edits={edits} />
+                </div>
+            )}
+
+            {/* Tab 3: Author Signature */}
+            {activeTab === 'author' && (
+                <div className="flex flex-col gap-6 animate-in fade-in duration-150">
+                    <AuthorPanel
+                        commits={audit.commits}
+                        edits={edits}
+                        onEditAuthor={editAuthor}
+                        disabled={running}
+                    />
+                </div>
+            )}
+
+            {/* Tab 4: Restore Points */}
+            {activeTab === 'restore' && (
+                <div className="flex flex-col gap-6 animate-in fade-in duration-150">
+                    <RestorePanel repo={repo} refreshKey={restoreKey} />
+                </div>
+            )}
+
+            {/* Bottom Sticky Action Dock */}
+            {editedCount > 0 && (
+                <div className="fixed bottom-6 inset-x-0 z-40 flex justify-center px-4 animate-in slide-in-from-bottom-4 duration-200">
+                    <div className="flex items-center gap-3 px-4 py-2 rounded-xl bg-primary dark:bg-primary-raised text-on-primary border border-hairline-strong/60 shadow-lg backdrop-blur-md">
+                        <div className="flex items-center gap-2 pr-3 border-r border-white/15">
+                            <span className="font-mono text-xs font-semibold text-amber-400 tabular-nums">
+                                {editedCount} staged {editedCount === 1 ? 'change' : 'changes'}
+                            </span>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowDiffModal(true)}
+                            className="text-xs text-on-dark-mute hover:text-on-primary underline decoration-white/30 underline-offset-2 transition-colors cursor-pointer"
+                        >
+                            Review diff
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={running}
+                            onClick={download}
+                            className="text-xs text-on-dark-mute hover:text-on-primary transition-colors cursor-pointer disabled:opacity-40"
+                        >
+                            Download zip
+                        </button>
+
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={running}
+                            onClick={() => setConfirming(true)}
+                            className="h-7 text-xs font-medium cursor-pointer"
+                        >
+                            Apply & Force-Push
+                        </Button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

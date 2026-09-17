@@ -14,6 +14,12 @@ async function getSuggestion(req, res) {
         return res.status(400).json({ error: 'sha is required' });
     }
 
+    // Suggestions are opt-in and the key may not be set. Answer the same way an LLM
+    // outage does, so the client keeps a plain editable field and the rest still works.
+    if (!process.env.ANTHROPIC_API_KEY) {
+        return res.status(503).json({ error: 'Suggestion unavailable' });
+    }
+
     try {
         const { patch, filenames, currentMessage } = await getCommitPatch(
             req.user.accessToken,

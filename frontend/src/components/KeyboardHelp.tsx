@@ -1,44 +1,48 @@
-const shortcuts: [string, string][] = [
-    ['j / k, ↓ / ↑', 'move the focus highlight'],
-    ['e', 'edit the focused message'],
-    ['s', 'suggest a message for it'],
-    ['Esc', 'close this, or leave a field'],
-    ['?', 'toggle this cheatsheet'],
+import { Modal } from './ui/modal';
+import { Kbd } from './ui/kbd';
+import { Keyboard } from 'lucide-react';
+
+const shortcuts: { key: string; desc: string; category: string }[] = [
+    { key: 'j / k', desc: 'Navigate commit highlight down / up', category: 'Navigation' },
+    { key: '↓ / ↑', desc: 'Alternative commit navigation', category: 'Navigation' },
+    { key: 'e', desc: 'Focus inline commit message editor', category: 'Editing' },
+    { key: 's', desc: 'Request AI suggestion for focused commit', category: 'Editing' },
+    { key: '?', desc: 'Toggle this keyboard shortcut guide', category: 'General' },
+    { key: 'Esc', desc: 'Dismiss cheatsheet or leave input focus', category: 'General' },
 ];
 
-/** The shortcut cheatsheet, toggled by `?`. A plain fixed overlay rather than a
- * library dialog, since Escape and the backdrop click are all it needs. */
 export function KeyboardHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
-    if (!open) return null;
-
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"
-            onClick={onClose}
-        >
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-label="Keyboard shortcuts"
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-sm rounded bg-white border border-gray-200 shadow-lg p-4 flex flex-col gap-3"
-            >
-                <div className="flex items-baseline justify-between">
-                    <h2 className="font-medium text-gray-900">Keyboard shortcuts</h2>
-                    <button type="button" onClick={onClose} className="text-sm text-gray-500 underline">
-                        Close
-                    </button>
+        <Modal
+            open={open}
+            onClose={onClose}
+            maxWidth="md"
+            title={
+                <div className="flex items-center gap-2">
+                    <Keyboard className="w-4 h-4 text-ink-mute dark:text-on-dark-mute" />
+                    <span>Keyboard Shortcuts</span>
                 </div>
-
-                <dl className="flex flex-col gap-1.5 text-sm">
-                    {shortcuts.map(([key, desc]) => (
-                        <div key={key} className="flex items-center gap-3">
-                            <dt className="shrink-0 w-28 font-mono text-gray-700">{key}</dt>
-                            <dd className="text-gray-500">{desc}</dd>
+            }
+            description="Keyboard shortcuts for commit editing."
+        >
+            <div className="flex flex-col gap-4 py-1">
+                <div className="rounded-lg border border-hairline dark:border-hairline-dark bg-canvas-soft/50 dark:bg-primary-deep p-3 divide-y divide-hairline/60 dark:divide-hairline-dark/60">
+                    {shortcuts.map(({ key, desc }) => (
+                        <div key={key} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                            <span className="text-xs text-ink-mute dark:text-on-dark-mute font-medium">{desc}</span>
+                            <div className="flex items-center gap-1 shrink-0">
+                                {key.split(' / ').map((part) => (
+                                    <Kbd key={part}>{part}</Kbd>
+                                ))}
+                            </div>
                         </div>
                     ))}
-                </dl>
+                </div>
+
+                <div className="text-[11px] text-ink-faint dark:text-on-dark-faint font-mono text-center">
+                    Shortcuts are disabled while typing inside commit message fields.
+                </div>
             </div>
-        </div>
+        </Modal>
     );
 }

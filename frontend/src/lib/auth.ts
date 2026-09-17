@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { installMock, mockEnabled } from './mock';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -15,6 +16,13 @@ export const api = axios.create({
     baseURL: API_URL,
     withCredentials: true,
 });
+
+// Dev-only: `vite dev` + `?mock` in the URL serves canned data so the full workspace
+// renders with no backend. mock.ts is side-effect-free, so it tree-shakes out of
+// production builds where import.meta.env.DEV is false.
+if (import.meta.env.DEV && mockEnabled()) {
+    installMock(api);
+}
 
 export function startLogin() {
     window.location.href = `${API_URL}/api/auth/github/url`;

@@ -1,26 +1,13 @@
 import { useState } from 'react';
 import type { Audit, Edits } from '../lib/github';
 import { suggestMessage } from '../lib/github';
-
-/**
- * Portfolio Prep (M5).
- *
- * One button that stages the safe, recommended fixes for the window in a single move: the
- * dominant author identity applied to every commit that drifts from it, and a rewritten
- * message for every commit the audit flagged as vague or as a GitHub web-editor default.
- * Everything lands in the pending-edit set. It never applies or force-pushes; the user still
- * reviews and pushes through the existing Apply button.
- *
- * Consolidating the author identity is a real fix for the inconsistent-name finding but not
- * for unlinked-email: that one needs the account's verified address, which the audit does not
- * carry, so we leave it to the author panel rather than guess.
- */
+import { Check } from 'lucide-react';
+import { Button } from './ui/button';
 
 function identityKey(name: string, email: string): string {
     return `${name} <${email}>`;
 }
 
-/** The most common author name+email across the commits, ties broken by first appearance. */
 function dominantIdentity(commits: Audit['commits']): { name: string; email: string } {
     const counts = new Map<string, number>();
     for (const commit of commits) {
@@ -68,6 +55,7 @@ export function PortfolioPrep({
 }) {
     const [running, setRunning] = useState(false);
     const [progress, setProgress] = useState(0);
+    const [completed, setCompleted] = useState(false);
 
     if (!audit.commits.length) return null;
 
@@ -80,21 +68,22 @@ export function PortfolioPrep({
     });
 
     const messageShas = shasFor(audit, 'vague-message', 'web-editor-default');
-    // Skip a commit that already has a staged message: a rerun should not overwrite an
-    // edit the user made by hand, or spend a suggestion call redoing its own work.
     const messageTargets = audit.commits.filter(
         (commit) => messageShas.has(commit.sha) && edits[commit.sha]?.message === undefined,
     );
 
     const authorCount = authorTargets.length;
     const messageCount = messageTargets.length;
-    const nothingToDo = authorCount === 0 && messageCount === 0;
+    const totalToFix = authorCount + messageCount;
+    const nothingToDo = totalToFix === 0;
+    const hasOtherFindings = audit.findings.length > 0;
 
     async function run() {
         if (disabled || running || nothingToDo) return;
 
         setRunning(true);
         setProgress(0);
+        setCompleted(false);
 
         try {
             for (const commit of authorTargets) {
@@ -106,50 +95,80 @@ export function PortfolioPrep({
                     const suggestion = await suggestMessage(fullName, commit.sha);
                     onEditMessage(commit.sha, suggestion.message);
                 } catch {
-                    // One suggestion failing skips that commit, same as the review pane.
+                    // Skip failed commit
                 }
                 setProgress((n) => n + 1);
             }
+            setCompleted(true);
         } finally {
             setRunning(false);
         }
     }
 
-    const parts: string[] = [];
-    if (authorCount > 0) parts.push(`consolidate ${authorCount} author${authorCount === 1 ? '' : 's'}`);
-    if (messageCount > 0) parts.push(`rewrite ${messageCount} vague message${messageCount === 1 ? '' : 's'}`);
-    const summary = parts.length ? parts.join(', ') : 'Nothing to prep in this window.';
-
     const busy = disabled || running;
 
     return (
-        <div className={`flex flex-col gap-2 ${disabled && !running ? 'opacity-50' : ''}`}>
-            <div className="flex items-baseline justify-between">
-                <h2 className="font-medium text-gray-900">Portfolio prep</h2>
-                <span className="text-sm text-gray-400">
-                    {running ? `Suggesting ${progress}/${messageCount}` : summary}
-                </span>
+        <div className={`p-4 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${disabled && !running ? 'opacity-50' : ''}`}>
+            <div className="flex items-start gap-3 min-w-0">
+                <div className="flex flex-col gap-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-ink dark:text-on-primary">
+                            Quick fixes
+                        </h3>
+                        {nothingToDo ? (
+                            hasOtherFindings ? (
+                                <span className="rounded-full bg-canvas-soft px-2 py-0.5 text-[10px] font-medium text-ink-mute dark:bg-primary-raised dark:text-on-dark-mute">
+                                    nothing to auto-fix
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-teal-mid dark:text-teal-bright">
+                                    <Check className="h-3 w-3" /> clean
+                                </span>
+                            )
+                        ) : (
+                            <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                                {totalToFix} recommended
+                            </span>
+                        )}
+                    </div>
+                    <p className="text-xs text-ink-mute dark:text-on-dark-mute">
+                        {nothingToDo
+                            ? hasOtherFindings
+                                ? 'No blank authors or obviously vague messages here. The findings below need a look.'
+                                : 'Every author and message in this window already reads clean.'
+                            : `Set your standard author and generate clear messages for ${totalToFix} commit${totalToFix === 1 ? '' : 's'}, in one click.`}
+                    </p>
+                    {running && messageCount > 0 && (
+                        <div className="w-full max-w-xs mt-1">
+                            <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
+                                <div
+                                    className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
+                                    style={{ width: `${(progress / messageCount) * 100}%` }}
+                                />
+                            </div>
+                        </div>
+                    )}
+                </div>
             </div>
 
-            <div className="flex items-center gap-3">
-                <button
-                    type="button"
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                {completed && (
+                    <span className="flex items-center gap-1 text-xs font-medium text-teal-mid dark:text-teal-bright">
+                        <Check className="w-3.5 h-3.5" />
+                        Staged
+                    </span>
+                )}
+                <Button
+                    variant="default"
+                    size="sm"
                     onClick={run}
                     disabled={busy || nothingToDo}
-                    className="rounded border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    isLoading={running}
+                    className="cursor-pointer"
                 >
-                    {running ? 'Staging…' : 'Stage the recommended fixes'}
-                </button>
-                <span className="text-sm text-gray-400">
-                    Stages into the pending edits below; nothing is pushed until you apply.
-                </span>
+                    <span>{running ? `Staging (${progress}/${messageCount})` : 'Apply Fixes'}</span>
+                </Button>
             </div>
-
-            <p className="text-sm text-gray-400">
-                An unverified author email needs the account's verified address, which the audit
-                does not carry, so this consolidates to the dominant identity in the window and
-                leaves the verified-email fix to the author panel above.
-            </p>
         </div>
     );
 }

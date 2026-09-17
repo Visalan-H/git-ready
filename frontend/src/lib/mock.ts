@@ -1,0 +1,146 @@
+// Dev-only preview harness. When the app is opened with `?mock` in the URL during
+// `vite dev`, this installs an axios adapter on the shared `api` instance and answers
+// every backend call with canned data. It lets the full authed workspace render with
+// no GitHub OAuth, no MongoDB, and no worker. It is a no-op in production builds.
+import type { AxiosInstance } from 'axios';
+import type { Audit, Backup, Commit, Repo } from './github';
+import type { User } from './auth';
+
+export function mockEnabled(): boolean {
+    return import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock');
+}
+
+const user: User = {
+    id: 'u1',
+    githubId: '1',
+    username: 'octocat',
+    email: 'octocat@github.com',
+    avatarUrl: 'https://avatars.githubusercontent.com/u/583231?v=4',
+    createdAt: '2021-01-01T00:00:00Z',
+};
+
+const repos: Repo[] = [
+    { id: 1, name: 'gitready', full_name: 'octocat/gitready', default_branch: 'main', private: false },
+    { id: 2, name: 'portfolio-site', full_name: 'octocat/portfolio-site', default_branch: 'main', private: false },
+    { id: 3, name: 'side-quest', full_name: 'octocat/side-quest', default_branch: 'master', private: true },
+];
+
+function commit(
+    sha: string,
+    message: string,
+    date: string,
+    name = 'octocat',
+    email = 'octocat@github.com',
+    parent?: string,
+): Commit {
+    return {
+        sha,
+        parents: parent ? [{ sha: parent }] : [],
+        commit: {
+            tree: { sha: `t${sha}` },
+            message,
+            author: { name, email, date },
+            committer: { name, email, date },
+        },
+    };
+}
+
+// A messy but plausible history: vague messages, a 3am spree, a wrong-email commit,
+// a timezone jump, an all-caps shout. Enough to light up every finding and every tab.
+const commits: Commit[] = [
+    commit('a1b2c3d', 'wip', '2024-04-08T09:12:00+05:30', 'octocat', 'octocat@github.com'),
+    commit('b2c3d4e', 'fix', '2024-04-15T14:40:00+05:30', 'octocat', 'octocat@github.com', 'a1b2c3d'),
+    commit('c3d4e5f', 'asdf', '2024-04-22T03:14:00+05:30', 'octocat', 'octocat@github.com', 'b2c3d4e'),
+    commit('d4e5f6a', 'more stuff', '2024-04-22T03:41:00+05:30', 'octocat', 'octocat@github.com', 'c3d4e5f'),
+    commit('e5f6a7b', 'FINALLY WORKING', '2024-04-22T04:02:00+05:30', 'octocat', 'octocat@github.com', 'd4e5f6a'),
+    commit('f6a7b8c', 'Update README.md', '2024-05-02T11:20:00+05:30', 'C. Octo', 'personal@gmail.com', 'e5f6a7b'),
+    commit('a7b8c9d', 'add login form', '2024-05-13T10:05:00+05:30', 'octocat', 'octocat@github.com', 'f6a7b8c'),
+    commit('b8c9d0e', 'tweak', '2024-05-13T10:18:00+05:30', 'octocat', 'octocat@github.com', 'a7b8c9d'),
+    commit('c9d0e1f', 'tweak again', '2024-05-20T10:31:00+05:30', 'octocat', 'octocat@github.com', 'b8c9d0e'),
+    commit('d0e1f2a', 'refactor auth so it stops leaking tokens into the log stream', '2024-05-28T16:44:00-07:00', 'octocat', 'octocat@github.com', 'c9d0e1f'),
+    commit('e1f2a3b', 'bugfix', '2024-06-06T22:10:00+05:30', 'octocat', 'octocat@github.com', 'd0e1f2a'),
+    commit('f2a3b4c', 'add tests for the rewrite pipeline', '2024-06-14T13:02:00+05:30', 'octocat', 'octocat@github.com', 'e1f2a3b'),
+];
+
+const findings: Audit['findings'] = [
+    {
+        id: 'vague',
+        title: 'Vague commit messages',
+        detail: 'Messages like "wip", "fix", and "asdf" say nothing about what changed. Recruiters reading your history see noise.',
+        severity: 3,
+        shas: ['a1b2c3d', 'b2c3d4e', 'c3d4e5f', 'd4e5f6a', 'b8c9d0e', 'c9d0e1f', 'e1f2a3b'],
+        count: 7,
+    },
+    {
+        id: 'email',
+        title: 'Commits attributed to the wrong email',
+        detail: 'One commit is authored as personal@gmail.com, which is not on your GitHub account, so it does not count as a contribution.',
+        severity: 2,
+        shas: ['f6a7b8c'],
+        count: 1,
+    },
+    {
+        id: 'shout',
+        title: 'All-caps message',
+        detail: 'FINALLY WORKING reads as a 4am shout, not a changelog entry.',
+        severity: 1,
+        shas: ['e5f6a7b'],
+        count: 1,
+    },
+];
+
+const audit: Audit = { branch: 'main', commits, window: 12, findings };
+
+const backups: Backup[] = [
+    { ref: 'refs/gitready/backup-1717500000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
+    { ref: 'refs/gitready/backup-1717400000', sha: 'cc33dd44', branch: 'main', createdAt: 1717400000000 },
+];
+
+function reply(data: unknown, config: unknown) {
+    return Promise.resolve({
+        data,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config: config as never,
+    });
+}
+
+// Match the small set of routes the UI reads. Writes (rewrite/restore) return a fake
+// job handle; their EventSource stream is not mocked, so the preview stops at "cloning".
+export function installMock(api: AxiosInstance) {
+    api.defaults.adapter = (config) => {
+        const url = config.url ?? '';
+        const method = (config.method ?? 'get').toLowerCase();
+
+        if (url === '/api/auth/me') return reply(user, config);
+        if (url === '/api/auth/logout') return reply({}, config);
+        if (url === '/api/repos') return reply(repos, config);
+        if (url.endsWith('/audit')) return reply(audit, config);
+        if (url.endsWith('/backups')) return reply(backups, config);
+
+        if (url.endsWith('/suggest')) {
+            return reply(
+                {
+                    message: 'feat(auth): add email + password login form with client-side validation',
+                    source: 'diff',
+                },
+                config,
+            );
+        }
+        if (url.endsWith('/patch')) {
+            return reply(
+                {
+                    patch: 'diff --git a/src/auth.ts b/src/auth.ts\n@@ -1,3 +1,8 @@\n+export function login() {\n+  // ...\n+}\n',
+                    filenames: ['src/auth.ts', 'src/components/LoginForm.tsx'],
+                },
+                config,
+            );
+        }
+        if (method === 'post' && (url.endsWith('/rewrite') || url.endsWith('/restore'))) {
+            return reply({ jobId: 'job1', streamUrl: 'about:blank' }, config);
+        }
+
+        return Promise.reject(new Error(`mock: unhandled ${method} ${url}`));
+    };
+}

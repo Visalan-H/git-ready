@@ -11,7 +11,9 @@ const REQUIRED = [
     'ENCRYPTION_SALT',
     'WORKER_URL',
     'WORKER_SHARED_SECRET',
-    'ANTHROPIC_API_KEY',
+    // ANTHROPIC_API_KEY is deliberately not required: message suggestions are opt-in, and
+    // the app must boot and run without them. When the key is absent the suggest route
+    // reports the feature unavailable and every other feature works (PRD 6).
 ];
 
 function loadEnv() {

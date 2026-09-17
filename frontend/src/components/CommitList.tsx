@@ -1,25 +1,26 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { apiError, fetchCommitPatch, suggestMessage, type Commit, type Edits, type Patch } from '../lib/github';
+import {
+    apiError,
+    fetchCommitPatch,
+    suggestMessage,
+    type Commit,
+    type Edits,
+    type Patch,
+} from '../lib/github';
+import { Button } from './ui/button';
+import { Badge } from './ui/badge';
+import { Textarea } from './ui/input';
 
 function subject(message: string) {
     return message.split('\n')[0];
 }
 
-/**
- * The survivor sha for every commit in `commits` (newest first), given the current
- * squash flags. A commit that is not squash:true survives into itself and opens a new
- * run; a squash:true commit inherits the nearest newer non-squash commit's survivor,
- * which is exactly "fold into the first non-squash commit above the run" applied one
- * commit at a time.
- */
 function survivorMap(commits: Commit[], edits: Edits): Map<string, string> {
     const survivors = new Map<string, string>();
     let current: string | null = null;
 
     for (const commit of commits) {
         if (edits[commit.sha]?.squash) {
-            // The newest commit can never be squash:true (nothing above it), so
-            // `current` is already set by the time this branch can run.
             if (current) survivors.set(commit.sha, current);
         } else {
             current = commit.sha;
@@ -30,80 +31,56 @@ function survivorMap(commits: Commit[], edits: Edits): Map<string, string> {
     return survivors;
 }
 
-/** Every commit sha folded into `survivorSha`, oldest run member last, survivor excluded. */
 function runMembers(commits: Commit[], survivors: Map<string, string>, survivorSha: string) {
     return commits.filter((c) => c.sha !== survivorSha && survivors.get(c.sha) === survivorSha);
 }
 
-/** Per-commit state for the suggest flow, keyed by sha. Lives outside `edits` because it is
- * UI state about a request, not a pending change to apply. */
 type Pending = 'loading' | { error: string } | { patch: Patch | 'unavailable'; source: 'diff' | 'filenames' };
 
-/** What the keyboard map reaches in from Workspace: put a commit's message field in
- * focus, or fire its Suggest button, without the mouse. */
 export interface CommitListHandle {
     focusMessage: (sha: string) => void;
     suggest: (sha: string) => void;
 }
 
-/**
- * The window of commits, newest first, with the message editable in place.
- *
- * An edit only exists once the text actually differs from the original. Typing a
- * character and deleting it again leaves nothing behind, which matters more than it
- * sounds: an edit at depth N rebuilds every commit above it, so an accidental
- * no-op edit deep in the history would rewrite the whole log for nothing.
- *
- * Suggest asks the server for a message drawn from the commit's diff (M4). Accepting one
- * goes through the same `onEdit` path as typing, so it inherits the merge and drop-on-noop
- * rules unchanged. The diff pane is fetched separately and lazily, and its failure never
- * blocks the suggestion itself.
- *
- * Squash reuses `onEdit` for the survivor's combined message — the worker needs no special
- * message handling, so neither does this component. The flag itself is a separate axis
- * (an edit can carry a message and not be squash, or squash and no message of its own), so
- * it travels over its own callback, `onSquash`.
- *
- * TODO(M5): `onSquash` is optional with a no-op default only because Workspace.tsx is owned
- * by a parallel change and isn't wired yet. Once free, Workspace needs to pass
- * `onSquash={(sha, squash) => update(sha, { squash })}` alongside its existing `onEdit`, or
- * the squash toggle below has no effect.
- *
- * `ref` exposes `focusMessage`/`suggest` for the keyboard map (M5): `e` and `s` act on
- * whichever commit Workspace has focused, and this is the component that owns the
- * textarea and the suggest button they need to reach. `focusedSha` draws the ring that
- * shows which commit that is.
- */
-export const CommitList = forwardRef<CommitListHandle, {
-    commits: Commit[];
-    edits: Edits;
-    onEdit: (sha: string, message: string) => void;
-    onSquash?: (sha: string, squash: boolean) => void;
-    disabled: boolean;
-    fullName: string;
-    focusedSha?: string | null;
-}>(function CommitList(
+export const CommitList = forwardRef<
+    CommitListHandle,
+    {
+        commits: Commit[];
+        edits: Edits;
+        onEdit: (sha: string, message: string) => void;
+        onSquash?: (sha: string, squash: boolean) => void;
+        disabled: boolean;
+        fullName: string;
+        focusedSha?: string | null;
+    }
+>(function CommitList(
     { commits, edits, onEdit, onSquash = () => {}, disabled, fullName, focusedSha = null },
     ref,
 ) {
     const [pending, setPending] = useState<Record<string, Pending>>({});
+    const [copiedSha, setCopiedSha] = useState<string | null>(null);
+    const [openDiffs, setOpenDiffs] = useState<Record<string, boolean>>({});
     const textareas = useRef<Record<string, HTMLTextAreaElement | null>>({});
 
-    // Registered before the empty-list early return below: hooks can't be conditional,
-    // and there is nothing here for the keyboard map to reach anyway when it fires.
     useImperativeHandle(ref, () => ({
-        focusMessage: (sha) => textareas.current[sha]?.focus(),
+        focusMessage: (sha) => {
+            const el = textareas.current[sha];
+            if (el) {
+                el.focus();
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        },
         suggest,
     }));
 
-    if (!commits.length) {
-        return <p className="text-gray-500">No commits match that finding.</p>;
+    function copySha(sha: string) {
+        navigator.clipboard.writeText(sha);
+        setCopiedSha(sha);
+        setTimeout(() => setCopiedSha(null), 1500);
     }
 
     const survivors = survivorMap(commits, edits);
 
-    /** Mark or unmark a commit as squash, and, when marking it, fold its message into
-     * the run's survivor so the combined text is right there to edit immediately. */
     function toggleSquash(sha: string, squash: boolean) {
         onSquash(sha, squash);
 
@@ -112,170 +89,273 @@ export const CommitList = forwardRef<CommitListHandle, {
         const nextEdits: Edits = { ...edits, [sha]: { ...edits[sha], squash: true } };
         const nextSurvivors = survivorMap(commits, nextEdits);
         const survivorSha = nextSurvivors.get(sha);
-
         if (!survivorSha) return;
 
-        const survivorCommit = commits.find((c) => c.sha === survivorSha);
-        if (!survivorCommit) return;
+        const foldMembers = runMembers(commits, nextSurvivors, survivorSha);
+        if (foldMembers.length === 0) return;
 
-        const messageOf = (commit: Commit) => edits[commit.sha]?.message ?? commit.commit.message;
-        const combined = [
-            messageOf(survivorCommit),
-            ...runMembers(commits, nextSurvivors, survivorSha).map(messageOf),
-        ].join('\n\n');
+        const survivor = commits.find((c) => c.sha === survivorSha);
+        if (!survivor) return;
 
-        onEdit(survivorSha, combined);
-    }
+        const base = edits[survivorSha]?.message ?? survivor.commit.message;
+        const appended = foldMembers
+            .map((c) => `- ${subject(edits[c.sha]?.message ?? c.commit.message)}`)
+            .join('\n');
 
-    async function suggest(sha: string) {
-        setPending((current) => ({ ...current, [sha]: 'loading' }));
-
-        try {
-            const result = await suggestMessage(fullName, sha);
-            onEdit(sha, result.message);
-
-            // The patch is for display only, so a failure here does not undo the suggestion.
-            fetchCommitPatch(fullName, sha)
-                .then((patch) => {
-                    setPending((current) => ({ ...current, [sha]: { patch, source: result.source } }));
-                })
-                .catch(() => {
-                    setPending((current) => ({
-                        ...current,
-                        [sha]: { patch: 'unavailable', source: result.source },
-                    }));
-                });
-        } catch (err) {
-            setPending((current) => ({ ...current, [sha]: { error: apiError(err) } }));
+        if (!base.includes(appended)) {
+            onEdit(survivorSha, `${base}\n\n${appended}`);
         }
     }
 
+    async function toggleDiff(sha: string) {
+        const isOpen = !!openDiffs[sha];
+        setOpenDiffs((prev) => ({ ...prev, [sha]: !isOpen }));
+
+        if (isOpen || pending[sha]) return;
+
+        setPending((prev) => ({ ...prev, [sha]: 'loading' }));
+        try {
+            const patch = await fetchCommitPatch(fullName, sha);
+            setPending((prev) => ({
+                ...prev,
+                [sha]: { patch, source: 'diff' },
+            }));
+        } catch (err) {
+            setPending((prev) => ({
+                ...prev,
+                [sha]: { error: apiError(err) },
+            }));
+        }
+    }
+
+    async function suggest(sha: string) {
+        if (disabled) return;
+        setPending((prev) => ({ ...prev, [sha]: 'loading' }));
+
+        try {
+            const suggestion = await suggestMessage(fullName, sha);
+            onEdit(sha, suggestion.message);
+            setPending((prev) => {
+                const next = { ...prev };
+                delete next[sha];
+                return next;
+            });
+        } catch (err) {
+            setPending((prev) => ({
+                ...prev,
+                [sha]: { error: apiError(err) },
+            }));
+        }
+    }
+
+    function acceptSuggestion(sha: string, suggested: string) {
+        onEdit(sha, suggested);
+        setPending((prev) => {
+            const next = { ...prev };
+            delete next[sha];
+            return next;
+        });
+    }
+
     return (
-        <ul className="flex flex-col divide-y divide-gray-200 border border-gray-200 rounded">
+        <ul className="flex flex-col gap-2">
             {commits.map((commit, index) => {
+                const edit = edits[commit.sha];
                 const original = commit.commit.message;
-                const edited = edits[commit.sha]?.message;
-                const value = edited ?? original;
-                const changed = edited !== undefined;
-                const state = pending[commit.sha];
-                const isMerge = commit.parents.length > 1;
+                const value = edit?.message ?? original;
+                const changed = edit?.message !== undefined;
+                const squashed = edit?.squash === true;
                 const isNewest = index === 0;
-                const squashed = !!edits[commit.sha]?.squash;
+                const isMerge = commit.parents && commit.parents.length > 1;
                 const survivorSha = survivors.get(commit.sha);
+                const hasRun = !squashed && runMembers(commits, survivors, commit.sha).length > 0;
                 const runSize = runMembers(commits, survivors, commit.sha).length;
-                const hasRun = !squashed && runSize > 0;
+                const state = pending[commit.sha];
+                const isFocused = focusedSha === commit.sha;
+                const diffOpen = !!openDiffs[commit.sha];
 
                 return (
-                    <li
-                        key={commit.sha}
-                        className={`px-4 py-3 flex flex-col gap-1 ${squashed ? 'bg-gray-50' : ''} ${
-                            commit.sha === focusedSha ? 'ring-2 ring-inset ring-blue-400' : ''
-                        }`}
-                    >
-                        <div className="flex items-center gap-2 text-sm">
-                            <span className="font-mono text-gray-400">
-                                {commit.sha.slice(0, 7)}
-                            </span>
-                            <span className="text-gray-500">
-                                {new Date(commit.commit.author.date).toLocaleDateString()}
-                            </span>
-                            <span className="text-gray-500 truncate">
-                                {commit.commit.author.name}
-                            </span>
-                            {changed && !squashed && <span className="text-amber-700">edited</span>}
-                            {squashed && survivorSha && (
-                                <span className="text-blue-700">
-                                    folds into ↑ {survivorSha.slice(0, 7)}
-                                </span>
-                            )}
-                            {hasRun && (
-                                <span className="text-blue-700">
-                                    combines {runSize + 1} commit{runSize > 0 ? 's' : ''}
-                                </span>
+                    <li key={commit.sha}>
+                        <div
+                            className={`flex flex-col gap-2 rounded-lg border p-3.5 transition-all ${
+                                squashed
+                                    ? 'border-hairline/60 bg-canvas-soft/40 dark:border-hairline-dark/40 dark:bg-primary-deep/20 opacity-70'
+                                    : changed
+                                    ? 'border-amber-400/50 bg-amber-400/[0.02] dark:border-amber-500/30'
+                                    : 'border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel'
+                            } ${isFocused ? 'ring-1 ring-teal-mid dark:ring-teal-bright' : ''}`}
+                        >
+                            {/* Metadata Header Row */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                    {/* Commit SHA with copy action */}
+                                    <button
+                                        type="button"
+                                        onClick={() => copySha(commit.sha)}
+                                        className="inline-flex items-center gap-1 font-mono text-xs font-bold text-ink-mute dark:text-on-dark-mute hover:text-ink dark:hover:text-on-primary px-1.5 py-0.5 rounded hover:bg-canvas-soft dark:hover:bg-primary-raised transition-colors cursor-pointer"
+                                        title="Copy full SHA"
+                                    >
+                                        <span>{commit.sha.slice(0, 7)}</span>
+                                        {copiedSha === commit.sha && (
+                                            <span className="text-[10px] text-teal-mid dark:text-teal-bright font-sans">
+                                                copied
+                                            </span>
+                                        )}
+                                    </button>
+
+                                    <span className="text-hairline-strong">·</span>
+
+                                    {/* Author name */}
+                                    <span className="text-ink dark:text-on-dark-mute font-medium truncate max-w-[130px] sm:max-w-xs">
+                                        {commit.commit.author.name}
+                                    </span>
+
+                                    <span className="text-hairline-strong">·</span>
+
+                                    {/* Date */}
+                                    <span className="text-ink-faint dark:text-on-dark-faint text-[11px] font-mono">
+                                        {new Date(commit.commit.author.date).toLocaleDateString(undefined, {
+                                            month: 'short',
+                                            day: 'numeric',
+                                            year: 'numeric',
+                                        })}
+                                    </span>
+
+                                    {/* Status pills */}
+                                    {changed && !squashed && (
+                                        <Badge variant="warning" className="text-[10px] font-mono">
+                                            edited
+                                        </Badge>
+                                    )}
+                                    {squashed && survivorSha && (
+                                        <Badge variant="secondary" className="text-[10px] font-mono">
+                                            ↳ folds into ↑ {survivorSha.slice(0, 7)}
+                                        </Badge>
+                                    )}
+                                    {hasRun && (
+                                        <Badge variant="success" className="text-[10px] font-mono">
+                                            folds {runSize + 1} commits
+                                        </Badge>
+                                    )}
+                                </div>
+
+                                {/* Right: Diff preview toggle and Squash checkbox */}
+                                <div className="flex items-center gap-3 shrink-0 ml-auto">
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleDiff(commit.sha)}
+                                        className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary transition-colors cursor-pointer"
+                                    >
+                                        <span>diff {diffOpen ? '▴' : '▾'}</span>
+                                    </button>
+
+                                    <label
+                                        className={`inline-flex items-center gap-1.5 text-[11px] select-none ${
+                                            disabled || isNewest || isMerge
+                                                ? 'text-ink-faint/60 dark:text-on-dark-faint/60 cursor-not-allowed'
+                                                : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary cursor-pointer'
+                                        }`}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={squashed}
+                                            disabled={disabled || isNewest || isMerge}
+                                            onChange={(e) => toggleSquash(commit.sha, e.target.checked)}
+                                            className="h-3.5 w-3.5 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright"
+                                        />
+                                        <span>{isMerge ? "can't squash merge" : 'squash into above'}</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {/* Commit Message Editor */}
+                            {!squashed && (
+                                <div className="flex items-start gap-2">
+                                    <div className="flex-1 relative">
+                                        <Textarea
+                                            ref={(el) => {
+                                                textareas.current[commit.sha] = el;
+                                            }}
+                                            value={value}
+                                            rows={value.includes('\n') ? 3 : 1}
+                                            disabled={disabled}
+                                            onChange={(e) => onEdit(commit.sha, e.target.value)}
+                                            aria-label={`Message for ${commit.sha.slice(0, 7)}`}
+                                            className={`font-mono text-xs leading-normal ${
+                                                changed
+                                                    ? 'border-amber-400/70 bg-amber-400/[0.05]'
+                                                    : 'border-transparent bg-canvas-soft/50 hover:bg-canvas-soft dark:bg-primary-deep/40 dark:hover:bg-primary-deep/70'
+                                            }`}
+                                        />
+                                        {changed && (
+                                            <span className="absolute right-2 bottom-2 text-[10px] font-mono text-ink-faint dark:text-on-dark-faint select-none">
+                                                was: {subject(original)}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={disabled || state === 'loading'}
+                                        onClick={() => suggest(commit.sha)}
+                                        isLoading={state === 'loading'}
+                                        className="h-8 shrink-0 text-xs gap-1 cursor-pointer"
+                                        title="Suggest conventional commit message from diff"
+                                    >
+                                        <span>Suggest</span>
+                                    </Button>
+                                </div>
                             )}
 
-                            <label className="ml-auto flex items-center gap-1 text-gray-500">
-                                <input
-                                    type="checkbox"
-                                    checked={squashed}
-                                    disabled={disabled || isNewest || isMerge}
-                                    onChange={(e) => toggleSquash(commit.sha, e.target.checked)}
-                                />
-                                {isMerge ? "can't squash a merge" : 'squash into commit above'}
-                            </label>
+                            {squashed && (
+                                <p className="text-xs text-ink-faint dark:text-on-dark-faint font-mono truncate pl-2">
+                                    {subject(original)}
+                                </p>
+                            )}
+
+                            {/* Error state */}
+                            {state && typeof state === 'object' && 'error' in state && (
+                                <div className="text-xs text-rose-500 flex items-center gap-1.5 pl-1">
+                                    <span>Failed to generate suggestion: {state.error}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => suggest(commit.sha)}
+                                        className="underline font-medium hover:text-rose-600 cursor-pointer"
+                                    >
+                                        Retry
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Diff Dropdown Area */}
+                            {diffOpen && (
+                                <div className="mt-2 border-t border-hairline dark:border-hairline-dark/60 pt-3">
+                                    {state === 'loading' ? (
+                                        <p className="text-xs font-mono text-ink-faint py-2 animate-pulse">
+                                            [ loading patch diff... ]
+                                        </p>
+                                    ) : state && typeof state === 'object' && 'patch' in state ? (
+                                        state.patch === 'unavailable' ? (
+                                            <p className="text-xs text-ink-faint">Diff preview unavailable.</p>
+                                        ) : (
+                                            <div className="flex flex-col gap-2">
+                                                <div className="flex items-center justify-between text-[11px] font-mono text-ink-mute dark:text-on-dark-mute">
+                                                    <span>{state.patch.files?.length ?? 0} files modified</span>
+                                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                                        +{state.patch.additions} −{state.patch.deletions}
+                                                    </span>
+                                                </div>
+                                                <pre className="p-3 rounded bg-zinc-950 text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-zinc-800">
+                                                    {state.patch.patch || 'Binary or empty commit patch.'}
+                                                </pre>
+                                            </div>
+                                        )
+                                    ) : null}
+                                </div>
+                            )}
                         </div>
-
-                        {!squashed && (
-                            <div className="flex items-start gap-2">
-                                <textarea
-                                    ref={(el) => {
-                                        textareas.current[commit.sha] = el;
-                                    }}
-                                    value={value}
-                                    rows={value.includes('\n') ? 3 : 1}
-                                    disabled={disabled}
-                                    onChange={(e) => onEdit(commit.sha, e.target.value)}
-                                    aria-label={`Message for ${commit.sha.slice(0, 7)}`}
-                                    className={`w-full resize-y rounded border px-2 py-1 font-mono text-sm disabled:bg-gray-50 ${
-                                        changed ? 'border-amber-400' : 'border-gray-200'
-                                    }`}
-                                />
-
-                                <button
-                                    type="button"
-                                    disabled={disabled || state === 'loading'}
-                                    onClick={() => suggest(commit.sha)}
-                                    className="shrink-0 rounded border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                                >
-                                    {state === 'loading' ? 'Suggesting...' : 'Suggest'}
-                                </button>
-                            </div>
-                        )}
-
-                        {squashed && (
-                            <p className="text-sm text-gray-400 font-mono truncate">
-                                {subject(original)}
-                            </p>
-                        )}
-
-                        {changed && !squashed && (
-                            <p className="text-sm text-gray-400 font-mono truncate">
-                                was: {subject(original)}
-                            </p>
-                        )}
-
-                        {state && typeof state === 'object' && 'error' in state && (
-                            <p className="text-sm text-gray-500">
-                                Suggestion unavailable: {state.error}
-                                {' '}
-                                <button
-                                    type="button"
-                                    onClick={() => suggest(commit.sha)}
-                                    className="underline"
-                                >
-                                    Retry
-                                </button>
-                            </p>
-                        )}
-
-                        {state && typeof state === 'object' && 'patch' in state && (
-                            <div className="flex flex-col gap-1">
-                                {state.source === 'filenames' && (
-                                    <p className="text-sm text-gray-500">
-                                        The diff was too large, so the suggestion came from the
-                                        changed filenames.
-                                    </p>
-                                )}
-
-                                {state.patch === 'unavailable' ? (
-                                    <p className="text-sm text-gray-400">diff unavailable</p>
-                                ) : (
-                                    <pre className="w-full overflow-x-auto rounded border border-gray-200 bg-gray-50 px-2 py-1 font-mono text-xs text-gray-700">
-                                        {state.patch.patch}
-                                    </pre>
-                                )}
-                            </div>
-                        )}
                     </li>
                 );
             })}
