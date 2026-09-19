@@ -300,7 +300,7 @@ export const CommitList = forwardRef<
                                             onChange={(e) => toggleSquash(commit.sha, e.target.checked)}
                                             className="h-3.5 w-3.5 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright"
                                         />
-                                        <span>{isMerge ? "can't squash merge" : 'squash into above'}</span>
+                                        <span>{isMerge ? 'merge' : 'squash'}</span>
                                     </label>
                                 </div>
                             </div>

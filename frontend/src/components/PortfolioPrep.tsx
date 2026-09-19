@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Audit, Edits } from '../lib/github';
 import { suggestMessage } from '../lib/github';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Button } from './ui/button';
 
 const AI_NAMES = /\b(claude|copilot|github[\s\-.]copilot|chatgpt|gpt[-\s]?\d*|openai|gemini|bard|codeium|tabnine|cursor|devin|codex|anthropic)\b/i;
@@ -111,17 +111,21 @@ export function PortfolioPrep({
         <div className={`rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel divide-y divide-hairline dark:divide-hairline-dark overflow-hidden ${disabled && !rewriteRunning ? 'opacity-50' : ''}`}>
             {/* Action 1: rewrite vague messages */}
             {messageTargets.length > 0 && (
-                <div className="p-3.5 flex flex-col gap-2">
-                    <div className="flex items-start justify-between gap-2">
-                        <div>
-                            <p className="text-xs font-semibold text-ink dark:text-on-primary">Rewrite vague messages</p>
-                            <p className="mt-0.5 text-xs leading-relaxed text-ink-mute dark:text-on-dark-mute">
-                                Generate clear commit messages for {messageTargets.length} commit{messageTargets.length === 1 ? '' : 's'} flagged as unclear or auto-generated.
-                            </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                            {messageTargets.length}
-                        </span>
+                <div className="p-3 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-ink dark:text-on-primary">
+                            Rewrite vague messages
+                            {rewriteDone && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
+                        </p>
+                        <Button
+                            variant="default"
+                            size="sm"
+                            onClick={runRewrite}
+                            disabled={disabled || rewriteRunning || rewriteDone}
+                            className="h-7 text-xs px-3 cursor-pointer shrink-0"
+                        >
+                            {rewriteRunning ? `${rewriteProgress}/${messageTargets.length}` : `Rewrite ${messageTargets.length}`}
+                        </Button>
                     </div>
 
                     {rewriteRunning && (
@@ -132,70 +136,25 @@ export function PortfolioPrep({
                             />
                         </div>
                     )}
-
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
-                            {rewriteDone ? (
-                                <span className="flex items-center gap-1 text-teal-mid dark:text-teal-bright font-medium">
-                                    <Check className="w-3 h-3" /> Staged
-                                </span>
-                            ) : rewriteRunning ? (
-                                <span className="flex items-center gap-1">
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                    {rewriteProgress}/{messageTargets.length}
-                                </span>
-                            ) : (
-                                'Calls the AI rewrite API per commit'
-                            )}
-                        </span>
-                        <Button
-                            variant="default"
-                            size="sm"
-                            onClick={runRewrite}
-                            disabled={disabled || rewriteRunning || rewriteDone}
-                            className="h-7 text-xs px-3 cursor-pointer"
-                        >
-                            {rewriteRunning ? 'Rewriting…' : 'Rewrite'}
-                        </Button>
-                    </div>
                 </div>
             )}
 
             {/* Action 2: strip AI co-author trailers */}
             {aiTargets.length > 0 && (
-                <div className="p-3.5 flex flex-col gap-2">
-                    <div className="flex items-start justify-between gap-2">
-                        <div>
-                            <p className="text-xs font-semibold text-ink dark:text-on-primary">Remove AI co-author trailers</p>
-                            <p className="mt-0.5 text-xs leading-relaxed text-ink-mute dark:text-on-dark-mute">
-                                Strip <span className="font-mono">Co-authored-by:</span> lines left by Claude, Copilot, ChatGPT, and other AI tools from {aiTargets.length} commit{aiTargets.length === 1 ? '' : 's'}.
-                            </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                            {aiTargets.length}
-                        </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
-                            {stripDone ? (
-                                <span className="flex items-center gap-1 text-teal-mid dark:text-teal-bright font-medium">
-                                    <Check className="w-3 h-3" /> Staged
-                                </span>
-                            ) : (
-                                'Only edits your staged history, nothing is pushed'
-                            )}
-                        </span>
-                        <Button
-                            variant="default"
-                            size="sm"
-                            onClick={runStrip}
-                            disabled={disabled || stripDone}
-                            className="h-7 text-xs px-3 cursor-pointer"
-                        >
-                            Strip
-                        </Button>
-                    </div>
+                <div className="p-3 flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-ink dark:text-on-primary">
+                        Remove AI co-author trailers
+                        {stripDone && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
+                    </p>
+                    <Button
+                        variant="default"
+                        size="sm"
+                        onClick={runStrip}
+                        disabled={disabled || stripDone}
+                        className="h-7 text-xs px-3 cursor-pointer shrink-0"
+                    >
+                        Strip {aiTargets.length}
+                    </Button>
                 </div>
             )}
         </div>

@@ -31,7 +31,7 @@ export function AuditCards({
                 <div className="flex items-center gap-2">
                     <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">What we found</h2>
                     <span className="text-xs text-ink-faint dark:text-on-dark-faint">
-                        {total} across last {window} commits
+                        {total} {total === 1 ? 'issue' : 'issues'}
                     </span>
                 </div>
 
@@ -61,21 +61,23 @@ export function AuditCards({
                                         : 'bg-canvas hover:bg-canvas-soft/50 dark:bg-primary-panel dark:hover:bg-primary-raised/40'
                                 }`}
                             >
-                                <div className="flex items-start justify-between gap-3 w-full">
+                                <div className="flex items-center justify-between gap-3 w-full">
                                     <h3 className="text-xs font-semibold text-ink dark:text-on-primary">
                                         {finding.title}
                                     </h3>
                                     <span className="shrink-0 font-mono text-xs text-ink-mute dark:text-on-dark-mute">
-                                        {finding.count} {finding.count === 1 ? 'commit' : 'commits'}
+                                        {finding.count}
                                         <span className={`ml-1 transition-transform inline-block ${active ? 'text-teal-600 dark:text-teal-400 font-bold' : 'group-hover:translate-x-0.5'}`}>
                                             →
                                         </span>
                                     </span>
                                 </div>
 
-                                <p className="text-xs leading-relaxed text-ink-mute dark:text-zinc-300">
-                                    {finding.detail}
-                                </p>
+                                {active && (
+                                    <p className="text-xs leading-relaxed text-ink-mute dark:text-zinc-300">
+                                        {finding.detail}
+                                    </p>
+                                )}
                             </button>
                         </li>
                     );
