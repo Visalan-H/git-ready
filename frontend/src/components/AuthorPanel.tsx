@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Commit, Edits } from '../lib/github';
+import { hasAiTrailer, stripAiTrailers } from '../lib/trailers';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Check } from 'lucide-react';
@@ -26,11 +27,13 @@ export function AuthorPanel({
     commits,
     edits,
     onEditAuthor,
+    onEditMessage,
     disabled,
 }: {
     commits: Commit[];
     edits: Edits;
     onEditAuthor: (sha: string, name: string, email: string) => void;
+    onEditMessage: (sha: string, message: string) => void;
     disabled: boolean;
 }) {
     const counts = new Map<string, number>();
@@ -46,8 +49,22 @@ export function AuthorPanel({
     const [name, setName] = useState(() => (dominant ? splitId(dominant).name : ''));
     const [email, setEmail] = useState(() => (dominant ? splitId(dominant).email : ''));
     const [applied, setApplied] = useState(false);
+    const [stripped, setStripped] = useState(false);
 
     if (!commits.length) return null;
+
+    const aiTargets = commits.filter((commit) =>
+        hasAiTrailer(edits[commit.sha]?.message ?? commit.commit.message),
+    );
+
+    function removeAiCoAuthors() {
+        if (disabled || aiTargets.length === 0) return;
+        for (const commit of aiTargets) {
+            const message = edits[commit.sha]?.message ?? commit.commit.message;
+            onEditMessage(commit.sha, stripAiTrailers(message));
+        }
+        setStripped(true);
+    }
 
     const emailValid = EMAIL.test(email.trim());
     const ready = name.trim() !== '' && emailValid;
@@ -143,6 +160,27 @@ export function AuthorPanel({
                           : 'All match'}
                 </Button>
             </div>
+
+            {/* Remove AI co-authors — trailers are author data, so they live here too */}
+            {aiTargets.length > 0 && (
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-hairline dark:border-hairline-dark/60">
+                    <p className="text-xs text-ink dark:text-on-primary">
+                        Remove AI co-authors
+                        <span className="text-ink-faint dark:text-on-dark-faint"> · Claude, Copilot, and others</span>
+                        {stripped && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
+                    </p>
+                    <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        onClick={removeAiCoAuthors}
+                        disabled={disabled || stripped}
+                        className="h-8 text-xs font-medium cursor-pointer shrink-0"
+                    >
+                        Remove {aiTargets.length}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }

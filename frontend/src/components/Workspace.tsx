@@ -504,6 +504,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                         commits={audit.commits}
                         edits={edits}
                         onEditAuthor={editAuthor}
+                        onEditMessage={edit}
                         disabled={running}
                     />
                 </div>
