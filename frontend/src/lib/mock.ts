@@ -57,14 +57,14 @@ const commits: Commit[] = [
     commit('a7b8c9d', 'add login form', '2024-05-13T10:05:00+05:30', 'octocat', 'octocat@github.com', 'f6a7b8c'),
     commit('b8c9d0e', 'tweak', '2024-05-13T10:18:00+05:30', 'octocat', 'octocat@github.com', 'a7b8c9d'),
     commit('c9d0e1f', 'tweak again', '2024-05-20T10:31:00+05:30', 'octocat', 'octocat@github.com', 'b8c9d0e'),
-    commit('d0e1f2a', 'refactor auth so it stops leaking tokens into the log stream', '2024-05-28T16:44:00-07:00', 'octocat', 'octocat@github.com', 'c9d0e1f'),
+    commit('d0e1f2a', 'refactor auth so it stops leaking tokens into the log stream\n\nCo-authored-by: Claude <noreply@anthropic.com>', '2024-05-28T16:44:00-07:00', 'octocat', 'octocat@github.com', 'c9d0e1f'),
     commit('e1f2a3b', 'bugfix', '2024-06-06T22:10:00+05:30', 'octocat', 'octocat@github.com', 'd0e1f2a'),
-    commit('f2a3b4c', 'add tests for the rewrite pipeline', '2024-06-14T13:02:00+05:30', 'octocat', 'octocat@github.com', 'e1f2a3b'),
+    commit('f2a3b4c', 'add tests for the rewrite pipeline\n\nCo-authored-by: Cursor Agent <cursor@anysphere.co>\nCo-authored-by: Jane Dev <jane@example.com>', '2024-06-14T13:02:00+05:30', 'octocat', 'octocat@github.com', 'e1f2a3b'),
 ];
 
 const findings: Audit['findings'] = [
     {
-        id: 'vague',
+        id: 'vague-message',
         title: 'Vague commit messages',
         detail: 'Messages like "wip", "fix", and "asdf" say nothing about what changed. Recruiters reading your history see noise.',
         severity: 3,

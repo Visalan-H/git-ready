@@ -60,7 +60,7 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                     onClick={load}
                     className="text-xs text-ink-mute hover:text-ink dark:hover:text-on-primary underline mt-1"
                 >
-                    Retry loading restore points
+                    Retry
                 </button>
             </div>
         );
@@ -72,11 +72,11 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                 <div className="flex items-center gap-2">
                     <History className="w-4 h-4 text-ink-faint" />
                     <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
-                        Restore points
+                        Backups
                     </h2>
                 </div>
                 <span className="text-xs text-ink-faint dark:text-on-dark-faint">
-                    A backup ref is cut before every force-push
+                    Saved before every push
                 </span>
             </div>
 
@@ -92,10 +92,10 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
             )}
 
             {!backups ? (
-                <p className="text-xs text-ink-faint dark:text-on-dark-faint py-2">Loading restore points...</p>
+                <p className="text-xs text-ink-faint dark:text-on-dark-faint py-2">Loading…</p>
             ) : backups.length === 0 ? (
                 <div className="py-4 text-center text-xs text-ink-faint dark:text-on-dark-faint border border-dashed border-hairline dark:border-hairline-dark/80 rounded-lg">
-                    No restore points yet. One is automatically captured every time history is rewritten.
+                    No backups yet — one is saved before each push.
                 </div>
             ) : (
                 <div className="rounded-lg border border-hairline dark:border-hairline-dark overflow-hidden divide-y divide-hairline dark:divide-hairline-dark/60">
@@ -134,7 +134,7 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                                         onClick={() => confirmRestore(backup)}
                                         className="h-7 text-xs"
                                     >
-                                        Confirm Restore
+                                        Confirm
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -154,7 +154,7 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                                     className="h-7 text-xs gap-1"
                                 >
                                     <RotateCcw className="w-3 h-3" />
-                                    <span>Restore to this point</span>
+                                    <span>Restore</span>
                                 </Button>
                             )}
                         </div>
@@ -166,10 +166,10 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                 <div className="p-3 rounded-lg border border-amber-500/20 bg-amber-500/5 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
                     <div>
-                        <p className="font-semibold">Confirm Rollback</p>
+                        <p className="font-semibold">Restore this backup?</p>
                         <p className="mt-0.5 leading-relaxed text-amber-700 dark:text-amber-400">
-                            This force-pushes branch <span className="font-mono font-semibold">{pending.branch}</span> back to SHA{' '}
-                            <span className="font-mono font-semibold">{pending.sha.slice(0, 7)}</span>. A fresh restore point will be captured first so this rollback itself can be undone.
+                            Force-pushes <span className="font-mono font-semibold">{pending.branch}</span> back to{' '}
+                            <span className="font-mono font-semibold">{pending.sha.slice(0, 7)}</span>. A new backup is saved first, so this is undoable too.
                         </p>
                     </div>
                 </div>
