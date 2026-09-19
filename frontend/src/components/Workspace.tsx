@@ -248,7 +248,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                         <span>{audit.branch}</span>
                     </span>
                     <span className="text-ink-mute dark:text-on-dark-mute text-xs">
-                        {audit.commits.length} commits in scope
+                        {audit.commits.length} commits
                     </span>
                 </div>
 
@@ -278,7 +278,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
                             }`}
                         >
-                            <span>Author Signature</span>
+                            <span>Author</span>
                         </button>
 
                         <button
@@ -290,7 +290,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
                             }`}
                         >
-                            <span>Restore Points</span>
+                            <span>Backups</span>
                         </button>
                     </div>
                 </div>
@@ -355,7 +355,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                             className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel cursor-pointer"
                         >
                             <span className="flex items-center gap-2 text-xs">
-                                <span className="font-semibold text-ink dark:text-on-primary">Quick fixes & audit</span>
+                                <span className="font-semibold text-ink dark:text-on-primary">Review & fix</span>
                                 {audit.findings.length > 0 ? (
                                     <span className="text-amber-600 dark:text-amber-400 font-medium">
                                         {audit.findings.reduce((sum, f) => sum + f.count, 0)} issues
@@ -371,6 +371,13 @@ export function Workspace({ repo }: { repo: Repo }) {
 
                         {mobileAuditOpen && (
                             <div className="flex flex-col gap-4">
+                                <AuditCards
+                                    findings={audit.findings}
+                                    window={audit.window}
+                                    selected={selected}
+                                    onSelect={setSelected}
+                                />
+
                                 <PortfolioPrep
                                     audit={audit}
                                     edits={edits}
@@ -386,13 +393,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     disabled={running}
                                     selectedShas={selectedShas}
                                     onSelectShas={setSelectedShas}
-                                />
-
-                                <AuditCards
-                                    findings={audit.findings}
-                                    window={audit.window}
-                                    selected={selected}
-                                    onSelect={setSelected}
                                 />
 
                                 <Heatmap commits={audit.commits} edits={edits} />
@@ -432,6 +432,13 @@ export function Workspace({ repo }: { repo: Repo }) {
                         </div>
 
                         <div className="hidden lg:flex lg:flex-col gap-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
+                            <AuditCards
+                                findings={audit.findings}
+                                window={audit.window}
+                                selected={selected}
+                                onSelect={setSelected}
+                            />
+
                             <div className="flex flex-col gap-2">
                                 <div className="flex h-5 items-center justify-between">
                                     <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
@@ -446,22 +453,15 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     onEditMessage={edit}
                                     disabled={running}
                                 />
-
-                                <DateBulkToolbar
-                                    commits={shown}
-                                    edits={edits}
-                                    onEditDate={editDate}
-                                    disabled={running}
-                                    selectedShas={selectedShas}
-                                    onSelectShas={setSelectedShas}
-                                />
                             </div>
 
-                            <AuditCards
-                                findings={audit.findings}
-                                window={audit.window}
-                                selected={selected}
-                                onSelect={setSelected}
+                            <DateBulkToolbar
+                                commits={shown}
+                                edits={edits}
+                                onEditDate={editDate}
+                                disabled={running}
+                                selectedShas={selectedShas}
+                                onSelectShas={setSelectedShas}
                             />
 
                             <Heatmap commits={audit.commits} edits={edits} />
