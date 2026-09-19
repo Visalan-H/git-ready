@@ -38,6 +38,7 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [showDiffModal, setShowDiffModal] = useState(false);
     const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
+    const [showGraph, setShowGraph] = useState(false);
 
     const close = useRef<(() => void) | null>(null);
     const commitList = useRef<CommitListHandle>(null);
@@ -121,6 +122,10 @@ export function Workspace({ repo }: { repo: Repo }) {
             return next;
         });
     }
+
+    const allSelected = shown.length > 0 && shown.every((c) => selectedShas.has(c.sha));
+    const toggleSelectAll = () =>
+        setSelectedShas(allSelected ? new Set() : new Set(shown.map((c) => c.sha)));
 
     async function apply() {
         if (!audit?.branch) return;
@@ -385,17 +390,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     onEditMessage={edit}
                                     disabled={running}
                                 />
-
-                                <DateBulkToolbar
-                                    commits={shown}
-                                    edits={edits}
-                                    onEditDate={editDate}
-                                    disabled={running}
-                                    selectedShas={selectedShas}
-                                    onSelectShas={setSelectedShas}
-                                />
-
-                                <Heatmap commits={audit.commits} edits={edits} />
                             </div>
                         )}
                     </div>
@@ -411,10 +405,34 @@ export function Workspace({ repo }: { repo: Repo }) {
                                         </span>
                                     )}
                                 </h2>
-                                <span className="text-xs tabular-nums text-ink-faint dark:text-on-dark-faint">
-                                    {shown.length} {shown.length === 1 ? 'commit' : 'commits'}
-                                </span>
+                                <div className="flex items-center gap-3">
+                                    {shown.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={toggleSelectAll}
+                                            className="text-xs text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                                        >
+                                            {allSelected ? 'Clear' : 'Select all'}
+                                        </button>
+                                    )}
+                                    <span className="text-xs tabular-nums text-ink-faint dark:text-on-dark-faint">
+                                        {shown.length} {shown.length === 1 ? 'commit' : 'commits'}
+                                    </span>
+                                </div>
                             </div>
+
+                            {/* Bulk date controls surface only when commits are selected — a
+                                contextual toolbar instead of a permanent block in the rail. */}
+                            {selectedShas.size > 0 && (
+                                <DateBulkToolbar
+                                    commits={shown}
+                                    edits={edits}
+                                    onEditDate={editDate}
+                                    disabled={running}
+                                    selectedShas={selectedShas}
+                                    onSelectShas={setSelectedShas}
+                                />
+                            )}
 
                             <CommitList
                                 ref={commitList}
@@ -454,18 +472,27 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     disabled={running}
                                 />
                             </div>
-
-                            <DateBulkToolbar
-                                commits={shown}
-                                edits={edits}
-                                onEditDate={editDate}
-                                disabled={running}
-                                selectedShas={selectedShas}
-                                onSelectShas={setSelectedShas}
-                            />
-
-                            <Heatmap commits={audit.commits} edits={edits} />
                         </div>
+                    </div>
+
+                    {/* Contribution graph is a wide, occasional-use preview — full width and
+                        collapsed by default so it never crowds the working columns. */}
+                    <div className="border-t border-hairline dark:border-hairline-dark pt-4">
+                        <button
+                            type="button"
+                            onClick={() => setShowGraph((open) => !open)}
+                            aria-expanded={showGraph}
+                            className="flex items-center gap-2 text-xs font-medium text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary cursor-pointer"
+                        >
+                            <span>{showGraph ? '▾' : '▸'}</span>
+                            <span>Contribution preview</span>
+                        </button>
+
+                        {showGraph && (
+                            <div className="mt-4 animate-in fade-in duration-150">
+                                <Heatmap commits={audit.commits} edits={edits} />
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
