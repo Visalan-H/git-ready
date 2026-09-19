@@ -4,28 +4,22 @@ import { suggestMessage } from '../lib/github';
 import { Check } from 'lucide-react';
 import { Button } from './ui/button';
 
-function identityKey(name: string, email: string): string {
-    return `${name} <${email}>`;
+const AI_NAMES = /\b(claude|copilot|github[\s\-.]copilot|chatgpt|gpt[-\s]?\d*|openai|gemini|bard|codeium|tabnine|cursor|devin|codex|anthropic)\b/i;
+
+function hasAiTrailer(message: string): boolean {
+    return message.split('\n').some((line) => {
+        const t = line.trim();
+        return /^co-authored-by:/i.test(t) && AI_NAMES.test(t);
+    });
 }
 
-function dominantIdentity(commits: Audit['commits']): { name: string; email: string } {
-    const counts = new Map<string, number>();
-    for (const commit of commits) {
-        const key = identityKey(commit.commit.author.name, commit.commit.author.email);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-
-    let best = identityKey(commits[0].commit.author.name, commits[0].commit.author.email);
-    let bestCount = 0;
-    for (const [key, n] of counts) {
-        if (n > bestCount) {
-            best = key;
-            bestCount = n;
-        }
-    }
-
-    const at = best.lastIndexOf(' <');
-    return { name: best.slice(0, at), email: best.slice(at + 2, -1) };
+function stripAiTrailers(message: string): string {
+    const lines = message.split('\n').filter((line) => {
+        const t = line.trim();
+        return !(/^co-authored-by:/i.test(t) && AI_NAMES.test(t));
+    });
+    while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+    return lines.join('\n');
 }
 
 function shasFor(audit: Audit, ...ids: string[]): Set<string> {
@@ -42,134 +36,127 @@ export function PortfolioPrep({
     audit,
     edits,
     fullName,
-    onEditAuthor,
     onEditMessage,
     disabled,
 }: {
     audit: Audit;
     edits: Edits;
     fullName: string;
-    onEditAuthor: (sha: string, name: string, email: string) => void;
     onEditMessage: (sha: string, message: string) => void;
     disabled: boolean;
 }) {
-    const [running, setRunning] = useState(false);
-    const [progress, setProgress] = useState(0);
-    const [completed, setCompleted] = useState(false);
+    const [rewriteRunning, setRewriteRunning] = useState(false);
+    const [rewriteProgress, setRewriteProgress] = useState(0);
+    const [rewriteDone, setRewriteDone] = useState(false);
+
+    const [stripDone, setStripDone] = useState(false);
 
     if (!audit.commits.length) return null;
-
-    const identity = dominantIdentity(audit.commits);
-    const authorTargets = audit.commits.filter((commit) => {
-        const edit = edits[commit.sha];
-        const name = edit?.authorName ?? commit.commit.author.name;
-        const email = edit?.authorEmail ?? commit.commit.author.email;
-        return name !== identity.name || email !== identity.email;
-    });
 
     const messageShas = shasFor(audit, 'vague-message', 'web-editor-default');
     const messageTargets = audit.commits.filter(
         (commit) => messageShas.has(commit.sha) && edits[commit.sha]?.message === undefined,
     );
 
-    const authorCount = authorTargets.length;
-    const messageCount = messageTargets.length;
-    const totalToFix = authorCount + messageCount;
-    const nothingToDo = totalToFix === 0;
-    const hasOtherFindings = audit.findings.length > 0;
+    const aiTargets = audit.commits.filter((commit) => {
+        const message = edits[commit.sha]?.message ?? commit.commit.message;
+        return hasAiTrailer(message);
+    });
 
-    async function run() {
-        if (disabled || running || nothingToDo) return;
+    async function runRewrite() {
+        if (disabled || rewriteRunning || messageTargets.length === 0) return;
 
-        setRunning(true);
-        setProgress(0);
-        setCompleted(false);
+        setRewriteRunning(true);
+        setRewriteProgress(0);
+        setRewriteDone(false);
 
         try {
-            for (const commit of authorTargets) {
-                onEditAuthor(commit.sha, identity.name, identity.email);
-            }
-
             for (const commit of messageTargets) {
                 try {
                     const suggestion = await suggestMessage(fullName, commit.sha);
                     onEditMessage(commit.sha, suggestion.message);
                 } catch {
-                    // Skip failed commit
+                    // skip failed commits
                 }
-                setProgress((n) => n + 1);
+                setRewriteProgress((n) => n + 1);
             }
-            setCompleted(true);
+            setRewriteDone(true);
         } finally {
-            setRunning(false);
+            setRewriteRunning(false);
         }
     }
 
-    const busy = disabled || running;
+    function runStrip() {
+        if (disabled || aiTargets.length === 0) return;
+
+        for (const commit of aiTargets) {
+            const message = edits[commit.sha]?.message ?? commit.commit.message;
+            onEditMessage(commit.sha, stripAiTrailers(message));
+        }
+        setStripDone(true);
+    }
+
+    const neitherHasWork = messageTargets.length === 0 && aiTargets.length === 0;
+
+    if (neitherHasWork) {
+        return (
+            <div className="p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 shrink-0 text-teal-mid dark:text-teal-bright" />
+                <p className="text-xs text-ink-mute dark:text-on-dark-mute">Nothing to clean up here.</p>
+            </div>
+        );
+    }
 
     return (
-        <div className={`p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex flex-col gap-3 ${disabled && !running ? 'opacity-50' : ''}`}>
-            <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-ink dark:text-on-primary truncate">
-                    One-click cleanup
-                </h3>
-                {nothingToDo ? (
-                    hasOtherFindings ? (
-                        <span className="rounded-full bg-canvas-soft px-2 py-0.5 text-[10px] font-medium text-ink-mute dark:bg-primary-raised dark:text-on-dark-mute shrink-0">
-                            nothing to auto-fix
-                        </span>
-                    ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-teal-mid dark:text-teal-bright shrink-0">
-                            <Check className="h-3 w-3" /> clean
-                        </span>
-                    )
-                ) : (
-                    <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
-                        {totalToFix} recommended
-                    </span>
-                )}
-            </div>
-
-            <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
-                {nothingToDo
-                    ? hasOtherFindings
-                        ? 'No blank authors or obviously vague messages here. The findings below need a look.'
-                        : 'Every author and message in this window already reads clean.'
-                    : `Set your standard author and generate clear messages for ${totalToFix} commit${totalToFix === 1 ? '' : 's'}, in one click.`}
-            </p>
-
-            {running && messageCount > 0 && (
-                <div className="w-full">
-                    <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
-                        <div
-                            className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
-                            style={{ width: `${(progress / messageCount) * 100}%` }}
-                        />
+        <div className={`rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel divide-y divide-hairline dark:divide-hairline-dark overflow-hidden ${disabled && !rewriteRunning ? 'opacity-50' : ''}`}>
+            {/* Action 1: rewrite vague messages */}
+            {messageTargets.length > 0 && (
+                <div className="p-3 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-ink dark:text-on-primary">
+                            Rewrite vague messages
+                            {rewriteDone && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
+                        </p>
+                        <Button
+                            variant="default"
+                            size="sm"
+                            onClick={runRewrite}
+                            disabled={disabled || rewriteRunning || rewriteDone}
+                            className="h-7 text-xs px-3 cursor-pointer shrink-0"
+                        >
+                            {rewriteRunning ? `${rewriteProgress}/${messageTargets.length}` : `Rewrite ${messageTargets.length}`}
+                        </Button>
                     </div>
+
+                    {rewriteRunning && (
+                        <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
+                            <div
+                                className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
+                                style={{ width: `${(rewriteProgress / messageTargets.length) * 100}%` }}
+                            />
+                        </div>
+                    )}
                 </div>
             )}
 
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-hairline/60 dark:border-hairline-dark/60">
-                <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
-                    {completed ? (
-                        <span className="flex items-center gap-1 font-medium text-teal-mid dark:text-teal-bright">
-                            <Check className="w-3.5 h-3.5" /> Staged
-                        </span>
-                    ) : (
-                        <span>Batch auto-rewrite</span>
-                    )}
-                </span>
-                <Button
-                    variant="default"
-                    size="sm"
-                    onClick={run}
-                    disabled={busy || nothingToDo}
-                    isLoading={running}
-                    className="cursor-pointer h-7 text-xs px-3"
-                >
-                    <span>{running ? `Staging (${progress}/${messageCount})` : 'Apply Fixes'}</span>
-                </Button>
-            </div>
+            {/* Action 2: strip AI co-author trailers */}
+            {aiTargets.length > 0 && (
+                <div className="p-3 flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-ink dark:text-on-primary">
+                        Remove AI co-author trailers
+                        {stripDone && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
+                    </p>
+                    <Button
+                        variant="default"
+                        size="sm"
+                        onClick={runStrip}
+                        disabled={disabled || stripDone}
+                        className="h-7 text-xs px-3 cursor-pointer shrink-0"
+                    >
+                        Strip {aiTargets.length}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }

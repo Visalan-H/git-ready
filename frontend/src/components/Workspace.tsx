@@ -38,6 +38,7 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [showDiffModal, setShowDiffModal] = useState(false);
     const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
+    const [showGraph, setShowGraph] = useState(false);
 
     const close = useRef<(() => void) | null>(null);
     const commitList = useRef<CommitListHandle>(null);
@@ -121,6 +122,10 @@ export function Workspace({ repo }: { repo: Repo }) {
             return next;
         });
     }
+
+    const allSelected = shown.length > 0 && shown.every((c) => selectedShas.has(c.sha));
+    const toggleSelectAll = () =>
+        setSelectedShas(allSelected ? new Set() : new Set(shown.map((c) => c.sha)));
 
     async function apply() {
         if (!audit?.branch) return;
@@ -248,7 +253,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                         <span>{audit.branch}</span>
                     </span>
                     <span className="text-ink-mute dark:text-on-dark-mute text-xs">
-                        {audit.commits.length} commits in scope
+                        {audit.commits.length} commits
                     </span>
                 </div>
 
@@ -278,7 +283,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
                             }`}
                         >
-                            <span>Author Signature</span>
+                            <span>Author</span>
                         </button>
 
                         <button
@@ -290,7 +295,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
                             }`}
                         >
-                            <span>Restore Points</span>
+                            <span>Backups</span>
                         </button>
                     </div>
                 </div>
@@ -355,7 +360,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                             className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel cursor-pointer"
                         >
                             <span className="flex items-center gap-2 text-xs">
-                                <span className="font-semibold text-ink dark:text-on-primary">Quick fixes & audit</span>
+                                <span className="font-semibold text-ink dark:text-on-primary">Review & fix</span>
                                 {audit.findings.length > 0 ? (
                                     <span className="text-amber-600 dark:text-amber-400 font-medium">
                                         {audit.findings.reduce((sum, f) => sum + f.count, 0)} issues
@@ -371,24 +376,6 @@ export function Workspace({ repo }: { repo: Repo }) {
 
                         {mobileAuditOpen && (
                             <div className="flex flex-col gap-4">
-                                <PortfolioPrep
-                                    audit={audit}
-                                    edits={edits}
-                                    fullName={repo.full_name}
-                                    onEditAuthor={editAuthor}
-                                    onEditMessage={edit}
-                                    disabled={running}
-                                />
-
-                                <DateBulkToolbar
-                                    commits={shown}
-                                    edits={edits}
-                                    onEditDate={editDate}
-                                    disabled={running}
-                                    selectedShas={selectedShas}
-                                    onSelectShas={setSelectedShas}
-                                />
-
                                 <AuditCards
                                     findings={audit.findings}
                                     window={audit.window}
@@ -396,7 +383,13 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     onSelect={setSelected}
                                 />
 
-                                <Heatmap commits={audit.commits} edits={edits} />
+                                <PortfolioPrep
+                                    audit={audit}
+                                    edits={edits}
+                                    fullName={repo.full_name}
+                                    onEditMessage={edit}
+                                    disabled={running}
+                                />
                             </div>
                         )}
                     </div>
@@ -412,10 +405,34 @@ export function Workspace({ repo }: { repo: Repo }) {
                                         </span>
                                     )}
                                 </h2>
-                                <span className="text-xs tabular-nums text-ink-faint dark:text-on-dark-faint">
-                                    {shown.length} {shown.length === 1 ? 'commit' : 'commits'}
-                                </span>
+                                <div className="flex items-center gap-3">
+                                    {shown.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={toggleSelectAll}
+                                            className="text-xs text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                                        >
+                                            {allSelected ? 'Clear' : 'Select all'}
+                                        </button>
+                                    )}
+                                    <span className="text-xs tabular-nums text-ink-faint dark:text-on-dark-faint">
+                                        {shown.length} {shown.length === 1 ? 'commit' : 'commits'}
+                                    </span>
+                                </div>
                             </div>
+
+                            {/* Bulk date controls surface only when commits are selected — a
+                                contextual toolbar instead of a permanent block in the rail. */}
+                            {selectedShas.size > 0 && (
+                                <DateBulkToolbar
+                                    commits={shown}
+                                    edits={edits}
+                                    onEditDate={editDate}
+                                    disabled={running}
+                                    selectedShas={selectedShas}
+                                    onSelectShas={setSelectedShas}
+                                />
+                            )}
 
                             <CommitList
                                 ref={commitList}
@@ -433,6 +450,13 @@ export function Workspace({ repo }: { repo: Repo }) {
                         </div>
 
                         <div className="hidden lg:flex lg:flex-col gap-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
+                            <AuditCards
+                                findings={audit.findings}
+                                window={audit.window}
+                                selected={selected}
+                                onSelect={setSelected}
+                            />
+
                             <div className="flex flex-col gap-2">
                                 <div className="flex h-5 items-center justify-between">
                                     <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
@@ -444,30 +468,31 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     audit={audit}
                                     edits={edits}
                                     fullName={repo.full_name}
-                                    onEditAuthor={editAuthor}
                                     onEditMessage={edit}
                                     disabled={running}
                                 />
-
-                                <DateBulkToolbar
-                                    commits={shown}
-                                    edits={edits}
-                                    onEditDate={editDate}
-                                    disabled={running}
-                                    selectedShas={selectedShas}
-                                    onSelectShas={setSelectedShas}
-                                />
                             </div>
-
-                            <AuditCards
-                                findings={audit.findings}
-                                window={audit.window}
-                                selected={selected}
-                                onSelect={setSelected}
-                            />
-
-                            <Heatmap commits={audit.commits} edits={edits} />
                         </div>
+                    </div>
+
+                    {/* Contribution graph is a wide, occasional-use preview — full width and
+                        collapsed by default so it never crowds the working columns. */}
+                    <div className="border-t border-hairline dark:border-hairline-dark pt-4">
+                        <button
+                            type="button"
+                            onClick={() => setShowGraph((open) => !open)}
+                            aria-expanded={showGraph}
+                            className="flex items-center gap-2 text-xs font-medium text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary cursor-pointer"
+                        >
+                            <span>{showGraph ? '▾' : '▸'}</span>
+                            <span>Contribution preview</span>
+                        </button>
+
+                        {showGraph && (
+                            <div className="mt-4 animate-in fade-in duration-150">
+                                <Heatmap commits={audit.commits} edits={edits} />
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
