@@ -7,9 +7,11 @@ import {
     type Edits,
     type Patch,
 } from '../lib/github';
+import { fromPickerValue, offsetOf, toPickerValue } from '../lib/dates';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Textarea } from './ui/input';
+import { DateTimePicker } from './ui/date-time-picker';
 
 function subject(message: string) {
     return message.split('\n')[0];
@@ -48,13 +50,27 @@ export const CommitList = forwardRef<
         commits: Commit[];
         edits: Edits;
         onEdit: (sha: string, message: string) => void;
+        onEditDate: (sha: string, iso: string) => void;
         onSquash?: (sha: string, squash: boolean) => void;
         disabled: boolean;
         fullName: string;
         focusedSha?: string | null;
+        selectedShas: Set<string>;
+        onToggleSelect: (sha: string) => void;
     }
 >(function CommitList(
-    { commits, edits, onEdit, onSquash = () => {}, disabled, fullName, focusedSha = null },
+    {
+        commits,
+        edits,
+        onEdit,
+        onEditDate,
+        onSquash = () => {},
+        disabled,
+        fullName,
+        focusedSha = null,
+        selectedShas,
+        onToggleSelect,
+    },
     ref,
 ) {
     const [pending, setPending] = useState<Record<string, Pending>>({});
@@ -148,14 +164,7 @@ export const CommitList = forwardRef<
         }
     }
 
-    function acceptSuggestion(sha: string, suggested: string) {
-        onEdit(sha, suggested);
-        setPending((prev) => {
-            const next = { ...prev };
-            delete next[sha];
-            return next;
-        });
-    }
+
 
     return (
         <ul className="flex flex-col gap-2">
@@ -173,6 +182,9 @@ export const CommitList = forwardRef<
                 const state = pending[commit.sha];
                 const isFocused = focusedSha === commit.sha;
                 const diffOpen = !!openDiffs[commit.sha];
+                const currentDate = edit?.authorDate ?? commit.commit.author.date;
+                const dateChanged = edit?.authorDate !== undefined;
+                const isSelected = selectedShas.has(commit.sha);
 
                 return (
                     <li key={commit.sha}>
@@ -188,6 +200,16 @@ export const CommitList = forwardRef<
                             {/* Metadata Header Row */}
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                    {/* Bulk-selection checkbox, separate from squash */}
+                                    <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        disabled={disabled}
+                                        onChange={() => onToggleSelect(commit.sha)}
+                                        title="Select for bulk date edit"
+                                        className="h-3.5 w-3.5 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright cursor-pointer"
+                                    />
+
                                     {/* Commit SHA with copy action */}
                                     <button
                                         type="button"
@@ -210,16 +232,31 @@ export const CommitList = forwardRef<
                                         {commit.commit.author.name}
                                     </span>
 
-                                    <span className="text-hairline-strong">·</span>
-
-                                    {/* Date */}
-                                    <span className="text-ink-faint dark:text-on-dark-faint text-[11px] font-mono">
-                                        {new Date(commit.commit.author.date).toLocaleDateString(undefined, {
-                                            month: 'short',
-                                            day: 'numeric',
-                                            year: 'numeric',
-                                        })}
-                                    </span>
+                                    {/* Date, editable in place */}
+                                    <DateTimePicker
+                                        value={toPickerValue(currentDate)}
+                                        disabled={disabled}
+                                        onChange={(next) => {
+                                            const iso = fromPickerValue(next, offsetOf(currentDate));
+                                            if (iso) onEditDate(commit.sha, iso);
+                                        }}
+                                        aria-label={`Author date for ${commit.sha.slice(0, 7)}`}
+                                        className={
+                                            dateChanged
+                                                ? 'border-amber-400/70 text-amber-700 dark:text-amber-400'
+                                                : 'border-transparent text-ink-faint dark:text-on-dark-faint hover:border-hairline dark:hover:border-hairline-dark'
+                                        }
+                                    />
+                                    {dateChanged && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onEditDate(commit.sha, commit.commit.author.date)}
+                                            className="text-[10px] text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary underline cursor-pointer"
+                                            title="Revert this commit's date"
+                                        >
+                                            revert date
+                                        </button>
+                                    )}
 
                                     {/* Status pills */}
                                     {changed && !squashed && (
@@ -342,10 +379,7 @@ export const CommitList = forwardRef<
                                         ) : (
                                             <div className="flex flex-col gap-2">
                                                 <div className="flex items-center justify-between text-[11px] font-mono text-ink-mute dark:text-on-dark-mute">
-                                                    <span>{state.patch.files?.length ?? 0} files modified</span>
-                                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                                        +{state.patch.additions} −{state.patch.deletions}
-                                                    </span>
+                                                    <span>{state.patch.filenames?.length ?? 0} files modified</span>
                                                 </div>
                                                 <pre className="p-3 rounded bg-zinc-950 text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-zinc-800">
                                                     {state.patch.patch || 'Binary or empty commit patch.'}

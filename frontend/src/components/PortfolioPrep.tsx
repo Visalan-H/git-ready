@@ -108,63 +108,64 @@ export function PortfolioPrep({
     const busy = disabled || running;
 
     return (
-        <div className={`p-4 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${disabled && !running ? 'opacity-50' : ''}`}>
-            <div className="flex items-start gap-3 min-w-0">
-                <div className="flex flex-col gap-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-semibold text-ink dark:text-on-primary">
-                            Quick fixes
-                        </h3>
-                        {nothingToDo ? (
-                            hasOtherFindings ? (
-                                <span className="rounded-full bg-canvas-soft px-2 py-0.5 text-[10px] font-medium text-ink-mute dark:bg-primary-raised dark:text-on-dark-mute">
-                                    nothing to auto-fix
-                                </span>
-                            ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-teal-mid dark:text-teal-bright">
-                                    <Check className="h-3 w-3" /> clean
-                                </span>
-                            )
-                        ) : (
-                            <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                                {totalToFix} recommended
-                            </span>
-                        )}
-                    </div>
-                    <p className="text-xs text-ink-mute dark:text-on-dark-mute">
-                        {nothingToDo
-                            ? hasOtherFindings
-                                ? 'No blank authors or obviously vague messages here. The findings below need a look.'
-                                : 'Every author and message in this window already reads clean.'
-                            : `Set your standard author and generate clear messages for ${totalToFix} commit${totalToFix === 1 ? '' : 's'}, in one click.`}
-                    </p>
-                    {running && messageCount > 0 && (
-                        <div className="w-full max-w-xs mt-1">
-                            <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
-                                <div
-                                    className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
-                                    style={{ width: `${(progress / messageCount) * 100}%` }}
-                                />
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                {completed && (
-                    <span className="flex items-center gap-1 text-xs font-medium text-teal-mid dark:text-teal-bright">
-                        <Check className="w-3.5 h-3.5" />
-                        Staged
+        <div className={`p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex flex-col gap-3 ${disabled && !running ? 'opacity-50' : ''}`}>
+            <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-ink dark:text-on-primary truncate">
+                    One-click cleanup
+                </h3>
+                {nothingToDo ? (
+                    hasOtherFindings ? (
+                        <span className="rounded-full bg-canvas-soft px-2 py-0.5 text-[10px] font-medium text-ink-mute dark:bg-primary-raised dark:text-on-dark-mute shrink-0">
+                            nothing to auto-fix
+                        </span>
+                    ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-teal-mid dark:text-teal-bright shrink-0">
+                            <Check className="h-3 w-3" /> clean
+                        </span>
+                    )
+                ) : (
+                    <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
+                        {totalToFix} recommended
                     </span>
                 )}
+            </div>
+
+            <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                {nothingToDo
+                    ? hasOtherFindings
+                        ? 'No blank authors or obviously vague messages here. The findings below need a look.'
+                        : 'Every author and message in this window already reads clean.'
+                    : `Set your standard author and generate clear messages for ${totalToFix} commit${totalToFix === 1 ? '' : 's'}, in one click.`}
+            </p>
+
+            {running && messageCount > 0 && (
+                <div className="w-full">
+                    <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
+                        <div
+                            className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
+                            style={{ width: `${(progress / messageCount) * 100}%` }}
+                        />
+                    </div>
+                </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-hairline/60 dark:border-hairline-dark/60">
+                <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
+                    {completed ? (
+                        <span className="flex items-center gap-1 font-medium text-teal-mid dark:text-teal-bright">
+                            <Check className="w-3.5 h-3.5" /> Staged
+                        </span>
+                    ) : (
+                        <span>Batch auto-rewrite</span>
+                    )}
+                </span>
                 <Button
                     variant="default"
                     size="sm"
                     onClick={run}
                     disabled={busy || nothingToDo}
                     isLoading={running}
-                    className="cursor-pointer"
+                    className="cursor-pointer h-7 text-xs px-3"
                 >
                     <span>{running ? `Staging (${progress}/${messageCount})` : 'Apply Fixes'}</span>
                 </Button>

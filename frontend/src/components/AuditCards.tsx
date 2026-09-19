@@ -1,11 +1,5 @@
 import type { Finding } from '../lib/github';
 
-function severityLabel(severity: number) {
-    if (severity >= 3) return 'High';
-    if (severity >= 2) return 'Medium';
-    return 'Low';
-}
-
 export function AuditCards({
     findings,
     window,
@@ -19,26 +13,22 @@ export function AuditCards({
 }) {
     if (!findings.length) {
         return (
-            <div className="flex items-center gap-3 rounded-md border border-teal-mid/30 bg-teal-mid/[0.04] p-4 dark:border-teal-bright/20">
-                <span className="text-teal-mid dark:text-teal-bright font-mono font-bold text-sm">✓</span>
-                <div>
-                    <p className="text-sm font-semibold text-ink dark:text-on-primary">Clean history</p>
-                    <p className="text-xs text-ink-mute dark:text-on-dark-mute">
-                        Nothing to fix in the last {window} commits. This log is ready for review.
-                    </p>
-                </div>
+            <div className="p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel">
+                <p className="text-xs font-medium text-ink dark:text-on-primary">Clean history</p>
+                <p className="mt-1 text-xs text-ink-mute dark:text-zinc-300 leading-relaxed">
+                    Nothing to fix in the last {window} commits.
+                </p>
             </div>
         );
     }
 
-    // Worst first — order is the primary encoding channel.
     const ordered = [...findings].sort((a, b) => b.severity - a.severity || b.count - a.count);
     const total = findings.reduce((sum, f) => sum + f.count, 0);
 
     return (
-        <section className="flex flex-col">
-            <div className="flex items-baseline justify-between pb-2">
-                <div className="flex items-baseline gap-2">
+        <section className="flex flex-col gap-2">
+            <div className="flex h-5 items-center justify-between">
+                <div className="flex items-center gap-2">
                     <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">Audit findings</h2>
                     <span className="text-xs text-ink-faint dark:text-on-dark-faint">
                         {total} across last {window} commits
@@ -56,8 +46,7 @@ export function AuditCards({
                 )}
             </div>
 
-            {/* A list, not a grid of cards: findings read top-to-bottom, worst first. */}
-            <ul className="overflow-hidden rounded-md border border-hairline dark:border-hairline-dark divide-y divide-hairline dark:divide-hairline-dark">
+            <ul className="overflow-hidden rounded-lg border border-hairline dark:border-hairline-dark divide-y divide-hairline dark:divide-hairline-dark">
                 {ordered.map((finding) => {
                     const active = selected === finding.id;
                     return (
@@ -66,45 +55,27 @@ export function AuditCards({
                                 type="button"
                                 onClick={() => onSelect(active ? null : finding.id)}
                                 aria-pressed={active}
-                                className={`group flex w-full cursor-pointer items-center gap-3.5 px-3.5 py-3 text-left transition-colors ${
+                                className={`group flex w-full cursor-pointer flex-col gap-2 p-3.5 text-left transition-colors ${
                                     active
-                                        ? 'bg-teal-bright/[0.07] dark:bg-teal-bright/[0.08]'
-                                        : 'bg-canvas hover:bg-canvas-soft dark:bg-primary-panel dark:hover:bg-primary-raised/50'
+                                        ? 'bg-canvas-soft/80 dark:bg-primary-raised'
+                                        : 'bg-canvas hover:bg-canvas-soft/50 dark:bg-primary-panel dark:hover:bg-primary-raised/40'
                                 }`}
                             >
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                        <span className="text-sm font-semibold text-ink dark:text-on-primary">
-                                            {finding.title}
-                                        </span>
-                                        <span className="shrink-0 text-[11px] uppercase tracking-wide text-ink-faint dark:text-on-dark-faint">
-                                            {severityLabel(finding.severity)}
+                                <div className="flex items-start justify-between gap-3 w-full">
+                                    <h3 className="text-xs font-semibold text-ink dark:text-on-primary">
+                                        {finding.title}
+                                    </h3>
+                                    <span className="shrink-0 font-mono text-xs text-ink-mute dark:text-on-dark-mute">
+                                        {finding.count} {finding.count === 1 ? 'commit' : 'commits'}
+                                        <span className={`ml-1 transition-transform inline-block ${active ? 'text-teal-600 dark:text-teal-400 font-bold' : 'group-hover:translate-x-0.5'}`}>
+                                            →
                                         </span>
                                     </span>
-                                    <span className="mt-0.5 line-clamp-2 block text-xs text-ink-mute dark:text-on-dark-mute">
-                                        {finding.detail}
-                                    </span>
-                                </span>
+                                </div>
 
-                                <span className="flex shrink-0 items-center gap-3">
-                                    <span className="text-right">
-                                        <span className="block font-mono text-sm font-semibold tabular-nums text-ink dark:text-on-primary">
-                                            {finding.count}
-                                        </span>
-                                        <span className="block text-[10px] text-ink-faint dark:text-on-dark-faint">
-                                            {finding.count === 1 ? 'commit' : 'commits'}
-                                        </span>
-                                    </span>
-                                    <span
-                                        className={`font-mono text-xs transition-transform ${
-                                            active
-                                                ? 'text-teal-mid dark:text-teal-bright font-bold'
-                                                : 'text-ink-faint/50 group-hover:text-ink-mute'
-                                        }`}
-                                    >
-                                        →
-                                    </span>
-                                </span>
+                                <p className="text-xs leading-relaxed text-ink-mute dark:text-zinc-300">
+                                    {finding.detail}
+                                </p>
                             </button>
                         </li>
                     );

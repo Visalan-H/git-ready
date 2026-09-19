@@ -14,7 +14,7 @@ import { useKeyboardMap } from '../hooks/useKeyboardMap';
 import { AuditCards } from './AuditCards';
 import { CommitList, type CommitListHandle } from './CommitList';
 import { KeyboardHelp } from './KeyboardHelp';
-import { Timeline } from './Timeline';
+import { DateBulkToolbar } from './DateBulkToolbar';
 import { AuthorPanel } from './AuthorPanel';
 import { PortfolioPrep } from './PortfolioPrep';
 import { Heatmap } from './Heatmap';
@@ -23,7 +23,7 @@ import { RestorePanel } from './RestorePanel';
 import { Button } from './ui/button';
 import { Modal } from './ui/modal';
 
-type Tab = 'commits' | 'timeline' | 'author' | 'restore';
+type Tab = 'commits' | 'author' | 'restore';
 
 export function Workspace({ repo }: { repo: Repo }) {
     const [audit, setAudit] = useState<Audit | null>(null);
@@ -37,6 +37,7 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [activeTab, setActiveTab] = useState<Tab>('commits');
     const [showDiffModal, setShowDiffModal] = useState(false);
     const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
+    const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
 
     const close = useRef<(() => void) | null>(null);
     const commitList = useRef<CommitListHandle>(null);
@@ -111,6 +112,15 @@ export function Workspace({ repo }: { repo: Repo }) {
     const editDate = (sha: string, authorDate: string) => update(sha, { authorDate });
     const editAuthor = (sha: string, authorName: string, authorEmail: string) =>
         update(sha, { authorName, authorEmail });
+
+    function toggleSelect(sha: string) {
+        setSelectedShas((prev) => {
+            const next = new Set(prev);
+            if (next.has(sha)) next.delete(sha);
+            else next.add(sha);
+            return next;
+        });
+    }
 
     async function apply() {
         if (!audit?.branch) return;
@@ -261,18 +271,6 @@ export function Workspace({ repo }: { repo: Repo }) {
 
                         <button
                             type="button"
-                            onClick={() => setActiveTab('timeline')}
-                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
-                                activeTab === 'timeline'
-                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
-                            }`}
-                        >
-                            <span>Timeline & Graph</span>
-                        </button>
-
-                        <button
-                            type="button"
                             onClick={() => setActiveTab('author')}
                             className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
                                 activeTab === 'author'
@@ -382,19 +380,30 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     disabled={running}
                                 />
 
+                                <DateBulkToolbar
+                                    commits={shown}
+                                    edits={edits}
+                                    onEditDate={editDate}
+                                    disabled={running}
+                                    selectedShas={selectedShas}
+                                    onSelectShas={setSelectedShas}
+                                />
+
                                 <AuditCards
                                     findings={audit.findings}
                                     window={audit.window}
                                     selected={selected}
                                     onSelect={setSelected}
                                 />
+
+                                <Heatmap commits={audit.commits} edits={edits} />
                             </div>
                         )}
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] gap-6 items-start">
                         <div className="flex flex-col gap-2 min-w-0">
-                            <div className="flex items-baseline justify-between">
+                            <div className="flex h-5 items-center justify-between">
                                 <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
                                     Commit log
                                     {finding && (
@@ -413,22 +422,42 @@ export function Workspace({ repo }: { repo: Repo }) {
                                 commits={shown}
                                 edits={edits}
                                 onEdit={edit}
+                                onEditDate={editDate}
                                 onSquash={(sha, squash) => update(sha, { squash })}
                                 disabled={running}
                                 fullName={repo.full_name}
                                 focusedSha={focusedSha}
+                                selectedShas={selectedShas}
+                                onToggleSelect={toggleSelect}
                             />
                         </div>
 
-                        <div className="hidden lg:flex lg:flex-col gap-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
-                            <PortfolioPrep
-                                audit={audit}
-                                edits={edits}
-                                fullName={repo.full_name}
-                                onEditAuthor={editAuthor}
-                                onEditMessage={edit}
-                                disabled={running}
-                            />
+                        <div className="hidden lg:flex lg:flex-col gap-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
+                            <div className="flex flex-col gap-2">
+                                <div className="flex h-5 items-center justify-between">
+                                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
+                                        Quick fixes
+                                    </h2>
+                                </div>
+
+                                <PortfolioPrep
+                                    audit={audit}
+                                    edits={edits}
+                                    fullName={repo.full_name}
+                                    onEditAuthor={editAuthor}
+                                    onEditMessage={edit}
+                                    disabled={running}
+                                />
+
+                                <DateBulkToolbar
+                                    commits={shown}
+                                    edits={edits}
+                                    onEditDate={editDate}
+                                    disabled={running}
+                                    selectedShas={selectedShas}
+                                    onSelectShas={setSelectedShas}
+                                />
+                            </div>
 
                             <AuditCards
                                 findings={audit.findings}
@@ -436,22 +465,10 @@ export function Workspace({ repo }: { repo: Repo }) {
                                 selected={selected}
                                 onSelect={setSelected}
                             />
+
+                            <Heatmap commits={audit.commits} edits={edits} />
                         </div>
                     </div>
-                </div>
-            )}
-
-            {/* Tab 2: Timeline & Heatmap */}
-            {activeTab === 'timeline' && (
-                <div className="flex flex-col gap-6 animate-in fade-in duration-150">
-                    <Timeline
-                        commits={audit.commits}
-                        edits={edits}
-                        onEditDate={editDate}
-                        disabled={running}
-                    />
-
-                    <Heatmap commits={audit.commits} edits={edits} />
                 </div>
             )}
 

@@ -179,3 +179,59 @@ button, a, input, textarea {
 .dark :focus-visible {
   outline-color: rgb(53 201 181 / 0.8);
 }
+
+/* react-day-picker, re-themed onto the app's own tokens instead of its blue default. */
+.rdp-theme {
+  --rdp-accent-color: var(--color-teal-mid);
+  --rdp-accent-background-color: color-mix(in srgb, var(--color-teal-mid) 15%, transparent);
+  --rdp-today-color: var(--color-teal-mid);
+  --rdp-day-width: 32px;
+  --rdp-day-height: 32px;
+  --rdp-day_button-width: 30px;
+  --rdp-day_button-height: 30px;
+  --rdp-nav_button-width: 1.75rem;
+  --rdp-nav_button-height: 1.75rem;
+  --rdp-nav-height: 2rem;
+  color: var(--color-ink);
+}
+
+.dark .rdp-theme {
+  --rdp-accent-color: var(--color-teal-bright);
+  --rdp-accent-background-color: color-mix(in srgb, var(--color-teal-bright) 18%, transparent);
+  --rdp-today-color: var(--color-teal-bright);
+  color: var(--color-on-primary);
+}
+
+.rdp-theme .rdp-month_caption {
+  font-size: 12px;
+  font-weight: 600;
+  height: auto;
+  padding-bottom: 0.5rem;
+}
+
+.rdp-theme .rdp-weekday {
+  color: var(--color-ink-faint);
+  font-size: 10px;
+}
+
+.dark .rdp-theme .rdp-weekday {
+  color: var(--color-on-dark-faint);
+}
+
+.rdp-theme .rdp-day_button:hover:not([disabled]) {
+  background: var(--color-canvas-soft);
+}
+
+.dark .rdp-theme .rdp-day_button:hover:not([disabled]) {
+  background: var(--color-primary-raised);
+}
+
+.rdp-theme .rdp-selected .rdp-day_button {
+  background: var(--rdp-accent-color);
+  color: var(--color-canvas);
+  border-color: transparent;
+}
+
+.dark .rdp-theme .rdp-selected .rdp-day_button {
+  color: var(--color-primary-deep);
+}
