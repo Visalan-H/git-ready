@@ -375,7 +375,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     audit={audit}
                                     edits={edits}
                                     fullName={repo.full_name}
-                                    onEditAuthor={editAuthor}
                                     onEditMessage={edit}
                                     disabled={running}
                                 />
@@ -444,7 +443,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     audit={audit}
                                     edits={edits}
                                     fullName={repo.full_name}
-                                    onEditAuthor={editAuthor}
                                     onEditMessage={edit}
                                     disabled={running}
                                 />
