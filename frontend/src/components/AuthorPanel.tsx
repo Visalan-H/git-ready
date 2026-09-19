@@ -69,12 +69,12 @@ export function AuthorPanel({
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
-                        Author signature
+                        Author
                     </h2>
                 </div>
                 {editedCount > 0 ? (
                     <span className="text-xs font-mono font-medium text-amber-600 dark:text-amber-400">
-                        {editedCount} commit{editedCount === 1 ? '' : 's'} re-stamped
+                        {editedCount} commit{editedCount === 1 ? '' : 's'} updated
                     </span>
                 ) : (
                     <span className="text-xs text-ink-faint dark:text-on-dark-faint">Make every commit link to your GitHub profile</span>
@@ -84,7 +84,7 @@ export function AuthorPanel({
             {/* Detected identities in repository */}
             {identities.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-ink-mute dark:text-on-dark-mute">Signatures found in this history — click to load into fields:</span>
+                    <span className="text-xs text-ink-mute dark:text-on-dark-mute">Names found in this history — click to reuse:</span>
                     <div className="flex flex-wrap gap-2">
                         {identities.map(([id, count]) => (
                             <button
@@ -142,13 +142,13 @@ export function AuthorPanel({
                     {applied ? (
                         <span>✓ Applied</span>
                     ) : (
-                        <span>Re-stamp {willChange ? `(${willChange} commits)` : 'All'}</span>
+                        <span>{willChange ? `Apply to ${willChange} commits` : 'Apply to all'}</span>
                     )}
                 </Button>
 
                 <div className="text-xs font-mono text-ink-faint dark:text-on-dark-faint ml-auto">
                     {ready && willChange > 0 && (
-                        <span>Will update signature on {willChange} commits</span>
+                        <span>Updates {willChange} commits</span>
                     )}
                 </div>
             </div>

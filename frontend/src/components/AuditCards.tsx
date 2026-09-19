@@ -29,7 +29,7 @@ export function AuditCards({
         <section className="flex flex-col gap-2">
             <div className="flex h-5 items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">Audit findings</h2>
+                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">What we found</h2>
                     <span className="text-xs text-ink-faint dark:text-on-dark-faint">
                         {total} across last {window} commits
                     </span>
