@@ -12,7 +12,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         const variants = {
             // button-primary-dark: the dominant rounded-rectangle CTA
             default:
-                'bg-primary text-on-primary hover:bg-primary-deep dark:bg-on-primary dark:text-primary dark:hover:brightness-90 shadow-sm',
+                'bg-primary text-on-primary hover:opacity-80 dark:bg-on-primary dark:text-primary dark:hover:opacity-80 shadow-sm',
             secondary:
                 'bg-canvas-soft text-ink hover:bg-hairline/40 dark:bg-primary dark:text-on-primary dark:hover:bg-primary-deep border border-hairline dark:border-hairline-dark',
             // button-secondary-outline

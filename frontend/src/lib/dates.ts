@@ -98,3 +98,23 @@ export function parseOffset(text: string): number | null {
 export function authorDate(commit: Commit, iso?: string): string {
     return iso ?? commit.commit.author.date;
 }
+
+/** The instant, in local-to-its-own-offset wall-clock milliseconds since epoch. */
+export function wallMsOf(iso: string): number {
+    return Date.parse(iso) + offsetOf(iso) * 60_000;
+}
+
+/** `datetime-local` wants "YYYY-MM-DDTHH:mm" in the offset the date already carries. */
+export function toPickerValue(iso: string): string {
+    const wall = new Date(wallMsOf(iso));
+    return `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}T${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
+}
+
+/** The reverse: a picker value plus the offset to keep, back into a real ISO string. */
+export function fromPickerValue(value: string, offsetMinutes: number): string | null {
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+    if (!match) return null;
+    const [, y, mo, d, h, mi] = match.map(Number) as unknown as number[];
+    const wallMs = Date.UTC(y, mo - 1, d, h, mi, 0);
+    return isoAt(wallMs - offsetMinutes * 60_000, offsetMinutes);
+}

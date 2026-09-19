@@ -18,7 +18,10 @@ coverage/
 .DS_Store
 
 .claude/
+.agents/
+skills-lock.json
 
 # Workflow scratch: specs-in-progress, ticket breakdowns, agent notes.
 .scratch/
 DESIGN.md
+preview.html

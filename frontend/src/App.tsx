@@ -21,7 +21,7 @@ const REWRITES: { sha: string; before: string; after: string }[] = [
 
 function BeforeAfter() {
     return (
-        <figure className="w-full max-w-3xl">
+        <figure className="w-full max-w-2xl">
             <div className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-sm dark:border-hairline-dark dark:bg-primary-panel">
                 <div className="flex items-center justify-between border-b border-hairline px-4 lg:px-5 py-2 lg:py-3 dark:border-hairline-dark">
                     <span className="font-mono text-[11px] lg:text-xs text-ink-faint dark:text-on-dark-faint">
@@ -104,7 +104,7 @@ function App() {
 
             <main
                 className={`flex-1 w-full mx-auto flex flex-col items-center ${
-                    status === 'loggedOut' ? 'max-w-5xl px-6 sm:px-10' : 'max-w-6xl px-4 sm:px-6 py-8'
+                    status === 'loggedOut' ? 'max-w-4xl px-6 sm:px-10' : 'max-w-6xl px-4 sm:px-6 py-8'
                 }`}
             >
                 {status === 'loading' && (
@@ -115,10 +115,10 @@ function App() {
                 )}
 
                 {status === 'loggedOut' && (
-                    <div className="w-full min-h-[calc(100vh-3.5rem)] flex flex-col items-center justify-center gap-12 lg:gap-16 py-16 animate-in fade-in slide-in-from-bottom-3 duration-300">
+                    <div className="w-full min-h-[calc(100vh-3.5rem)] flex flex-col items-center justify-center gap-12 lg:gap-14 py-16 animate-in fade-in slide-in-from-bottom-3 duration-300">
                         {/* Hero */}
-                        <div className="flex flex-col items-center gap-6 text-center">
-                            <h1 className="font-display-heading text-[34px] sm:text-[44px] lg:text-[60px] leading-[1.1] lg:leading-[1.08] tracking-[-0.02em] text-ink dark:text-on-primary text-balance">
+                        <div className="flex flex-col items-center gap-5 text-center">
+                            <h1 className="font-display-heading text-[36px] sm:text-[48px] lg:text-[62px] leading-[1.06] tracking-[-0.03em] text-ink dark:text-on-primary text-balance">
                                 Make your git history worth reading
                             </h1>
                             <p className="text-sm sm:text-base lg:text-lg text-ink-mute dark:text-on-dark-mute max-w-md lg:max-w-xl leading-relaxed">
