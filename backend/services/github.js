@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { decrypt } = require('./crypto');
 const { revokeToken } = require('../utils/githubOAuth');
+const { PULLS_CHUNK, buildMergedPullsQuery, parseMergedPulls } = require('./mergedPulls');
 
 const PER_PAGE = 100;
 const MAX_PAGES = 10; // 1000 repos; past that the picker needs search, not a longer list.
@@ -117,6 +118,35 @@ async function getCommitPatch(storedToken, owner, repo, sha) {
 }
 
 /**
+ * Which of these commits already belong to a merged pull request. Rewriting one leaves
+ * that PR pointing at commits the branch no longer has, which is worth a warning before
+ * the force-push (PRD 9). Keyed by SHA; commits in no merged PR are absent.
+ */
+async function findMergedPulls(storedToken, owner, repo, shas) {
+    const api = client(storedToken);
+    const result = {};
+
+    for (let start = 0; start < shas.length; start += PULLS_CHUNK) {
+        const chunk = shas.slice(start, start + PULLS_CHUNK);
+        const { query, variables } = buildMergedPullsQuery(chunk);
+        variables.owner = owner;
+        variables.name = repo;
+
+        const { data } = await api.post('/graphql', { query, variables });
+
+        // GraphQL reports failure in the body with a 200, so a missing repository with
+        // errors attached is a failed check, not "no merged PRs".
+        if (data.errors?.length && !data.data?.repository) {
+            throw new Error(`GraphQL: ${data.errors[0].message}`);
+        }
+
+        Object.assign(result, parseMergedPulls(data.data?.repository, chunk));
+    }
+
+    return result;
+}
+
+/**
  * Decrypt lives in this module and services/worker.js only, so the plaintext token
  * never spreads to a controller.
  */
@@ -124,4 +154,12 @@ async function revokeStoredToken(storedToken) {
     await revokeToken(decrypt(storedToken));
 }
 
-module.exports = { listRepos, getRepo, listCommits, listEmails, getCommitPatch, revokeStoredToken };
+module.exports = {
+    listRepos,
+    getRepo,
+    listCommits,
+    listEmails,
+    getCommitPatch,
+    findMergedPulls,
+    revokeStoredToken,
+};

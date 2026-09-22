@@ -1,19 +1,29 @@
 import type { Commit, Edits } from '../lib/github';
 import { dayKey } from '../lib/dates';
+import { rewriteScope } from '../lib/scope';
 import { SplitSquareVertical } from 'lucide-react';
 import { Badge } from './ui/badge';
+import { MergedPrWarning } from './MergedPrWarning';
+import type { MergedCheck } from '../hooks/useMergedPulls';
 
 function subject(message: string) {
     return message.split('\n')[0];
 }
 
-export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits }) {
+export function ReviewPane({
+    commits,
+    edits,
+    mergedCheck = { status: 'idle' },
+}: {
+    commits: Commit[];
+    edits: Edits;
+    mergedCheck?: MergedCheck;
+}) {
     const editedShas = Object.keys(edits);
 
     if (!editedShas.length) return null;
 
-    const oldest = commits.map((c) => c.sha).findLastIndex((sha) => sha in edits);
-    const scope = commits.slice(0, oldest + 1);
+    const scope = rewriteScope(commits, edits);
     const untouched = scope.length - editedShas.length;
     const afterScope = scope.filter((commit) => !edits[commit.sha]?.squash);
 
@@ -43,6 +53,8 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
             <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
                 Git recalculates SHA hashes for all descendant commits down to the tip of the branch. File contents remain 100% untouched.
             </p>
+
+            <MergedPrWarning check={mergedCheck} />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {(['before', 'after'] as const).map((side) => {

@@ -451,6 +451,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Diff too large for a suggestion | Fall back to changed filenames |
 | LLM unavailable | Degrade to a plain text field; the app still works |
 | Merge commit in window | Allow (multiple parents are fine), flag in UI |
+| Rewrite reaches a commit from a merged PR | Warn in review and confirm, never block. The PR stays merged but keeps listing the old commits |
 | Tab closed mid-rewrite | Nothing applied; the temp clone is swept. `beforeunload` guard |
 | Graph not updated after apply | Pre-empt on the success screen: cached, up to 24h |
 | Worker restarted mid-job | Nothing applied. Temp clones swept at startup, in-memory job state is gone, and the correct recovery is to re-run — the job is cheaper to repeat than to resume |
@@ -506,7 +507,7 @@ Still open:
 
 - ~~Does the REST API preserve the original UTC offset in `commit.author.date`?~~ **No. Measured.** `nodejs/node` `0947809` is authored `10:57:18 -0500` in the raw commit; REST returns `2026-09-03T15:57:18Z`, and `GET /git/commits/:sha` returns the same. Every date comes back normalized to UTC and the original offset is gone. So the two date-shaped checks in §5 cannot run on REST, and M3's timeline cannot read offsets from it either. Both read `%aI` from the clone instead (§5).
 - Should committer date follow author date by default? (Proposed: follows unless explicitly set.) Subsumed by the above.
-- What is the disk budget, and what repo size does the pre-flight refuse at (§4.4)? Now the only ceiling on a rewrite, since the commit window is gone.
-- A commit in the window is already referenced by a merged PR — warn or hard-block?
+- ~~What is the disk budget, and what repo size does the pre-flight refuse at (§4.4)?~~ **512 MB**, two jobs at a time (`GIT_MAX_REPO_KB`, `GIT_MAX_CONCURRENT_JOBS`). Disk is not what binds, at ~1 GB peak against ~150 GB free; the number is set by the 10-minute job timeout and by download mode, whose zip is roughly the repo's size.
+- ~~A commit in the window is already referenced by a merged PR — warn or hard-block?~~ **Warn.** One GraphQL query (`associatedPullRequests`) covers the whole rewrite scope, the oldest edit up to the tip, since untouched commits above an edit are re-hashed too. The review and force-push dialogs list the merged PRs affected; the rewrite stays allowed, and a failed check says so rather than blocking.
 - Does the audit run on the default branch only, or all branches? (Contributions only count on the default branch, which argues for default-only in v1.)
 - Move to PKCE now, or after M2?

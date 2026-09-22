@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     apiError,
     fetchAudit,
@@ -19,6 +19,9 @@ import { AuthorPanel } from './AuthorPanel';
 import { PortfolioPrep } from './PortfolioPrep';
 import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
+import { MergedPrWarning } from './MergedPrWarning';
+import { useMergedPulls } from '../hooks/useMergedPulls';
+import { rewriteScope } from '../lib/scope';
 import { RestorePanel } from './RestorePanel';
 import { Button } from './ui/button';
 import { Modal } from './ui/modal';
@@ -39,6 +42,13 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
     const [showGraph, setShowGraph] = useState(false);
+
+    // Checked only while a review or confirm dialog is open, and once per scope.
+    const scopeShas = useMemo(
+        () => rewriteScope(audit?.commits ?? [], edits).map((c) => c.sha),
+        [audit, edits],
+    );
+    const mergedCheck = useMergedPulls(repo.full_name, scopeShas, confirming || showDiffModal);
 
     const close = useRef<(() => void) | null>(null);
     const commitList = useRef<CommitListHandle>(null);
@@ -207,7 +217,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                 title="Review Staged Changes"
                 description="Inspect the rewritten commit history before applying or downloading."
             >
-                <ReviewPane commits={audit.commits} edits={edits} />
+                <ReviewPane commits={audit.commits} edits={edits} mergedCheck={mergedCheck} />
             </Modal>
 
             {/* Confirmation Modal */}
@@ -226,6 +236,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                     <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
                         This force-pushes branch <span className="font-semibold text-ink dark:text-on-primary font-mono">{audit.branch}</span> to GitHub with {editedCount} staged edits.
                     </p>
+                    <MergedPrWarning check={mergedCheck} />
                     <div className="p-3 rounded-lg border border-teal-mid/30 bg-teal-mid/5 text-xs text-ink dark:text-on-primary">
                         <p className="font-semibold font-mono text-teal-mid dark:text-teal-bright">
                             ✓ Safety net enabled

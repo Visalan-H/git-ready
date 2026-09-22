@@ -140,6 +140,21 @@ export async function fetchCommitPatch(fullName: string, sha: string): Promise<P
     return data;
 }
 
+/** A merged pull request that one of the commits in a rewrite belongs to. */
+export interface MergedPull {
+    number: number;
+    title: string;
+    url: string;
+}
+
+/** Keyed by commit SHA; commits that are in no merged PR are absent. */
+export type MergedPulls = Record<string, MergedPull[]>;
+
+export async function fetchMergedPulls(fullName: string, shas: string[]): Promise<MergedPulls> {
+    const { data } = await api.post<MergedPulls>(`/api/repos/${fullName}/pulls/merged`, { shas });
+    return data;
+}
+
 /** The API's own error message when it sent one, and a plain fallback when it did not. */
 export function apiError(err: unknown): string {
     const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;

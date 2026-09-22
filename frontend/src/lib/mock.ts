@@ -128,6 +128,16 @@ export function installMock(api: AxiosInstance) {
                 config,
             );
         }
+        if (url.endsWith('/pulls/merged')) {
+            // Two commits in the sample history came in through one merged PR, so the
+            // warning shows whenever a rewrite reaches them.
+            const pr = { number: 4, title: 'Refactor auth token handling', url: 'https://github.com/octocat/gitready/pull/4' };
+            const asked: string[] = JSON.parse(typeof config.data === 'string' ? config.data : '{}').shas ?? [];
+            return reply(
+                Object.fromEntries(asked.filter((sha) => ['c9d0e1f', 'd0e1f2a'].includes(sha)).map((sha) => [sha, [pr]])),
+                config,
+            );
+        }
         if (url.endsWith('/patch')) {
             return reply(
                 {
