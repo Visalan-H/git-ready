@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
     apiError,
     fetchCommitPatch,
@@ -37,57 +37,36 @@ function runMembers(commits: Commit[], survivors: Map<string, string>, survivorS
     return commits.filter((c) => c.sha !== survivorSha && survivors.get(c.sha) === survivorSha);
 }
 
-type Pending = 'loading' | { error: string } | { patch: Patch | 'unavailable'; source: 'diff' | 'filenames' };
+// Diffs and suggestions keep separate state: sharing one slot let a suggestion wipe a
+// loaded diff, and labelled a failed diff as a failed suggestion.
+type Suggesting = 'loading' | { error: string };
+type DiffState = 'loading' | { error: string } | { patch: Patch };
 
-export interface CommitListHandle {
-    focusMessage: (sha: string) => void;
-    suggest: (sha: string) => void;
-}
-
-export const CommitList = forwardRef<
-    CommitListHandle,
-    {
-        commits: Commit[];
-        edits: Edits;
-        onEdit: (sha: string, message: string) => void;
-        onEditDate: (sha: string, iso: string) => void;
-        onSquash?: (sha: string, squash: boolean) => void;
-        disabled: boolean;
-        fullName: string;
-        focusedSha?: string | null;
-        selectedShas: Set<string>;
-        onToggleSelect: (sha: string) => void;
-    }
->(function CommitList(
-    {
-        commits,
-        edits,
-        onEdit,
-        onEditDate,
-        onSquash = () => {},
-        disabled,
-        fullName,
-        focusedSha = null,
-        selectedShas,
-        onToggleSelect,
-    },
-    ref,
-) {
-    const [pending, setPending] = useState<Record<string, Pending>>({});
+export function CommitList({
+    commits,
+    edits,
+    onEdit,
+    onEditDate,
+    onSquash = () => {},
+    disabled,
+    fullName,
+    selectedShas,
+    onToggleSelect,
+}: {
+    commits: Commit[];
+    edits: Edits;
+    onEdit: (sha: string, message: string) => void;
+    onEditDate: (sha: string, iso: string) => void;
+    onSquash?: (sha: string, squash: boolean) => void;
+    disabled: boolean;
+    fullName: string;
+    selectedShas: Set<string>;
+    onToggleSelect: (sha: string) => void;
+}) {
+    const [suggesting, setSuggesting] = useState<Record<string, Suggesting>>({});
+    const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
     const [copiedSha, setCopiedSha] = useState<string | null>(null);
     const [openDiffs, setOpenDiffs] = useState<Record<string, boolean>>({});
-    const textareas = useRef<Record<string, HTMLTextAreaElement | null>>({});
-
-    useImperativeHandle(ref, () => ({
-        focusMessage: (sha) => {
-            const el = textareas.current[sha];
-            if (el) {
-                el.focus();
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-        },
-        suggest,
-    }));
 
     function copySha(sha: string) {
         navigator.clipboard.writeText(sha);
@@ -127,44 +106,34 @@ export const CommitList = forwardRef<
         const isOpen = !!openDiffs[sha];
         setOpenDiffs((prev) => ({ ...prev, [sha]: !isOpen }));
 
-        if (isOpen || pending[sha]) return;
+        const current = diffs[sha];
+        if (isOpen || current === 'loading' || (current && 'patch' in current)) return;
 
-        setPending((prev) => ({ ...prev, [sha]: 'loading' }));
+        setDiffs((prev) => ({ ...prev, [sha]: 'loading' }));
         try {
             const patch = await fetchCommitPatch(fullName, sha);
-            setPending((prev) => ({
-                ...prev,
-                [sha]: { patch, source: 'diff' },
-            }));
+            setDiffs((prev) => ({ ...prev, [sha]: { patch } }));
         } catch (err) {
-            setPending((prev) => ({
-                ...prev,
-                [sha]: { error: apiError(err) },
-            }));
+            setDiffs((prev) => ({ ...prev, [sha]: { error: apiError(err) } }));
         }
     }
 
     async function suggest(sha: string) {
         if (disabled) return;
-        setPending((prev) => ({ ...prev, [sha]: 'loading' }));
+        setSuggesting((prev) => ({ ...prev, [sha]: 'loading' }));
 
         try {
             const suggestion = await suggestMessage(fullName, sha);
             onEdit(sha, suggestion.message);
-            setPending((prev) => {
+            setSuggesting((prev) => {
                 const next = { ...prev };
                 delete next[sha];
                 return next;
             });
         } catch (err) {
-            setPending((prev) => ({
-                ...prev,
-                [sha]: { error: apiError(err) },
-            }));
+            setSuggesting((prev) => ({ ...prev, [sha]: { error: apiError(err) } }));
         }
     }
-
-
 
     return (
         <ul className="flex flex-col gap-2">
@@ -179,8 +148,8 @@ export const CommitList = forwardRef<
                 const survivorSha = survivors.get(commit.sha);
                 const hasRun = !squashed && runMembers(commits, survivors, commit.sha).length > 0;
                 const runSize = runMembers(commits, survivors, commit.sha).length;
-                const state = pending[commit.sha];
-                const isFocused = focusedSha === commit.sha;
+                const state = suggesting[commit.sha];
+                const diff = diffs[commit.sha];
                 const diffOpen = !!openDiffs[commit.sha];
                 const currentDate = edit?.authorDate ?? commit.commit.author.date;
                 const dateChanged = edit?.authorDate !== undefined;
@@ -195,7 +164,7 @@ export const CommitList = forwardRef<
                                     : changed
                                     ? 'border-amber-400/50 bg-amber-400/[0.02] dark:border-amber-500/30'
                                     : 'border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel'
-                            } ${isFocused ? 'ring-1 ring-teal-mid dark:ring-teal-bright' : ''}`}
+                            }`}
                         >
                             {/* Metadata Header Row */}
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -310,9 +279,6 @@ export const CommitList = forwardRef<
                                 <div className="flex items-start gap-2">
                                     <div className="flex-1 relative">
                                         <Textarea
-                                            ref={(el) => {
-                                                textareas.current[commit.sha] = el;
-                                            }}
                                             value={value}
                                             rows={value.includes('\n') ? 3 : 1}
                                             disabled={disabled}
@@ -353,7 +319,7 @@ export const CommitList = forwardRef<
                             )}
 
                             {/* Error state */}
-                            {state && typeof state === 'object' && 'error' in state && (
+                            {state && state !== 'loading' && (
                                 <div className="text-xs text-rose-500 flex items-center gap-1.5 pl-1">
                                     <span>Failed to generate suggestion: {state.error}</span>
                                     <button
@@ -369,23 +335,21 @@ export const CommitList = forwardRef<
                             {/* Diff Dropdown Area */}
                             {diffOpen && (
                                 <div className="mt-2 border-t border-hairline dark:border-hairline-dark/60 pt-3">
-                                    {state === 'loading' ? (
+                                    {diff === 'loading' ? (
                                         <p className="text-xs font-mono text-ink-faint py-2 animate-pulse">
                                             [ loading patch diff... ]
                                         </p>
-                                    ) : state && typeof state === 'object' && 'patch' in state ? (
-                                        state.patch === 'unavailable' ? (
-                                            <p className="text-xs text-ink-faint">Diff preview unavailable.</p>
-                                        ) : (
-                                            <div className="flex flex-col gap-2">
-                                                <div className="flex items-center justify-between text-[11px] font-mono text-ink-mute dark:text-on-dark-mute">
-                                                    <span>{state.patch.filenames?.length ?? 0} files modified</span>
-                                                </div>
-                                                <pre className="p-3 rounded bg-zinc-950 text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-zinc-800">
-                                                    {state.patch.patch || 'Binary or empty commit patch.'}
-                                                </pre>
+                                    ) : diff && 'error' in diff ? (
+                                        <p className="text-xs text-rose-500">Could not load the diff: {diff.error}</p>
+                                    ) : diff && 'patch' in diff ? (
+                                        <div className="flex flex-col gap-2">
+                                            <div className="flex items-center justify-between text-[11px] font-mono text-ink-mute dark:text-on-dark-mute">
+                                                <span>{diff.patch.filenames.length} files modified</span>
                                             </div>
-                                        )
+                                            <pre className="p-3 rounded bg-zinc-950 text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-zinc-800">
+                                                {diff.patch.patch || 'Binary or empty commit patch.'}
+                                            </pre>
+                                        </div>
                                     ) : null}
                                 </div>
                             )}
@@ -395,4 +359,4 @@ export const CommitList = forwardRef<
             })}
         </ul>
     );
-});
+}

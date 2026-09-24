@@ -10,10 +10,8 @@ import {
     type Repo,
 } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
-import { useKeyboardMap } from '../hooks/useKeyboardMap';
 import { AuditCards } from './AuditCards';
-import { CommitList, type CommitListHandle } from './CommitList';
-import { KeyboardHelp } from './KeyboardHelp';
+import { CommitList } from './CommitList';
 import { DateBulkToolbar } from './DateBulkToolbar';
 import { AuthorPanel } from './AuthorPanel';
 import { PortfolioPrep } from './PortfolioPrep';
@@ -41,7 +39,6 @@ export function Workspace({ repo }: { repo: Repo }) {
     const [showGraph, setShowGraph] = useState(false);
 
     const close = useRef<(() => void) | null>(null);
-    const commitList = useRef<CommitListHandle>(null);
 
     const running = event?.type === 'progress';
     const editedCount = Object.keys(edits).length;
@@ -49,19 +46,6 @@ export function Workspace({ repo }: { repo: Repo }) {
     const commits = audit?.commits ?? [];
     const finding = audit?.findings.find((f) => f.id === selected) ?? null;
     const shown = finding ? commits.filter((commit) => finding.shas.includes(commit.sha)) : commits;
-
-    const { focusedSha, showHelp, setShowHelp } = useKeyboardMap({
-        commits: shown,
-        disabled: running,
-        onFocusMessage: (sha) => {
-            setActiveTab('commits');
-            commitList.current?.focusMessage(sha);
-        },
-        onSuggest: (sha) => {
-            setActiveTab('commits');
-            commitList.current?.suggest(sha);
-        },
-    });
 
     const load = useCallback(() => {
         setError(null);
@@ -197,8 +181,6 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     return (
         <div className="w-full max-w-6xl mx-auto flex flex-col gap-5 pb-28">
-            <KeyboardHelp open={showHelp} onClose={() => setShowHelp(false)} />
-
             {/* Modal for full review diff */}
             <Modal
                 open={showDiffModal}
@@ -435,7 +417,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                             )}
 
                             <CommitList
-                                ref={commitList}
                                 commits={shown}
                                 edits={edits}
                                 onEdit={edit}
@@ -443,7 +424,6 @@ export function Workspace({ repo }: { repo: Repo }) {
                                 onSquash={(sha, squash) => update(sha, { squash })}
                                 disabled={running}
                                 fullName={repo.full_name}
-                                focusedSha={focusedSha}
                                 selectedShas={selectedShas}
                                 onToggleSelect={toggleSelect}
                             />

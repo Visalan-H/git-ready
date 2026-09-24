@@ -3,7 +3,6 @@ import { fetchUser, loginError, logout, startLogin, type User } from './lib/auth
 import { RepoPicker } from './components/RepoPicker';
 import { Workspace } from './components/Workspace';
 import { Navbar } from './components/Navbar';
-import { KeyboardHelp } from './components/KeyboardHelp';
 import type { Repo } from './lib/github';
 import { ArrowRight, Loader2, Check } from 'lucide-react';
 import { Button } from './components/ui/button';
@@ -71,7 +70,6 @@ function App() {
     const [status, setStatus] = useState<Status>('loading');
     const [user, setUser] = useState<User | null>(null);
     const [repo, setRepo] = useState<Repo | null>(null);
-    const [showHelp, setShowHelp] = useState(false);
 
     useEffect(() => {
         fetchUser().then((found) => {
@@ -96,11 +94,8 @@ function App() {
                 repo={repo}
                 editedCount={0}
                 onSwitchRepo={() => setRepo(null)}
-                onOpenHelp={() => setShowHelp(true)}
                 onLogout={handleLogout}
             />
-
-            <KeyboardHelp open={showHelp} onClose={() => setShowHelp(false)} />
 
             <main
                 className={`flex-1 w-full mx-auto flex flex-col items-center ${

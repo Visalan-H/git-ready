@@ -2,30 +2,32 @@ import type { User } from '../lib/auth';
 import type { Repo } from '../lib/github';
 import { ThemeToggle } from './ui/theme-toggle';
 import { Badge } from './ui/badge';
-import { Kbd } from './ui/kbd';
 
 export function Navbar({
     user,
     repo,
     editedCount,
     onSwitchRepo,
-    onOpenHelp,
     onLogout,
 }: {
     user: User | null;
     repo: Repo | null;
     editedCount: number;
     onSwitchRepo: () => void;
-    onOpenHelp: () => void;
     onLogout: () => void;
 }) {
     return (
         <header className="sticky top-0 z-40 w-full border-b border-hairline dark:border-hairline-dark bg-canvas/80 dark:bg-primary-deep/80 backdrop-blur-md">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:h-14 sm:py-0 flex flex-wrap items-center gap-x-4 gap-y-2 sm:flex-nowrap sm:justify-between">
                 {/* Brand */}
-                <span className="font-display text-base font-semibold tracking-tight text-ink dark:text-on-primary select-none">
+                <button
+                    type="button"
+                    onClick={onSwitchRepo}
+                    className="font-display text-base font-semibold tracking-tight text-ink dark:text-on-primary select-none cursor-pointer"
+                    aria-label="gitready home"
+                >
                     gitready
-                </span>
+                </button>
 
                 {/* Repo info — its own full-width row on mobile so it can't collide with
                     the controls on the right; back to inline, sharing row 1, at sm+. */}
@@ -52,16 +54,6 @@ export function Navbar({
                             <span className="font-mono">{editedCount}</span> staged {editedCount === 1 ? 'edit' : 'edits'}
                         </Badge>
                     )}
-
-                    <button
-                        type="button"
-                        onClick={onOpenHelp}
-                        className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary hover:bg-canvas-soft dark:hover:bg-primary-deep transition-colors cursor-pointer"
-                        title="Keyboard shortcuts"
-                    >
-                        <span>shortcuts</span>
-                        <Kbd>?</Kbd>
-                    </button>
 
                     <ThemeToggle />
 
