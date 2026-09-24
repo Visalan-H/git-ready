@@ -13,16 +13,23 @@ export function AuditCards({
 }) {
     if (!findings.length) {
         return (
-            <div className="p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel">
-                <p className="text-xs font-medium text-ink dark:text-on-primary">Clean history</p>
-                <p className="mt-1 text-xs text-ink-mute dark:text-zinc-300 leading-relaxed">
-                    Nothing to fix in the last {window} commits.
-                </p>
-            </div>
+            <section className="flex flex-col gap-2">
+                <div className="flex h-5 items-center justify-between">
+                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">What we found</h2>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel">
+                    <p className="text-xs font-medium text-ink dark:text-on-primary">Clean history</p>
+                    <p className="mt-1 text-xs text-ink-mute dark:text-zinc-300 leading-relaxed">
+                        Nothing to fix in the last {window} commits.
+                    </p>
+                </div>
+            </section>
         );
     }
 
-    const ordered = [...findings].sort((a, b) => b.severity - a.severity || b.count - a.count);
+    // Severity 1 is the worst, so ascending puts the highest-impact finding first.
+    const ordered = [...findings].sort((a, b) => a.severity - b.severity || b.count - a.count);
     const total = findings.reduce((sum, f) => sum + f.count, 0);
 
     return (

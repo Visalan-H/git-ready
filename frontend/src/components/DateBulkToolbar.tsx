@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Commit, Edits } from '../lib/github';
 import { applyZone, parseOffset, shiftIso } from '../lib/dates';
 
@@ -30,8 +29,6 @@ export function DateBulkToolbar({
     selectedShas: Set<string>;
     onSelectShas: (shas: Set<string>) => void;
 }) {
-    const [zoneChoice, setZoneChoice] = useState('+05:30');
-
     const iso = (commit: Commit) => edits[commit.sha]?.authorDate ?? commit.commit.author.date;
 
     const changedCommits = commits.filter((c) => edits[c.sha]?.authorDate !== undefined);
@@ -95,14 +92,16 @@ export function DateBulkToolbar({
             <div className="flex flex-wrap items-center gap-1.5">
                 <label className="flex items-center gap-1.5 mr-2">
                     <span className="text-[11px] text-ink-mute dark:text-on-dark-mute">Timezone</span>
+                    {/* Always shows the placeholder, so picking any zone is a change and
+                        applies, including the same zone twice in a row. */}
                     <select
-                        value={zoneChoice}
-                        onChange={(e) => {
-                            setZoneChoice(e.target.value);
-                            applyTimezone(e.target.value);
-                        }}
+                        value=""
+                        onChange={(e) => applyTimezone(e.target.value)}
                         className="h-8 rounded-md border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel px-2 text-xs text-ink dark:text-on-primary cursor-pointer focus-visible:border-teal-mid dark:focus-visible:border-teal-bright focus-visible:outline-none"
                     >
+                        <option value="" disabled>
+                            Set zone…
+                        </option>
                         {TIMEZONE_PRESETS.map((p) => (
                             <option key={p.offset} value={p.offset}>
                                 {p.label} ({p.offset})
@@ -131,7 +130,7 @@ export function DateBulkToolbar({
             </div>
 
             <p className="text-[11px] text-ink-faint dark:text-on-dark-faint">
-                Nudges and the timezone shift apply to the selected commits above, or to all of them if none are selected.
+                Nudges and the timezone shift apply to the selected commits.
             </p>
         </div>
     );

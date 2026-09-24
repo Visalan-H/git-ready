@@ -60,6 +60,7 @@ export interface Finding {
     id: string;
     title: string;
     detail: string;
+    /** Rank by impact: 1 is the worst. Matches backend/services/audit.js. */
     severity: number;
     shas: string[];
     count: number;
