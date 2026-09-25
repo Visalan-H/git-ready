@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Commit, Edits } from '../lib/github';
-import { hasAiTrailer, stripAiTrailers } from '../lib/trailers';
+import { aiCoAuthors, hasAiTrailer, stripAiTrailers } from '../lib/trailers';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Check } from 'lucide-react';
@@ -49,7 +49,6 @@ export function AuthorPanel({
     const [name, setName] = useState(() => (dominant ? splitId(dominant).name : ''));
     const [email, setEmail] = useState(() => (dominant ? splitId(dominant).email : ''));
     const [applied, setApplied] = useState(false);
-    const [stripped, setStripped] = useState(false);
 
     if (!commits.length) return null;
 
@@ -57,13 +56,20 @@ export function AuthorPanel({
         hasAiTrailer(edits[commit.sha]?.message ?? commit.commit.message),
     );
 
+    // Commits per AI co-author, so the row names who it will remove.
+    const aiCounts = new Map<string, number>();
+    for (const commit of aiTargets) {
+        const found = new Set(aiCoAuthors(edits[commit.sha]?.message ?? commit.commit.message));
+        for (const id of found) aiCounts.set(id, (aiCounts.get(id) ?? 0) + 1);
+    }
+    const aiIdentities = [...aiCounts.entries()].sort((a, b) => b[1] - a[1]);
+
     function removeAiCoAuthors() {
         if (disabled || aiTargets.length === 0) return;
         for (const commit of aiTargets) {
             const message = edits[commit.sha]?.message ?? commit.commit.message;
             onEditMessage(commit.sha, stripAiTrailers(message));
         }
-        setStripped(true);
     }
 
     const emailValid = EMAIL.test(email.trim());
@@ -78,7 +84,7 @@ export function AuthorPanel({
           }).length
         : 0;
 
-    function useIdentity(id: string) {
+    function pickIdentity(id: string) {
         const parts = splitId(id);
         setName(parts.name);
         setEmail(parts.email);
@@ -112,7 +118,7 @@ export function AuthorPanel({
                             key={id}
                             type="button"
                             disabled={disabled}
-                            onClick={() => useIdentity(id)}
+                            onClick={() => pickIdentity(id)}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono border transition-colors cursor-pointer ${
                                 isSelected
                                     ? 'border-teal-mid dark:border-teal-bright bg-teal-mid/10'
@@ -163,22 +169,38 @@ export function AuthorPanel({
 
             {/* Remove AI co-authors — trailers are author data, so they live here too */}
             {aiTargets.length > 0 && (
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-hairline dark:border-hairline-dark/60">
-                    <p className="text-xs text-ink dark:text-on-primary">
-                        Remove AI co-authors
-                        <span className="text-ink-faint dark:text-on-dark-faint"> · Claude, Copilot, and others</span>
-                        {stripped && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
-                    </p>
-                    <Button
-                        type="button"
-                        variant="default"
-                        size="sm"
-                        onClick={removeAiCoAuthors}
-                        disabled={disabled || stripped}
-                        className="h-8 text-xs font-medium cursor-pointer shrink-0"
-                    >
-                        Remove {aiTargets.length}
-                    </Button>
+                <div className="flex flex-col gap-3 pt-3 border-t border-hairline dark:border-hairline-dark/60">
+                    <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-col gap-1">
+                            <p className="text-xs font-medium text-ink dark:text-on-primary">
+                                AI co-authors
+                            </p>
+                            <p className="text-xs text-ink-mute dark:text-on-dark-mute">
+                                Credited by a Co-authored-by line in the commit message, not as the author.
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="default"
+                            size="sm"
+                            onClick={removeAiCoAuthors}
+                            disabled={disabled}
+                            className="h-8 text-xs font-medium cursor-pointer shrink-0"
+                        >
+                            Remove from {aiTargets.length}
+                        </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {aiIdentities.map(([id, count]) => (
+                            <span
+                                key={id}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono border border-hairline dark:border-hairline-dark bg-canvas-soft dark:bg-primary-deep"
+                            >
+                                <span className="text-ink dark:text-on-primary">{id}</span>
+                                <span className="text-[10px] text-ink-faint dark:text-on-dark-faint">{count}</span>
+                            </span>
+                        ))}
+                    </div>
                 </div>
             )}
         </div>

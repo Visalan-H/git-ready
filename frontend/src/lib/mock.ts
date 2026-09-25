@@ -62,38 +62,39 @@ const commits: Commit[] = [
     commit('f2a3b4c', 'add tests for the rewrite pipeline\n\nCo-authored-by: Cursor Agent <cursor@anysphere.co>\nCo-authored-by: Jane Dev <jane@example.com>', '2024-06-14T13:02:00+05:30', 'octocat', 'octocat@github.com', 'e1f2a3b'),
 ];
 
+// Ids and severities match backend/services/audit.js, where 1 is the worst.
 const findings: Audit['findings'] = [
     {
-        id: 'vague-message',
-        title: 'Vague commit messages',
-        detail: 'Messages like "wip", "fix", and "asdf" say nothing about what changed. Recruiters reading your history see noise.',
-        severity: 3,
-        shas: ['a1b2c3d', 'b2c3d4e', 'c3d4e5f', 'd4e5f6a', 'b8c9d0e', 'c9d0e1f', 'e1f2a3b'],
-        count: 7,
-    },
-    {
-        id: 'email',
-        title: 'Commits attributed to the wrong email',
-        detail: 'One commit is authored as personal@gmail.com, which is not on your GitHub account, so it does not count as a contribution.',
-        severity: 2,
+        id: 'unlinked-email',
+        title: '1 commit is not counting toward your contributions',
+        detail: 'It was authored as personal@gmail.com, which is not an address verified on your account.',
+        severity: 1,
         shas: ['f6a7b8c'],
         count: 1,
     },
     {
-        id: 'shout',
-        title: 'All-caps message',
-        detail: 'FINALLY WORKING reads as a 4am shout, not a changelog entry.',
-        severity: 1,
-        shas: ['e5f6a7b'],
-        count: 1,
+        id: 'vague-message',
+        title: '7 commits say "wip", "fix", "asdf"',
+        detail: 'A reader cannot tell what changed without opening the diff. These are the ones worth rewriting first.',
+        severity: 2,
+        shas: ['a1b2c3d', 'b2c3d4e', 'c3d4e5f', 'd4e5f6a', 'b8c9d0e', 'c9d0e1f', 'e1f2a3b'],
+        count: 7,
+    },
+    {
+        id: 'inconsistent-name',
+        title: 'You appear as "octocat", "C. Octo"',
+        detail: 'Same person, several names. It reads as several contributors, both in the log and in the contributor list.',
+        severity: 4,
+        shas: commits.map((c) => c.sha),
+        count: commits.length,
     },
 ];
 
 const audit: Audit = { branch: 'main', commits, window: 12, findings };
 
 const backups: Backup[] = [
-    { ref: 'refs/gitready/backup-1717500000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
-    { ref: 'refs/gitready/backup-1717400000', sha: 'cc33dd44', branch: 'main', createdAt: 1717400000000 },
+    { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
+    { ref: 'refs/backup/main-1717400000000', sha: 'cc33dd44', branch: 'main', createdAt: 1717400000000 },
 ];
 
 function reply(data: unknown, config: unknown) {

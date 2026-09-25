@@ -222,9 +222,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                                 <ChevronRight className="w-3.5 h-3.5" />
                             </Button>
                         </div>
-                    ) : (
-                        <span className="hidden sm:inline">↑↓ to navigate · Enter to select</span>
-                    )}
+                    ) : null}
                 </div>
             </div>
         </div>
