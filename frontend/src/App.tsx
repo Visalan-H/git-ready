@@ -6,6 +6,7 @@ import { Navbar } from './components/Navbar';
 import type { Repo } from './lib/github';
 import { ArrowRight, Loader2, Check } from 'lucide-react';
 import { Button } from './components/ui/button';
+import { Modal } from './components/ui/modal';
 
 type Status = 'loading' | 'loggedIn' | 'loggedOut';
 
@@ -70,6 +71,16 @@ function App() {
     const [status, setStatus] = useState<Status>('loading');
     const [user, setUser] = useState<User | null>(null);
     const [repo, setRepo] = useState<Repo | null>(null);
+    const [editedCount, setEditedCount] = useState(0);
+    const [jobRunning, setJobRunning] = useState(false);
+    // Leaving a repo drops its staged edits and stops following any running job, so
+    // park the leave action until the user confirms.
+    const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+
+    function guardLeave(leave: () => void) {
+        if (editedCount > 0 || jobRunning) setPendingLeave(() => leave);
+        else leave();
+    }
 
     useEffect(() => {
         fetchUser().then((found) => {
@@ -92,10 +103,48 @@ function App() {
             <Navbar
                 user={user}
                 repo={repo}
-                editedCount={0}
-                onSwitchRepo={() => setRepo(null)}
-                onLogout={handleLogout}
+                editedCount={editedCount}
+                onSwitchRepo={() => guardLeave(() => setRepo(null))}
+                onLogout={() => guardLeave(handleLogout)}
             />
+
+            <Modal
+                open={pendingLeave !== null}
+                onClose={() => setPendingLeave(null)}
+                maxWidth="md"
+                title={jobRunning ? 'Leave while a job is running?' : 'Discard staged edits?'}
+            >
+                <div className="flex flex-col gap-4">
+                    {jobRunning ? (
+                        <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            A push or restore is still running on{' '}
+                            <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
+                            It keeps going on GitHub if you leave, but you won't see whether it worked.
+                        </p>
+                    ) : (
+                        <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            You have {editedCount} staged {editedCount === 1 ? 'edit' : 'edits'} on{' '}
+                            <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
+                            Leaving this repo throws them away. Nothing has been pushed to GitHub.
+                        </p>
+                    )}
+                    <div className="flex items-center justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => setPendingLeave(null)}>
+                            {jobRunning ? 'Stay' : 'Keep editing'}
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => {
+                                pendingLeave?.();
+                                setPendingLeave(null);
+                            }}
+                        >
+                            {jobRunning ? 'Leave anyway' : 'Discard edits'}
+                        </Button>
+                    </div>
+                </div>
+            </Modal>
 
             <main
                 className={`flex-1 w-full mx-auto flex flex-col items-center ${
@@ -150,7 +199,11 @@ function App() {
                 {status === 'loggedIn' && user && (
                     <div className="w-full flex flex-col items-center">
                         {repo ? (
-                            <Workspace repo={repo} />
+                            <Workspace
+                                repo={repo}
+                                onEditedCountChange={setEditedCount}
+                                onRunningChange={setJobRunning}
+                            />
                         ) : (
                             <div className="w-full py-6 flex justify-center">
                                 <RepoPicker onSelect={setRepo} />

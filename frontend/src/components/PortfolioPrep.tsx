@@ -3,6 +3,7 @@ import type { Audit, Edits } from '../lib/github';
 import { apiError, suggestMessage } from '../lib/github';
 import { Check } from 'lucide-react';
 import { Button } from './ui/button';
+import { useLatest } from '../hooks/useLatest';
 
 function shasFor(audit: Audit, ...ids: string[]): Set<string> {
     const shas = new Set<string>();
@@ -29,9 +30,12 @@ export function PortfolioPrep({
 }) {
     const [rewriteRunning, setRewriteRunning] = useState(false);
     const [rewriteProgress, setRewriteProgress] = useState(0);
+    // The target list shrinks as suggestions land, so the run keeps its starting size.
+    const [runTotal, setRunTotal] = useState(0);
     // How many suggestions failed in the last run, and why. A failed commit keeps its
     // old message and stays a target, so the button offers to retry it.
     const [failure, setFailure] = useState<{ count: number; reason: string } | null>(null);
+    const latestEdits = useLatest(edits);
 
     if (!audit.commits.length) return null;
 
@@ -44,6 +48,7 @@ export function PortfolioPrep({
         if (disabled || rewriteRunning || messageTargets.length === 0) return;
 
         setRewriteRunning(true);
+        setRunTotal(messageTargets.length);
         setRewriteProgress(0);
         setFailure(null);
 
@@ -54,7 +59,11 @@ export function PortfolioPrep({
             for (const commit of messageTargets) {
                 try {
                     const suggestion = await suggestMessage(fullName, commit.sha);
-                    onEditMessage(commit.sha, suggestion.message);
+                    // Every target started with no message edit. If one has an edit now,
+                    // the user wrote it during the run, so keep theirs.
+                    if (latestEdits.current[commit.sha]?.message === undefined) {
+                        onEditMessage(commit.sha, suggestion.message);
+                    }
                 } catch (err) {
                     failed += 1;
                     reason = apiError(err);
@@ -67,7 +76,7 @@ export function PortfolioPrep({
         }
     }
 
-    if (messageTargets.length === 0) {
+    if (messageTargets.length === 0 && !rewriteRunning) {
         return (
             <div className="p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex items-center gap-2">
                 <Check className="w-3.5 h-3.5 shrink-0 text-teal-mid dark:text-teal-bright" />
@@ -91,7 +100,7 @@ export function PortfolioPrep({
                         className="h-7 text-xs px-3 cursor-pointer shrink-0"
                     >
                         {rewriteRunning
-                            ? `${rewriteProgress}/${messageTargets.length}`
+                            ? `${rewriteProgress}/${runTotal}`
                             : failure
                               ? `Retry ${messageTargets.length}`
                               : `Rewrite ${messageTargets.length}`}
@@ -102,7 +111,7 @@ export function PortfolioPrep({
                     <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
                         <div
                             className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
-                            style={{ width: `${(rewriteProgress / messageTargets.length) * 100}%` }}
+                            style={{ width: `${(rewriteProgress / runTotal) * 100}%` }}
                         />
                     </div>
                 )}

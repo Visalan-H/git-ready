@@ -19,11 +19,20 @@ import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
 import { RestorePanel } from './RestorePanel';
 import { Button } from './ui/button';
+import { buttonClasses } from './ui/button-classes';
 import { Modal } from './ui/modal';
 
 type Tab = 'commits' | 'author' | 'restore';
 
-export function Workspace({ repo }: { repo: Repo }) {
+export function Workspace({
+    repo,
+    onEditedCountChange,
+    onRunningChange,
+}: {
+    repo: Repo;
+    onEditedCountChange?: (count: number) => void;
+    onRunningChange?: (running: boolean) => void;
+}) {
     const [audit, setAudit] = useState<Audit | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
@@ -40,7 +49,12 @@ export function Workspace({ repo }: { repo: Repo }) {
 
     const close = useRef<(() => void) | null>(null);
 
-    const running = event?.type === 'progress';
+    const [restoring, setRestoring] = useState(false);
+
+    // Two jobs can move the branch, a push from here and a restore from Backups. Either
+    // one locks editing and the other job until it ends.
+    const pushing = event?.type === 'progress';
+    const running = pushing || restoring;
     const editedCount = Object.keys(edits).length;
 
     const commits = audit?.commits ?? [];
@@ -65,16 +79,33 @@ export function Workspace({ repo }: { repo: Repo }) {
     }, [repo.full_name]);
 
     useEffect(() => {
-        if (!running) return;
+        onEditedCountChange?.(editedCount);
+    }, [editedCount, onEditedCountChange]);
+
+    useEffect(() => {
+        onRunningChange?.(running);
+    }, [running, onRunningChange]);
+
+    // Unmounting means the user left this repo, so the app has nothing staged or
+    // running to guard anymore.
+    useEffect(() => () => onEditedCountChange?.(0), [onEditedCountChange]);
+    useEffect(() => () => onRunningChange?.(false), [onRunningChange]);
+
+    // Staged edits live only in memory, so a reload loses them just like a running job.
+    const unsaved = running || editedCount > 0;
+    useEffect(() => {
+        if (!unsaved) return;
         const warn = (e: BeforeUnloadEvent) => e.preventDefault();
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [running]);
+    }, [unsaved]);
 
     useEffect(() => () => close.current?.(), []);
 
     function update(sha: string, patch: Edit) {
         setDownloads(null);
+        // A finished job's banner describes the old edits, so a new edit retires it.
+        setEvent((current) => (current?.type === 'progress' ? current : null));
         setEdits((current) => {
             const commit = audit?.commits.find((c) => c.sha === sha);
             const merged: Edit = { ...current[sha], ...patch };
@@ -107,6 +138,15 @@ export function Workspace({ repo }: { repo: Repo }) {
         });
     }
 
+    // A finding filter hides commits, so drop any selection it hides. Otherwise the
+    // "N selected" count and bulk nudges include commits the user can't see.
+    function selectFinding(id: string | null) {
+        setSelected(id);
+        const next = audit?.findings.find((f) => f.id === id);
+        if (!next) return;
+        setSelectedShas((prev) => new Set([...prev].filter((sha) => next.shas.includes(sha))));
+    }
+
     const allSelected = shown.length > 0 && shown.every((c) => selectedShas.has(c.sha));
     const toggleSelectAll = () =>
         setSelectedShas(allSelected ? new Set() : new Set(shown.map((c) => c.sha)));
@@ -126,6 +166,7 @@ export function Workspace({ repo }: { repo: Repo }) {
 
                 if (next.type === 'done') {
                     setEdits({});
+                    setSelectedShas(new Set());
                     setRestoreKey((key) => key + 1);
                     load();
                 }
@@ -133,6 +174,18 @@ export function Workspace({ repo }: { repo: Repo }) {
         } catch (err) {
             setEvent({ type: 'failed', message: apiError(err) });
         }
+    }
+
+    // A restore rewrote the branch, so the loaded commits and any staged edits point at
+    // history that no longer exists. Start over from the restored branch.
+    function restored(done: JobEvent) {
+        setRestoring(false);
+        setEdits({});
+        setSelectedShas(new Set());
+        setSelected(null);
+        setDownloads(null);
+        setEvent(done);
+        load();
     }
 
     async function download() {
@@ -293,9 +346,19 @@ export function Workspace({ repo }: { repo: Repo }) {
                     }`}
                 >
                     <span className="font-mono font-bold text-xs">
-                        {running ? '[working]' : event.type === 'done' ? '[done]' : '[error]'}
+                        {pushing ? '[working]' : event.type === 'done' ? '[done]' : '[error]'}
                     </span>
                     <span className="font-medium">{describeJob(event)}</span>
+                    {!pushing && (
+                        <button
+                            type="button"
+                            onClick={() => setEvent(null)}
+                            className="ml-auto text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                            aria-label="Dismiss"
+                        >
+                            ✕
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -312,15 +375,19 @@ export function Workspace({ repo }: { repo: Repo }) {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                        <a href={downloads.zip} download>
-                            <Button variant="secondary" size="sm" className="gap-1 text-xs">
-                                Download .zip
-                            </Button>
+                        <a
+                            href={downloads.zip}
+                            download
+                            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
+                        >
+                            Download .zip
                         </a>
-                        <a href={downloads.bundle} download>
-                            <Button variant="outline" size="sm" className="gap-1 text-xs">
-                                .bundle
-                            </Button>
+                        <a
+                            href={downloads.bundle}
+                            download
+                            className={buttonClasses({ variant: 'outline', size: 'sm', className: 'gap-1 text-xs' })}
+                        >
+                            .bundle
                         </a>
                     </div>
                 </div>
@@ -362,7 +429,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                     findings={audit.findings}
                                     window={audit.window}
                                     selected={selected}
-                                    onSelect={setSelected}
+                                    onSelect={selectFinding}
                                 />
 
                                 <PortfolioPrep
@@ -407,7 +474,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                 contextual toolbar instead of a permanent block in the rail. */}
                             {selectedShas.size > 0 && (
                                 <DateBulkToolbar
-                                    commits={shown}
+                                    commits={audit.commits}
                                     edits={edits}
                                     onEditDate={editDate}
                                     disabled={running}
@@ -418,6 +485,7 @@ export function Workspace({ repo }: { repo: Repo }) {
 
                             <CommitList
                                 commits={shown}
+                                history={audit.commits}
                                 edits={edits}
                                 onEdit={edit}
                                 onEditDate={editDate}
@@ -434,7 +502,7 @@ export function Workspace({ repo }: { repo: Repo }) {
                                 findings={audit.findings}
                                 window={audit.window}
                                 selected={selected}
-                                onSelect={setSelected}
+                                onSelect={selectFinding}
                             />
 
                             <div className="flex flex-col gap-2">
@@ -491,11 +559,22 @@ export function Workspace({ repo }: { repo: Repo }) {
             )}
 
             {/* Tab 4: Restore Points */}
-            {activeTab === 'restore' && (
-                <div className="flex flex-col gap-6 animate-in fade-in duration-150">
-                    <RestorePanel repo={repo} refreshKey={restoreKey} />
-                </div>
-            )}
+            {/* Stays mounted while hidden: a restore streams its progress into this
+                panel, and unmounting it on a tab switch would drop that stream. */}
+            <div
+                className={
+                    activeTab === 'restore' ? 'flex flex-col gap-6 animate-in fade-in duration-150' : 'hidden'
+                }
+            >
+                <RestorePanel
+                    repo={repo}
+                    refreshKey={restoreKey}
+                    disabled={pushing}
+                    stagedCount={editedCount}
+                    onRunningChange={setRestoring}
+                    onRestored={restored}
+                />
+            </div>
 
             {/* Bottom Sticky Action Dock */}
             {editedCount > 0 && (
