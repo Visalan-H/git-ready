@@ -4,7 +4,6 @@ const { revokeToken } = require('../utils/githubOAuth');
 
 const PER_PAGE = 100;
 const MAX_PAGES = 10; // 1000 repos; past that the picker needs search, not a longer list.
-const WINDOW = 50; 
 
 function client(storedToken) {
     return axios.create({

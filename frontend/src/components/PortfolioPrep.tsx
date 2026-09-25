@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Audit, Edits } from '../lib/github';
-import { suggestMessage } from '../lib/github';
+import { apiError, suggestMessage } from '../lib/github';
 import { Check } from 'lucide-react';
 import { Button } from './ui/button';
 
@@ -29,7 +29,9 @@ export function PortfolioPrep({
 }) {
     const [rewriteRunning, setRewriteRunning] = useState(false);
     const [rewriteProgress, setRewriteProgress] = useState(0);
-    const [rewriteDone, setRewriteDone] = useState(false);
+    // How many suggestions failed in the last run, and why. A failed commit keeps its
+    // old message and stays a target, so the button offers to retry it.
+    const [failure, setFailure] = useState<{ count: number; reason: string } | null>(null);
 
     if (!audit.commits.length) return null;
 
@@ -43,20 +45,24 @@ export function PortfolioPrep({
 
         setRewriteRunning(true);
         setRewriteProgress(0);
-        setRewriteDone(false);
+        setFailure(null);
+
+        let failed = 0;
+        let reason = '';
 
         try {
             for (const commit of messageTargets) {
                 try {
                     const suggestion = await suggestMessage(fullName, commit.sha);
                     onEditMessage(commit.sha, suggestion.message);
-                } catch {
-                    // skip failed commits
+                } catch (err) {
+                    failed += 1;
+                    reason = apiError(err);
                 }
                 setRewriteProgress((n) => n + 1);
             }
-            setRewriteDone(true);
         } finally {
+            setFailure(failed ? { count: failed, reason } : null);
             setRewriteRunning(false);
         }
     }
@@ -76,16 +82,19 @@ export function PortfolioPrep({
                 <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-ink dark:text-on-primary">
                         Rewrite vague messages
-                        {rewriteDone && <Check className="inline w-3 h-3 ml-1 text-teal-mid dark:text-teal-bright" />}
                     </p>
                     <Button
                         variant="default"
                         size="sm"
                         onClick={runRewrite}
-                        disabled={disabled || rewriteRunning || rewriteDone}
+                        disabled={disabled || rewriteRunning}
                         className="h-7 text-xs px-3 cursor-pointer shrink-0"
                     >
-                        {rewriteRunning ? `${rewriteProgress}/${messageTargets.length}` : `Rewrite ${messageTargets.length}`}
+                        {rewriteRunning
+                            ? `${rewriteProgress}/${messageTargets.length}`
+                            : failure
+                              ? `Retry ${messageTargets.length}`
+                              : `Rewrite ${messageTargets.length}`}
                     </Button>
                 </div>
 
@@ -96,6 +105,12 @@ export function PortfolioPrep({
                             style={{ width: `${(rewriteProgress / messageTargets.length) * 100}%` }}
                         />
                     </div>
+                )}
+
+                {failure && !rewriteRunning && (
+                    <p className="text-xs text-rose-500">
+                        {failure.count} {failure.count === 1 ? 'commit' : 'commits'} could not be rewritten: {failure.reason}
+                    </p>
                 )}
             </div>
         </div>
