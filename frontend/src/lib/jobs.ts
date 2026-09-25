@@ -70,6 +70,9 @@ export function describeJob(event: JobEvent): string {
         case 'progress':
             return PHASE_TEXT[event.phase];
         case 'done':
+            if (event.restoredFrom) {
+                return 'Restored. The branch is back at the backup, and the history it replaced was saved as a new backup.';
+            }
             return event.output === 'download'
                 ? 'Ready. Your rewritten history is packaged below, and GitHub was left untouched.'
                 : 'Done. A restore point was saved in the same push.';

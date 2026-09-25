@@ -12,6 +12,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Textarea } from './ui/input';
 import { DateTimePicker } from './ui/date-time-picker';
+import { useLatest } from '../hooks/useLatest';
 
 function subject(message: string) {
     return message.split('\n')[0];
@@ -52,7 +53,7 @@ function runMembers(commits: Commit[], survivors: Map<string, string>, survivorS
 
 // Diffs and suggestions keep separate state: sharing one slot let a suggestion wipe a
 // loaded diff, and labelled a failed diff as a failed suggestion.
-type Suggesting = 'loading' | { error: string };
+type Suggesting = 'loading' | { error: string } | { offer: string };
 type DiffState = 'loading' | { error: string } | { patch: Patch };
 
 export function CommitList({
@@ -84,6 +85,7 @@ export function CommitList({
     const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
     const [copiedSha, setCopiedSha] = useState<string | null>(null);
     const [openDiffs, setOpenDiffs] = useState<Record<string, boolean>>({});
+    const latestEdits = useLatest(edits);
 
     function copySha(sha: string) {
         navigator.clipboard.writeText(sha);
@@ -146,18 +148,29 @@ export function CommitList({
         }
     }
 
+    function clearSuggesting(sha: string) {
+        setSuggesting((prev) => {
+            const next = { ...prev };
+            delete next[sha];
+            return next;
+        });
+    }
+
     async function suggest(sha: string) {
         if (disabled) return;
+        const before = edits[sha]?.message;
         setSuggesting((prev) => ({ ...prev, [sha]: 'loading' }));
 
         try {
             const suggestion = await suggestMessage(fullName, sha);
+            // The textarea stays editable while the suggestion loads. If the user typed in
+            // the meantime, offer the suggestion instead of overwriting their text.
+            if (latestEdits.current[sha]?.message !== before) {
+                setSuggesting((prev) => ({ ...prev, [sha]: { offer: suggestion.message } }));
+                return;
+            }
             onEdit(sha, suggestion.message);
-            setSuggesting((prev) => {
-                const next = { ...prev };
-                delete next[sha];
-                return next;
-            });
+            clearSuggesting(sha);
         } catch (err) {
             setSuggesting((prev) => ({ ...prev, [sha]: { error: apiError(err) } }));
         }
@@ -346,8 +359,38 @@ export function CommitList({
                                 </p>
                             )}
 
+                            {/* A suggestion that arrived after the user started typing */}
+                            {state && state !== 'loading' && 'offer' in state && (
+                                <div className="text-xs flex flex-wrap items-center gap-1.5 pl-1 text-ink-mute dark:text-on-dark-mute">
+                                    <span>
+                                        Suggestion:{' '}
+                                        <span className="font-mono text-ink dark:text-on-primary">
+                                            {subject(state.offer)}
+                                        </span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={disabled}
+                                        onClick={() => {
+                                            onEdit(commit.sha, state.offer);
+                                            clearSuggesting(commit.sha);
+                                        }}
+                                        className="underline font-medium hover:text-ink dark:hover:text-on-primary cursor-pointer disabled:opacity-50"
+                                    >
+                                        Use it
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => clearSuggesting(commit.sha)}
+                                        className="underline hover:text-ink dark:hover:text-on-primary cursor-pointer"
+                                    >
+                                        Dismiss
+                                    </button>
+                                </div>
+                            )}
+
                             {/* Error state */}
-                            {state && state !== 'loading' && (
+                            {state && state !== 'loading' && 'error' in state && (
                                 <div className="text-xs text-rose-500 flex items-center gap-1.5 pl-1">
                                     <span>Failed to generate suggestion: {state.error}</span>
                                     <button

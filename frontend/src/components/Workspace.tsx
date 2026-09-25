@@ -19,6 +19,7 @@ import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
 import { RestorePanel } from './RestorePanel';
 import { Button } from './ui/button';
+import { buttonClasses } from './ui/button-classes';
 import { Modal } from './ui/modal';
 
 type Tab = 'commits' | 'author' | 'restore';
@@ -26,9 +27,11 @@ type Tab = 'commits' | 'author' | 'restore';
 export function Workspace({
     repo,
     onEditedCountChange,
+    onRunningChange,
 }: {
     repo: Repo;
     onEditedCountChange?: (count: number) => void;
+    onRunningChange?: (running: boolean) => void;
 }) {
     const [audit, setAudit] = useState<Audit | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -79,8 +82,14 @@ export function Workspace({
         onEditedCountChange?.(editedCount);
     }, [editedCount, onEditedCountChange]);
 
-    // Unmounting means the user left this repo, so the app has nothing staged anymore.
+    useEffect(() => {
+        onRunningChange?.(running);
+    }, [running, onRunningChange]);
+
+    // Unmounting means the user left this repo, so the app has nothing staged or
+    // running to guard anymore.
     useEffect(() => () => onEditedCountChange?.(0), [onEditedCountChange]);
+    useEffect(() => () => onRunningChange?.(false), [onRunningChange]);
 
     // Staged edits live only in memory, so a reload loses them just like a running job.
     const unsaved = running || editedCount > 0;
@@ -366,15 +375,19 @@ export function Workspace({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                        <a href={downloads.zip} download>
-                            <Button variant="secondary" size="sm" className="gap-1 text-xs">
-                                Download .zip
-                            </Button>
+                        <a
+                            href={downloads.zip}
+                            download
+                            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
+                        >
+                            Download .zip
                         </a>
-                        <a href={downloads.bundle} download>
-                            <Button variant="outline" size="sm" className="gap-1 text-xs">
-                                .bundle
-                            </Button>
+                        <a
+                            href={downloads.bundle}
+                            download
+                            className={buttonClasses({ variant: 'outline', size: 'sm', className: 'gap-1 text-xs' })}
+                        >
+                            .bundle
                         </a>
                     </div>
                 </div>

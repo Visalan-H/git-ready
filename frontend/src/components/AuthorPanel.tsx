@@ -76,11 +76,13 @@ export function AuthorPanel({
     const ready = name.trim() !== '' && emailValid;
     const target = { name: name.trim(), email: email.trim().toLowerCase() };
 
+    // Email addresses are case-insensitive, so a commit whose email differs from the
+    // target only in case already counts as this identity and needs no rewrite.
+    const isTarget = (who: { name: string; email: string }) =>
+        who.name === target.name && who.email.toLowerCase() === target.email;
+
     const willChange = ready
-        ? commits.filter((commit) => {
-              const now = effective(commit, edits[commit.sha]);
-              return now.name !== target.name || now.email !== target.email;
-          }).length
+        ? commits.filter((commit) => !isTarget(effective(commit, edits[commit.sha]))).length
         : 0;
 
     function pickIdentity(id: string) {
@@ -93,7 +95,11 @@ export function AuthorPanel({
     function applyToAll() {
         if (disabled || !ready || willChange === 0) return;
         for (const commit of commits) {
-            onEditAuthor(commit.sha, target.name, target.email);
+            // A commit already written as this identity goes back to its own spelling,
+            // which also drops any author edit staged on it earlier.
+            const original = commit.commit.author;
+            if (isTarget(original)) onEditAuthor(commit.sha, original.name, original.email);
+            else onEditAuthor(commit.sha, target.name, target.email);
         }
         setApplied(true);
         setTimeout(() => setApplied(false), 2000);
@@ -111,9 +117,7 @@ export function AuthorPanel({
             {/* Pick from what's already in the history */}
             <div className="flex flex-wrap gap-2">
                 {identities.map(([id, count]) => {
-                    // The target email is lowercased, so compare the chip's email the same way.
-                    const chip = splitId(id);
-                    const isSelected = chip.name === target.name && chip.email.toLowerCase() === target.email;
+                    const isSelected = isTarget(splitId(id));
                     return (
                         <button
                             key={id}

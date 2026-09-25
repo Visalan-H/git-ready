@@ -72,11 +72,13 @@ function App() {
     const [user, setUser] = useState<User | null>(null);
     const [repo, setRepo] = useState<Repo | null>(null);
     const [editedCount, setEditedCount] = useState(0);
-    // Leaving a repo drops its staged edits, so park the leave action until the user confirms.
+    const [jobRunning, setJobRunning] = useState(false);
+    // Leaving a repo drops its staged edits and stops following any running job, so
+    // park the leave action until the user confirms.
     const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 
     function guardLeave(leave: () => void) {
-        if (editedCount > 0) setPendingLeave(() => leave);
+        if (editedCount > 0 || jobRunning) setPendingLeave(() => leave);
         else leave();
     }
 
@@ -110,17 +112,25 @@ function App() {
                 open={pendingLeave !== null}
                 onClose={() => setPendingLeave(null)}
                 maxWidth="md"
-                title="Discard staged edits?"
+                title={jobRunning ? 'Leave while a job is running?' : 'Discard staged edits?'}
             >
                 <div className="flex flex-col gap-4">
-                    <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
-                        You have {editedCount} staged {editedCount === 1 ? 'edit' : 'edits'} on{' '}
-                        <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
-                        Leaving this repo throws them away. Nothing has been pushed to GitHub.
-                    </p>
+                    {jobRunning ? (
+                        <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            A push or restore is still running on{' '}
+                            <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
+                            It keeps going on GitHub if you leave, but you won't see whether it worked.
+                        </p>
+                    ) : (
+                        <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            You have {editedCount} staged {editedCount === 1 ? 'edit' : 'edits'} on{' '}
+                            <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
+                            Leaving this repo throws them away. Nothing has been pushed to GitHub.
+                        </p>
+                    )}
                     <div className="flex items-center justify-end gap-2">
                         <Button variant="ghost" size="sm" onClick={() => setPendingLeave(null)}>
-                            Keep editing
+                            {jobRunning ? 'Stay' : 'Keep editing'}
                         </Button>
                         <Button
                             variant="destructive"
@@ -130,7 +140,7 @@ function App() {
                                 setPendingLeave(null);
                             }}
                         >
-                            Discard edits
+                            {jobRunning ? 'Leave anyway' : 'Discard edits'}
                         </Button>
                     </div>
                 </div>
@@ -189,7 +199,11 @@ function App() {
                 {status === 'loggedIn' && user && (
                     <div className="w-full flex flex-col items-center">
                         {repo ? (
-                            <Workspace repo={repo} onEditedCountChange={setEditedCount} />
+                            <Workspace
+                                repo={repo}
+                                onEditedCountChange={setEditedCount}
+                                onRunningChange={setJobRunning}
+                            />
                         ) : (
                             <div className="w-full py-6 flex justify-center">
                                 <RepoPicker onSelect={setRepo} />
