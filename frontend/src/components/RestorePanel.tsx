@@ -5,7 +5,22 @@ import { History, RotateCcw, AlertTriangle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 
-export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?: number }) {
+export function RestorePanel({
+    repo,
+    refreshKey = 0,
+    disabled = false,
+    stagedCount = 0,
+    onRunningChange,
+    onRestored,
+}: {
+    repo: Repo;
+    refreshKey?: number;
+    // True while another job is moving the branch, so a restore would race it.
+    disabled?: boolean;
+    stagedCount?: number;
+    onRunningChange?: (running: boolean) => void;
+    onRestored?: (done: JobEvent) => void;
+}) {
     const [backups, setBackups] = useState<Backup[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState<Backup | null>(null);
@@ -30,6 +45,10 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
         return () => window.removeEventListener('beforeunload', warn);
     }, [running]);
 
+    useEffect(() => {
+        onRunningChange?.(running);
+    }, [running, onRunningChange]);
+
     useEffect(() => () => close.current?.(), []);
 
     async function confirmRestore(backup: Backup) {
@@ -44,7 +63,9 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
 
             close.current = watchJob(job.streamUrl, (next) => {
                 setEvent(next);
-                if (next.type === 'done') load();
+                if (next.type !== 'done') return;
+                load();
+                onRestored?.(next);
             });
         } catch (err) {
             setEvent({ type: 'failed', message: apiError(err) });
@@ -131,6 +152,7 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                                     <Button
                                         variant="destructive"
                                         size="sm"
+                                        disabled={disabled}
                                         onClick={() => confirmRestore(backup)}
                                         className="h-7 text-xs"
                                     >
@@ -149,7 +171,7 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    disabled={running}
+                                    disabled={running || disabled}
                                     onClick={() => setPending(backup)}
                                     className="h-7 text-xs gap-1"
                                 >
@@ -171,6 +193,14 @@ export function RestorePanel({ repo, refreshKey = 0 }: { repo: Repo; refreshKey?
                             Force-pushes <span className="font-mono font-semibold">{pending.branch}</span> back to{' '}
                             <span className="font-mono font-semibold">{pending.sha.slice(0, 7)}</span>. A new backup is saved first, so this is undoable too.
                         </p>
+                        {stagedCount > 0 && (
+                            <p className="mt-1 font-semibold">
+                                {stagedCount === 1
+                                    ? 'Your staged edit will be discarded, because it belongs'
+                                    : `Your ${stagedCount} staged edits will be discarded, because they belong`}{' '}
+                                to the history being replaced.
+                            </p>
+                        )}
                     </div>
                 </div>
             )}
