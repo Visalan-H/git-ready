@@ -42,6 +42,8 @@ function msToDay(ms: number): string {
 function bucket(commits: Commit[], edits: Edits): Map<string, number> {
     const counts = new Map<string, number>();
     for (const commit of commits) {
+        // A squashed commit folds into its neighbour and never reaches GitHub.
+        if (edits[commit.sha]?.squash) continue;
         const iso = authorDate(commit, edits[commit.sha]?.authorDate);
         const key = dayKey(iso);
         counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -127,8 +129,16 @@ function Grid({
     );
 }
 
+type View = 'both' | 'before' | 'after';
+
+const VIEWS: { id: View; label: string }[] = [
+    { id: 'both', label: 'Compare' },
+    { id: 'before', label: 'Original' },
+    { id: 'after', label: 'Rewritten' },
+];
+
 export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits }) {
-    const [view, setView] = useState<'both' | 'after' | 'before'>('both');
+    const [view, setView] = useState<View>('both');
 
     if (!commits.length) {
         return <p className="text-xs text-ink-faint dark:text-on-dark-faint">No contribution data to preview.</p>;
@@ -137,7 +147,7 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
     const before = bucket(commits, {});
     const after = bucket(commits, edits);
 
-    const hasEdits = Object.values(edits).some((e) => e?.authorDate !== undefined);
+    const hasEdits = Object.values(edits).some((e) => e?.authorDate !== undefined || e?.squash);
 
     const days = [...before.keys(), ...after.keys()].map(dayToMs);
     let minMs = Math.min(...days);
@@ -176,28 +186,21 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
 
                     {/* View Switcher */}
                     <div className="inline-flex rounded-lg p-0.5 bg-canvas-soft dark:bg-primary-deep border border-hairline dark:border-hairline-dark text-[11px] font-medium">
-                        <button
-                            type="button"
-                            onClick={() => setView('both')}
-                            className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
-                                view === 'both'
-                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
-                            }`}
-                        >
-                            Compare
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setView('after')}
-                            className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
-                                view === 'after'
-                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
-                            }`}
-                        >
-                            Rewritten
-                        </button>
+                        {VIEWS.map(({ id, label }) => (
+                            <button
+                                key={id}
+                                type="button"
+                                onClick={() => setView(id)}
+                                aria-pressed={view === id}
+                                className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
+                                    view === id
+                                        ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
+                                        : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
                 </div>
             </div>

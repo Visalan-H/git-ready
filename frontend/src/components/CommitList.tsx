@@ -33,6 +33,19 @@ function survivorMap(commits: Commit[], edits: Edits): Map<string, string> {
     return survivors;
 }
 
+function foldNotes(message: string, add: string[], remove: string[]): string {
+    const lines = message.split('\n').filter((line) => !remove.includes(line));
+    let next = lines.join('\n').trimEnd();
+
+    const missing = add.filter((line) => !lines.includes(line));
+    if (missing.length) {
+        const last = next.split('\n').at(-1) ?? '';
+        next += `${last.startsWith('- ') ? '\n' : '\n\n'}${missing.join('\n')}`;
+    }
+
+    return next;
+}
+
 function runMembers(commits: Commit[], survivors: Map<string, string>, survivorSha: string) {
     return commits.filter((c) => c.sha !== survivorSha && survivors.get(c.sha) === survivorSha);
 }
@@ -44,6 +57,7 @@ type DiffState = 'loading' | { error: string } | { patch: Patch };
 
 export function CommitList({
     commits,
+    history = commits,
     edits,
     onEdit,
     onEditDate,
@@ -54,6 +68,9 @@ export function CommitList({
     onToggleSelect,
 }: {
     commits: Commit[];
+    // The whole branch. `commits` may be a filtered slice, but squash targets
+    // depend on real neighbours, so fold math always runs on the full history.
+    history?: Commit[];
     edits: Edits;
     onEdit: (sha: string, message: string) => void;
     onEditDate: (sha: string, iso: string) => void;
@@ -74,31 +91,42 @@ export function CommitList({
         setTimeout(() => setCopiedSha(null), 1500);
     }
 
-    const survivors = survivorMap(commits, edits);
+    const survivors = survivorMap(history, edits);
 
+    // Each commit folded into a survivor leaves a "- subject" line in the survivor's
+    // message. Toggling squash can move several commits between survivors (unsquashing
+    // one splits its run in two), so diff the before and after survivor maps and move
+    // exactly the lines of the commits that changed hands.
     function toggleSquash(sha: string, squash: boolean) {
         onSquash(sha, squash);
 
-        if (!squash) return;
+        const before = survivors;
+        const after = survivorMap(history, { ...edits, [sha]: { ...edits[sha], squash } });
+        const notes = new Map<string, { add: string[]; remove: string[] }>();
+        const notesFor = (survivorSha: string) => {
+            if (!notes.has(survivorSha)) notes.set(survivorSha, { add: [], remove: [] });
+            return notes.get(survivorSha)!;
+        };
 
-        const nextEdits: Edits = { ...edits, [sha]: { ...edits[sha], squash: true } };
-        const nextSurvivors = survivorMap(commits, nextEdits);
-        const survivorSha = nextSurvivors.get(sha);
-        if (!survivorSha) return;
+        for (const commit of history) {
+            const from = before.get(commit.sha);
+            const to = after.get(commit.sha);
+            if (from === to) continue;
 
-        const foldMembers = runMembers(commits, nextSurvivors, survivorSha);
-        if (foldMembers.length === 0) return;
+            const line = `- ${subject(edits[commit.sha]?.message ?? commit.commit.message)}`;
+            if (from && from !== commit.sha) notesFor(from).remove.push(line);
+            if (to && to !== commit.sha) notesFor(to).add.push(line);
+        }
 
-        const survivor = commits.find((c) => c.sha === survivorSha);
-        if (!survivor) return;
+        for (const [survivorSha, { add, remove }] of notes) {
+            const survivor = history.find((c) => c.sha === survivorSha);
+            if (!survivor) continue;
 
-        const base = edits[survivorSha]?.message ?? survivor.commit.message;
-        const appended = foldMembers
-            .map((c) => `- ${subject(edits[c.sha]?.message ?? c.commit.message)}`)
-            .join('\n');
-
-        if (!base.includes(appended)) {
-            onEdit(survivorSha, `${base}\n\n${appended}`);
+            const original = survivor.commit.message;
+            const next = foldNotes(edits[survivorSha]?.message ?? original, add, remove);
+            // Removing the last note should land back on the untouched message, so the
+            // survivor stops counting as edited.
+            onEdit(survivorSha, next === original.trimEnd() ? original : next);
         }
     }
 
@@ -137,17 +165,17 @@ export function CommitList({
 
     return (
         <ul className="flex flex-col gap-2">
-            {commits.map((commit, index) => {
+            {commits.map((commit) => {
                 const edit = edits[commit.sha];
                 const original = commit.commit.message;
                 const value = edit?.message ?? original;
                 const changed = edit?.message !== undefined;
                 const squashed = edit?.squash === true;
-                const isNewest = index === 0;
+                const isNewest = history[0]?.sha === commit.sha;
                 const isMerge = commit.parents && commit.parents.length > 1;
                 const survivorSha = survivors.get(commit.sha);
-                const hasRun = !squashed && runMembers(commits, survivors, commit.sha).length > 0;
-                const runSize = runMembers(commits, survivors, commit.sha).length;
+                const hasRun = !squashed && runMembers(history, survivors, commit.sha).length > 0;
+                const runSize = runMembers(history, survivors, commit.sha).length;
                 const state = suggesting[commit.sha];
                 const diff = diffs[commit.sha];
                 const diffOpen = !!openDiffs[commit.sha];

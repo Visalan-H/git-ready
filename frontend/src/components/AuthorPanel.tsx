@@ -75,7 +75,6 @@ export function AuthorPanel({
     const emailValid = EMAIL.test(email.trim());
     const ready = name.trim() !== '' && emailValid;
     const target = { name: name.trim(), email: email.trim().toLowerCase() };
-    const selectedId = `${target.name} <${target.email}>`;
 
     const willChange = ready
         ? commits.filter((commit) => {
@@ -112,7 +111,9 @@ export function AuthorPanel({
             {/* Pick from what's already in the history */}
             <div className="flex flex-wrap gap-2">
                 {identities.map(([id, count]) => {
-                    const isSelected = id === selectedId;
+                    // The target email is lowercased, so compare the chip's email the same way.
+                    const chip = splitId(id);
+                    const isSelected = chip.name === target.name && chip.email.toLowerCase() === target.email;
                     return (
                         <button
                             key={id}
