@@ -6,6 +6,7 @@ import { Navbar } from './components/Navbar';
 import type { Repo } from './lib/github';
 import { ArrowRight, Loader2, Check } from 'lucide-react';
 import { Button } from './components/ui/button';
+import { GraphPainter } from './components/GraphPainter';
 
 type Status = 'loading' | 'loggedIn' | 'loggedOut';
 
@@ -86,6 +87,15 @@ function App() {
     }
 
     const error = loginError();
+
+    // Standalone prototype route for the contribution-graph painter.
+    if (new URLSearchParams(window.location.search).has('paint')) {
+        return (
+            <div className="min-h-screen bg-canvas-soft dark:bg-primary-deep text-ink dark:text-on-primary">
+                <GraphPainter />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen flex flex-col bg-canvas-soft dark:bg-primary-deep text-ink dark:text-on-primary transition-colors duration-200">
