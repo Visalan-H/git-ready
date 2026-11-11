@@ -9,6 +9,7 @@ const cookieParser = require('cookie-parser');
 const connect = require('./db');
 const authRoutes = require('./routes/authRoutes');
 const repoRoutes = require('./routes/repoRoutes');
+const { requireSameOrigin } = require('./middleware/originMiddleware');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -16,6 +17,7 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
 app.use(cookieParser());
+app.use(requireSameOrigin);
 
 if (process.env.NODE_ENV === 'production') {
     app.set('trust proxy', 1);
@@ -43,6 +45,12 @@ app.use((err, req, res, next) => {
     console.error('Unhandled error:', err.message);
 
     if (res.headersSent) return next(err);
+
+    // A body that is not JSON arrives here from express.json marked 400. That is the
+    // caller's mistake, so it stays a 400 rather than reading as a server crash.
+    if (err.status >= 400 && err.status < 500) {
+        return res.status(err.status).json({ error: 'Bad request' });
+    }
 
     res.status(500).json({ error: 'Internal server error' });
 });
