@@ -78,6 +78,24 @@ test('an output value other than download is treated as push', async () => {
 });
 
 test.each([
+    ['a push to the default branch', { refreshContributors: true }, true],
+    ['a push to the default branch named explicitly', { refreshContributors: true, branch: 'trunk' }, true],
+    ['a push to another branch', { refreshContributors: true, branch: 'feature' }, false],
+    ['a download', { refreshContributors: true, output: 'download' }, false],
+    ['a request that did not ask', {}, false],
+    ['a truthy value that is not true', { refreshContributors: 'yes' }, false],
+])('the contributors refresh runs for %s: %p', async (_, body, expected) => {
+    const sent = [];
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async (__, spec) => (sent.push(spec), JOB) }),
+    );
+
+    await startRewrite(req({ body: { edits: {}, ...body } }), fakeRes());
+    expect(sent[0].refreshContributors).toBe(expected);
+});
+
+test.each([
     [401, 401, 'GitHub token is no longer valid'],
     [404, 404, 'Repository or branch not found'],
     [500, 502, 'Could not start the rewrite'],

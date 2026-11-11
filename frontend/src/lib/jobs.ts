@@ -1,5 +1,42 @@
 /** Worker phases, in the order they are published. */
-export type Phase = 'cloning' | 'rewriting' | 'pushing' | 'packaging';
+export type Phase = 'cloning' | 'rewriting' | 'pushing' | 'packaging' | 'refreshing';
+
+/**
+ * How the rename round trip that rebuilds GitHub's contributors list went. Only
+ * "refreshed" means the user has nothing left to do. "stuck" means the default
+ * branch is still under the temporary name in `branch`.
+ */
+export type ContributorsRefresh =
+    | { status: 'refreshed' }
+    | { status: 'forbidden' }
+    | { status: 'failed' }
+    | { status: 'stuck'; branch: string };
+
+/** Which contributors notice the workspace shows, if any. */
+export type StaleContributors =
+    | { kind: 'manual' }
+    | { kind: 'forbidden' }
+    | { kind: 'stuck'; branch: string }
+    | { kind: 'download' };
+
+/**
+ * The notice to show after a push that removed AI co-authors. Null when the rename
+ * round trip went through, because then there is nothing left for the user to do.
+ * A push to a branch other than the default one never attempts the rename, and
+ * lands on the manual instructions like a failed attempt does.
+ */
+export function afterPush(refresh?: ContributorsRefresh): StaleContributors | null {
+    switch (refresh?.status) {
+        case 'refreshed':
+            return null;
+        case 'forbidden':
+            return { kind: 'forbidden' };
+        case 'stuck':
+            return { kind: 'stuck', branch: refresh.branch };
+        default:
+            return { kind: 'manual' };
+    }
+}
 
 export type JobEvent =
     | { type: 'progress'; phase: Phase; commits?: number }
@@ -12,6 +49,7 @@ export type JobEvent =
           backupRef?: string;
           newHead?: string;
           restoredFrom?: string;
+          contributors?: ContributorsRefresh;
       }
     | { type: 'noop' }
     | { type: 'lease-rejected' }
@@ -62,6 +100,7 @@ const PHASE_TEXT: Record<Phase, string> = {
     rewriting: 'Rebuilding commits...',
     pushing: 'Pushing...',
     packaging: 'Packaging the download...',
+    refreshing: 'Pushed. Renaming the branch and back so GitHub rebuilds the contributors list...',
 };
 
 /** One line of plain English for any job event, shared by every screen that runs one. */
@@ -75,7 +114,9 @@ export function describeJob(event: JobEvent): string {
             }
             return event.output === 'download'
                 ? 'Ready. Your rewritten history is packaged below, and GitHub was left untouched.'
-                : 'Done. A restore point was saved in the same push.';
+                : event.contributors?.status === 'refreshed'
+                  ? 'Done. A restore point was saved in the same push, and GitHub is rebuilding the contributors list.'
+                  : 'Done. A restore point was saved in the same push.';
         case 'noop':
             return 'Nothing to do: the history already matches.';
         case 'lease-rejected':

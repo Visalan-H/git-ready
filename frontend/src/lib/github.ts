@@ -113,7 +113,7 @@ export interface Downloads {
 
 export async function startRewrite(
     fullName: string,
-    body: { branch: string; edits: Edits; output?: 'push' | 'download' },
+    body: { branch: string; edits: Edits; output?: 'push' | 'download'; refreshContributors?: boolean },
 ): Promise<JobHandle & { downloads?: Downloads }> {
     const { data } = await api.post<JobHandle & { downloads?: Downloads }>(
         `/api/repos/${fullName}/rewrite`,

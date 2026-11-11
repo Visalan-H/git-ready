@@ -87,6 +87,9 @@ const jobSpec = z
         // push moves the branch on GitHub; download packages the rewrite as files and
         // never touches the remote. Absent means push, the original behaviour.
         output: z.enum(['push', 'download']).optional(),
+        // Rename the branch away and back after the push, so GitHub rebuilds the
+        // contributors list. The API sets it only for a push to the default branch.
+        refreshContributors: z.boolean().optional(),
     })
     .superRefine(checkTarget);
 

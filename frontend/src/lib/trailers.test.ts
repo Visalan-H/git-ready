@@ -2,7 +2,8 @@
 // else alone: human co-authors, and body text that merely mentions a tool.
 
 import { test, expect } from 'bun:test';
-import { aiCoAuthors, hasAiTrailer, stripAiTrailers } from './trailers';
+import type { Commit } from './github';
+import { aiCoAuthors, hasAiTrailer, removesAiCoAuthors, stripAiTrailers } from './trailers';
 
 test.each([
     'Co-authored-by: Claude <noreply@anthropic.com>',
@@ -49,4 +50,41 @@ test('stripping the only trailer leaves just the message', () => {
 
 test('a message with no AI trailer comes back unchanged apart from trailing blank lines', () => {
     expect(stripAiTrailers('feat: x\n\nbody')).toBe('feat: x\n\nbody');
+});
+
+// --- removesAiCoAuthors ------------------------------------------------------------
+
+function commit(sha: string, message: string): Commit {
+    const who = { name: 'Me', email: 'me@x.com', date: '2024-01-01T00:00:00Z' };
+    return { sha, parents: [], commit: { tree: { sha: 't' }, message, author: who, committer: who } };
+}
+
+const credited = commit('a', 'feat: x\n\nCo-authored-by: Claude <noreply@anthropic.com>');
+const plain = commit('b', 'fix: y');
+
+test('stripping the trailer from a message counts as removing an AI co-author', () => {
+    expect(removesAiCoAuthors([credited, plain], { a: { message: 'feat: x' } })).toBe(true);
+});
+
+test('squashing a credited commit counts, because its message is dropped', () => {
+    expect(removesAiCoAuthors([plain, credited], { a: { squash: true } })).toBe(true);
+});
+
+test('removing one of two AI co-authors counts', () => {
+    const two = commit(
+        'c',
+        'feat: z\n\nCo-authored-by: Claude <noreply@anthropic.com>\nCo-authored-by: Cursor Agent <cursor@anysphere.co>',
+    );
+    const edits = { c: { message: 'feat: z\n\nCo-authored-by: Claude <noreply@anthropic.com>' } };
+
+    expect(removesAiCoAuthors([two], edits)).toBe(true);
+});
+
+test('edits that keep the trailer, or touch other commits, do not count', () => {
+    const kept = { a: { message: 'feat: better x\n\nCo-authored-by: Claude <noreply@anthropic.com>' } };
+
+    expect(removesAiCoAuthors([credited, plain], kept)).toBe(false);
+    expect(removesAiCoAuthors([credited, plain], { a: { authorDate: '2024-02-01T00:00:00Z' } })).toBe(false);
+    expect(removesAiCoAuthors([credited, plain], { b: { message: 'fix: clearer y' } })).toBe(false);
+    expect(removesAiCoAuthors([credited, plain], {})).toBe(false);
 });

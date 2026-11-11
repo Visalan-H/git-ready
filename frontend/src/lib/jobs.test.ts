@@ -1,7 +1,24 @@
 // The plain-English job status every screen shows while a rewrite or restore runs.
 
 import { test, expect } from 'bun:test';
-import { describeJob, isTerminal, type JobEvent } from './jobs';
+import { afterPush, describeJob, isTerminal, type JobEvent } from './jobs';
+
+test('a refreshed contributors list needs no notice, every other outcome does', () => {
+    expect(afterPush({ status: 'refreshed' })).toBeNull();
+    expect(afterPush({ status: 'forbidden' })).toEqual({ kind: 'forbidden' });
+    expect(afterPush({ status: 'failed' })).toEqual({ kind: 'manual' });
+    expect(afterPush({ status: 'stuck', branch: 'gitready-refresh-1' })).toEqual({
+        kind: 'stuck',
+        branch: 'gitready-refresh-1',
+    });
+    // A push to another branch never tries the rename, so the worker reports nothing.
+    expect(afterPush(undefined)).toEqual({ kind: 'manual' });
+});
+
+test('a push that refreshed the contributors list says so', () => {
+    expect(describeJob({ type: 'done', contributors: { status: 'refreshed' } })).toContain('contributors list');
+    expect(describeJob({ type: 'done', contributors: { status: 'failed' } })).not.toContain('contributors');
+});
 
 test('progress is not terminal, and every ending is', () => {
     expect(isTerminal({ type: 'progress', phase: 'cloning' })).toBe(false);
@@ -12,7 +29,7 @@ test('progress is not terminal, and every ending is', () => {
 });
 
 test('each phase has its own line', () => {
-    const phases = ['cloning', 'rewriting', 'pushing', 'packaging'] as const;
+    const phases = ['cloning', 'rewriting', 'pushing', 'packaging', 'refreshing'] as const;
     const lines = phases.map((phase) => describeJob({ type: 'progress', phase }));
 
     expect(new Set(lines).size).toBe(phases.length);

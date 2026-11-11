@@ -1,5 +1,6 @@
 const { withRepo, isLeaseRejection, removeArtifacts } = require('./git');
 const { publish, finish } = require('./jobs');
+const { refreshContributors } = require('./contributors');
 
 /**
  * Drive one rewrite, publishing phase events as it goes. Never rejects: every
@@ -70,6 +71,13 @@ async function runRewrite(job, spec) {
                 formats: ['zip', 'bundle'],
                 rewritten: result.rewritten,
             });
+        }
+
+        // After the clone is gone and the push has landed, so a slow rename never
+        // holds disk, and its failure cannot undo a rewrite that succeeded.
+        if (spec.refreshContributors) {
+            publish(job, 'progress', { phase: 'refreshing' });
+            result.contributors = await refreshContributors({ token, owner, repo, branch });
         }
 
         finish(job, 'done', result);

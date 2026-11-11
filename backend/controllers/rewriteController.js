@@ -12,19 +12,24 @@ const { dispatchRewrite, streamUrl, artifactUrl } = require('../services/worker'
  */
 async function startRewrite(req, res) {
     const { owner, repo } = req.params;
-    const { branch, edits, output } = req.body ?? {};
+    const { branch, edits, output, refreshContributors } = req.body ?? {};
     const download = output === 'download';
 
     try {
         const meta = await getRepo(req.user.accessToken, owner, repo);
+        const target = branch || meta.default_branch;
 
         const job = await dispatchRewrite(req.user.accessToken, {
             owner,
             repo,
-            branch: branch || meta.default_branch,
+            branch: target,
             sizeKb: meta.sizeKb,
             edits,
             output: download ? 'download' : 'push',
+            // GitHub builds the contributors list from the default branch only, and a
+            // download never reaches GitHub, so any other case has nothing to refresh.
+            refreshContributors:
+                refreshContributors === true && !download && target === meta.default_branch,
         });
 
         res.status(202).json({
