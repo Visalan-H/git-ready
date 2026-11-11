@@ -54,6 +54,9 @@ async function listCommits(storedToken, owner, repo, branch, page = 1) {
     return data.map((entry) => ({
         sha: entry.sha,
         parents: entry.parents.map((parent) => ({ sha: parent.sha })),
+        // Whether GitHub shows the "Verified" badge. A rewritten commit is a new object
+        // with no signature, so the UI warns before a push that would drop one.
+        verified: entry.commit.verification?.verified === true,
         commit: {
             tree: { sha: entry.commit.tree.sha },
             message: entry.commit.message,

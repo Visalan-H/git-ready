@@ -152,6 +152,33 @@ test('a run of three consecutive squash commits folds into the survivor', async 
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('an author edit carries over to a self-committed commit', async () => {
+    const { dir, shas } = seedRepo(['first', 'second']);
+    const commits = commitsFor(dir, shas);
+    const edits = new Map([[shas[1], { authorName: 'Friend', authorEmail: 'friend@example.com' }]]);
+
+    const map = await rewriteCommits({ dir, commits, edits });
+    const who = git(dir, ['log', '-1', '--format=%an <%ae>|%cn <%ce>', map.get(shas[1])]).trim();
+
+    expect(who).toBe('Friend <friend@example.com>|Friend <friend@example.com>');
+
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('an author edit leaves a distinct committer alone', async () => {
+    const { dir, shas } = seedRepo(['first', 'second']);
+    const commits = commitsFor(dir, shas);
+    commits[1].commit.committer = { ...commits[1].commit.committer, name: 'GitHub', email: 'noreply@github.com' };
+    const edits = new Map([[shas[1], { authorName: 'Friend', authorEmail: 'friend@example.com' }]]);
+
+    const map = await rewriteCommits({ dir, commits, edits });
+    const committer = git(dir, ['log', '-1', '--format=%cn <%ce>', map.get(shas[1])]).trim();
+
+    expect(committer).toBe('GitHub <noreply@github.com>');
+
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a squashed merge commit is refused', async () => {
     const { dir, shas } = seedRepo(['first', 'second']);
     const mergeSha = mergeIn(dir, shas);

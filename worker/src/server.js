@@ -241,6 +241,12 @@ app.use((err, req, res, next) => {
 
     if (res.headersSent) return next(err);
 
+    // A body that is not JSON arrives here from express.json marked 400. That is the
+    // caller's mistake, so it stays a 400 rather than reading as a worker crash.
+    if (err.status >= 400 && err.status < 500) {
+        return res.status(err.status).json({ error: 'Bad request' });
+    }
+
     res.status(500).json({ error: 'Internal server error' });
 });
 
@@ -255,7 +261,12 @@ async function start() {
     });
 }
 
-start().catch((err) => {
-    console.error('Startup failed:', err.message);
-    process.exit(1);
-});
+// Tests require this file for the app alone, so only a direct run starts the server.
+if (require.main === module) {
+    start().catch((err) => {
+        console.error('Startup failed:', err.message);
+        process.exit(1);
+    });
+}
+
+module.exports = { app };

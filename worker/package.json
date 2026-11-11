@@ -5,7 +5,8 @@
   "scripts": {
     "start": "bun src/server.js",
     "dev": "bun --watch src/server.js",
-    "test": "bash test/restore.sh"
+    "test": "bun test --timeout 30000 && bash test/restore.sh",
+    "test:live": "bun test/live-github.js"
   },
   "type": "commonjs",
   "dependencies": {

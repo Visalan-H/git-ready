@@ -47,6 +47,8 @@ export async function startRestore(
 export interface Commit {
     sha: string;
     parents: { sha: string }[];
+    /** Whether GitHub shows the commit as Verified. A rewrite drops the signature. */
+    verified?: boolean;
     commit: {
         tree: { sha: string };
         message: string;
