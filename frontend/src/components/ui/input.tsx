@@ -44,3 +44,36 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     },
 );
 Textarea.displayName = 'Textarea';
+
+/**
+ * A textarea as tall as its content, so long text never hides behind an inner
+ * scrollbar. It re-measures when the value changes and when its width changes, since
+ * a narrower box wraps onto more lines.
+ */
+export function AutoTextarea({ className, value, ...props }: TextareaProps) {
+    const ref = React.useRef<HTMLTextAreaElement>(null);
+
+    const fit = React.useCallback(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    }, []);
+
+    React.useLayoutEffect(fit, [fit, value]);
+
+    React.useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        let width = el.clientWidth;
+        const observer = new ResizeObserver(() => {
+            if (el.clientWidth === width) return;
+            width = el.clientWidth;
+            fit();
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [fit]);
+
+    return <Textarea ref={ref} value={value} rows={1} className={cn('resize-none overflow-hidden', className)} {...props} />;
+}

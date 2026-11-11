@@ -12,8 +12,7 @@ import {
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
 import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
-import { DateBulkToolbar } from './DateBulkToolbar';
-import { AuthorPanel } from './AuthorPanel';
+import { BulkToolbar } from './BulkToolbar';
 import { PortfolioPrep } from './PortfolioPrep';
 import { Heatmap } from './Heatmap';
 import { ReviewPane } from './ReviewPane';
@@ -22,7 +21,7 @@ import { Button } from './ui/button';
 import { buttonClasses } from './ui/button-classes';
 import { Modal } from './ui/modal';
 
-type Tab = 'commits' | 'author' | 'restore';
+type Tab = 'commits' | 'restore';
 
 export function Workspace({
     repo,
@@ -311,18 +310,6 @@ export function Workspace({
 
                         <button
                             type="button"
-                            onClick={() => setActiveTab('author')}
-                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
-                                activeTab === 'author'
-                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
-                            }`}
-                        >
-                            <span>Author</span>
-                        </button>
-
-                        <button
-                            type="button"
                             onClick={() => setActiveTab('restore')}
                             className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
                                 activeTab === 'restore'
@@ -346,7 +333,7 @@ export function Workspace({
                     }`}
                 >
                     <span className="font-mono font-bold text-xs">
-                        {pushing ? '[working]' : event.type === 'done' ? '[done]' : '[error]'}
+                        {pushing ? '[working]' : event.type === 'done' || event.type === 'noop' ? '[done]' : '[error]'}
                     </span>
                     <span className="font-medium">{describeJob(event)}</span>
                     {!pushing && (
@@ -470,13 +457,14 @@ export function Workspace({
                                 </div>
                             </div>
 
-                            {/* Bulk date controls surface only when commits are selected — a
-                                contextual toolbar instead of a permanent block in the rail. */}
+                            {/* Bulk date and author controls surface only when commits are
+                                selected — a contextual toolbar instead of a permanent block in the rail. */}
                             {selectedShas.size > 0 && (
-                                <DateBulkToolbar
+                                <BulkToolbar
                                     commits={audit.commits}
                                     edits={edits}
                                     onEditDate={editDate}
+                                    onEditAuthor={editAuthor}
                                     disabled={running}
                                     selectedShas={selectedShas}
                                     onSelectShas={setSelectedShas}
@@ -489,6 +477,7 @@ export function Workspace({
                                 edits={edits}
                                 onEdit={edit}
                                 onEditDate={editDate}
+                                onEditAuthor={editAuthor}
                                 onSquash={(sha, squash) => update(sha, { squash })}
                                 disabled={running}
                                 fullName={repo.full_name}
@@ -545,20 +534,7 @@ export function Workspace({
                 </div>
             )}
 
-            {/* Tab 3: Author Signature */}
-            {activeTab === 'author' && (
-                <div className="flex flex-col gap-6 animate-in fade-in duration-150">
-                    <AuthorPanel
-                        commits={audit.commits}
-                        edits={edits}
-                        onEditAuthor={editAuthor}
-                        onEditMessage={edit}
-                        disabled={running}
-                    />
-                </div>
-            )}
-
-            {/* Tab 4: Restore Points */}
+            {/* Tab 2: Restore Points */}
             {/* Stays mounted while hidden: a restore streams its progress into this
                 panel, and unmounting it on a tab switch would drop that stream. */}
             <div

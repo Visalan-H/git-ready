@@ -57,7 +57,7 @@ const commits: Commit[] = [
     commit('a7b8c9d', 'add login form', '2024-05-13T10:05:00+05:30', 'octocat', 'octocat@github.com', 'f6a7b8c'),
     commit('b8c9d0e', 'tweak', '2024-05-13T10:18:00+05:30', 'octocat', 'octocat@github.com', 'a7b8c9d'),
     commit('c9d0e1f', 'tweak again', '2024-05-20T10:31:00+05:30', 'octocat', 'octocat@github.com', 'b8c9d0e'),
-    commit('d0e1f2a', 'refactor auth so it stops leaking tokens into the log stream\n\nCo-authored-by: Claude <noreply@anthropic.com>', '2024-05-28T16:44:00-07:00', 'octocat', 'octocat@github.com', 'c9d0e1f'),
+    commit('d0e1f2a', 'refactor auth so it stops leaking tokens into the log stream\n\nThe request logger serialized the whole headers object, so bearer\ntokens landed in plain text in every log line. Redact the\nAuthorization and Cookie headers before logging, and move token\nparsing into its own module so the logger never sees raw values.\n\nCo-authored-by: Claude <noreply@anthropic.com>', '2024-05-28T16:44:00-07:00', 'octocat', 'octocat@github.com', 'c9d0e1f'),
     commit('e1f2a3b', 'bugfix', '2024-06-06T22:10:00+05:30', 'octocat', 'octocat@github.com', 'd0e1f2a'),
     commit('f2a3b4c', 'add tests for the rewrite pipeline\n\nCo-authored-by: Cursor Agent <cursor@anysphere.co>\nCo-authored-by: Jane Dev <jane@example.com>', '2024-06-14T13:02:00+05:30', 'octocat', 'octocat@github.com', 'e1f2a3b'),
 ];
@@ -90,7 +90,13 @@ const findings: Audit['findings'] = [
     },
 ];
 
-const audit: Audit = { branch: 'main', commits, window: 12, findings };
+// Newest first, the order the real audit returns.
+const audit: Audit = {
+    branch: 'main',
+    commits: [...commits].reverse(),
+    window: 12,
+    findings,
+};
 
 const backups: Backup[] = [
     { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
@@ -107,8 +113,15 @@ function reply(data: unknown, config: unknown) {
     });
 }
 
+// A job stream that delivers one terminal event and ends. EventSource reads a data:
+// URL like any other, so the preview can finish a job with no worker behind it.
+function stream(event: { type: string; [key: string]: unknown }): string {
+    const frame = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+    return `data:text/event-stream,${encodeURIComponent(frame)}`;
+}
+
 // Match the small set of routes the UI reads. Writes (rewrite/restore) return a fake
-// job handle; their EventSource stream is not mocked, so the preview stops at "cloning".
+// job handle whose stream reports done straight away, without changing the canned data.
 export function installMock(api: AxiosInstance) {
     api.defaults.adapter = (config) => {
         const url = config.url ?? '';
@@ -138,8 +151,14 @@ export function installMock(api: AxiosInstance) {
                 config,
             );
         }
-        if (method === 'post' && (url.endsWith('/rewrite') || url.endsWith('/restore'))) {
-            return reply({ jobId: 'job1', streamUrl: 'about:blank' }, config);
+        if (method === 'post' && url.endsWith('/rewrite')) {
+            return reply(
+                { jobId: 'job1', streamUrl: stream({ type: 'done', backupRef: backups[0].ref }) },
+                config,
+            );
+        }
+        if (method === 'post' && url.endsWith('/restore')) {
+            return reply({ jobId: 'job1', streamUrl: stream({ type: 'done', restoredFrom: backups[0].ref }) }, config);
         }
 
         return Promise.reject(new Error(`mock: unhandled ${method} ${url}`));

@@ -137,7 +137,7 @@ function repeatedChains(commits) {
     return finding(
         'repeated-chain',
         `${shas.length} consecutive commits repeat the same message`,
-        `"${subject(chains[0][0])}" appears ${chains[0].length} times in a row, which reads as one change that took several tries. Squashing is M5; rewriting the messages helps today.`,
+        `"${subject(chains[0][0])}" appears ${chains[0].length} times in a row, which reads as one change that took several tries. Squash them into the newest one, or give each its own message.`,
         shas,
         5,
     );

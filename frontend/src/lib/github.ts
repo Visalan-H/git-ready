@@ -83,7 +83,10 @@ export interface Edit {
     message?: string;
     /** ISO 8601 with an explicit offset. The committer date follows it on the worker. */
     authorDate?: string;
-    /** New author name. The worker sets GIT_AUTHOR_NAME; committer name is left alone. */
+    /**
+     * New author name. The worker sets GIT_AUTHOR_NAME, and the committer follows the
+     * author edit when the original commit had the same author and committer.
+     */
     authorName?: string;
     /** New author email. This is what decides whether a commit counts as a contribution. */
     authorEmail?: string;
