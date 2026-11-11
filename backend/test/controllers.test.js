@@ -1,0 +1,377 @@
+const { load, fakeRes, httpError } = require('./helpers');
+const { test, expect } = require('bun:test');
+
+const META = { full_name: 'me/app', default_branch: 'trunk', private: false, sizeKb: 42 };
+const JOB = { jobId: 'j1', jobToken: 't1' };
+
+/** The repo-scoped request every route under /api/repos/:owner/:repo receives. */
+function req({ body, query = {}, params = {} } = {}) {
+    return {
+        user: { accessToken: 'stored-token' },
+        params: { owner: 'me', repo: 'app', ...params },
+        query,
+        body,
+    };
+}
+
+const worker = (overrides = {}) => ({
+    dispatchRewrite: async () => JOB,
+    dispatchRestore: async () => JOB,
+    listBackups: async () => [],
+    streamUrl: ({ jobId }) => `stream:${jobId}`,
+    artifactUrl: ({ jobId }, format) => `artifact:${jobId}:${format}`,
+    ...overrides,
+});
+
+const github = (overrides = {}) => ({
+    getRepo: async () => META,
+    listCommits: async () => [],
+    listEmails: async () => [],
+    listRepos: async () => [],
+    getCommitPatch: async () => ({ patch: '+x', filenames: ['a.js'], currentMessage: 'wip' }),
+    ...overrides,
+});
+
+// --- rewrite ------------------------------------------------------------------
+
+function rewriteController(gh = github(), wk = worker()) {
+    return load('../controllers/rewriteController', {
+        '../services/github': gh,
+        '../services/worker': wk,
+    });
+}
+
+test('a push rewrite answers 202 with a stream and no download links', async () => {
+    const sent = [];
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async (_, spec) => (sent.push(spec), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: { abc: { message: 'x' } } } }), res);
+
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toEqual({ jobId: 'j1', streamUrl: 'stream:j1', downloads: undefined });
+    // The default branch and the size gate both come from GitHub, not the browser.
+    expect(sent[0]).toMatchObject({ branch: 'trunk', sizeKb: 42, output: 'push' });
+});
+
+test('a download rewrite hands back both artifact links up front', async () => {
+    const { startRewrite } = rewriteController();
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {}, output: 'download' } }), res);
+
+    expect(res.body.downloads).toEqual({ zip: 'artifact:j1:zip', bundle: 'artifact:j1:bundle' });
+});
+
+test('an output value other than download is treated as push', async () => {
+    const sent = [];
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async (_, spec) => (sent.push(spec), JOB) }),
+    );
+
+    await startRewrite(req({ body: { edits: {}, output: 'anything' } }), fakeRes());
+    expect(sent[0].output).toBe('push');
+});
+
+test.each([
+    [401, 401, 'GitHub token is no longer valid'],
+    [404, 404, 'Repository or branch not found'],
+    [500, 502, 'Could not start the rewrite'],
+])('a GitHub %i on rewrite becomes %i', async (upstream, status, error) => {
+    const { startRewrite } = rewriteController(
+        github({ getRepo: async () => Promise.reject(httpError(upstream)) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {} } }), res);
+
+    expect(res.statusCode).toBe(status);
+    expect(res.body.error).toBe(error);
+});
+
+test("the worker's size refusal reaches the user with its own wording", async () => {
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async () => Promise.reject(httpError(413, { error: 'Repository is 900 MB' })) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {} } }), res);
+
+    expect(res.statusCode).toBe(413);
+    expect(res.body.error).toBe('Repository is 900 MB');
+});
+
+// --- restore ------------------------------------------------------------------
+
+function restoreController(gh = github(), wk = worker()) {
+    return load('../controllers/restoreController', {
+        '../services/github': gh,
+        '../services/worker': wk,
+    });
+}
+
+test('a restore without a backup ref is a 400 before anything is called', async () => {
+    let called = false;
+    const { startRestore } = restoreController(github({ getRepo: async () => ((called = true), META) }));
+    const res = fakeRes();
+
+    await startRestore(req({ body: {} }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(called).toBe(false);
+});
+
+test('a restore answers 202 against the default branch', async () => {
+    const sent = [];
+    const { startRestore } = restoreController(
+        github(),
+        worker({ dispatchRestore: async (_, spec) => (sent.push(spec), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRestore(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
+
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toEqual({ jobId: 'j1', streamUrl: 'stream:j1' });
+    expect(sent[0]).toMatchObject({ branch: 'trunk', backupRef: 'refs/backup/trunk-1', sizeKb: 42 });
+});
+
+test("the worker's 400 on a bad ref is passed through, not hidden as a 502", async () => {
+    const { startRestore } = restoreController(
+        github(),
+        worker({ dispatchRestore: async () => Promise.reject(httpError(400, { error: 'Invalid job' })) }),
+    );
+    const res = fakeRes();
+
+    await startRestore(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('Invalid job');
+});
+
+test('listing restore points returns what the worker found', async () => {
+    const backups = [{ ref: 'refs/backup/trunk-1' }];
+    const { getBackups } = restoreController(github(), worker({ listBackups: async () => backups }));
+    const res = fakeRes();
+
+    await getBackups(req(), res);
+    expect(res.body).toEqual(backups);
+});
+
+test('an unreachable worker on listing is a 502', async () => {
+    const { getBackups } = restoreController(
+        github(),
+        worker({ listBackups: async () => Promise.reject(new Error('ECONNREFUSED')) }),
+    );
+    const res = fakeRes();
+
+    await getBackups(req(), res);
+    expect(res.statusCode).toBe(502);
+});
+
+// --- suggest --------------------------------------------------------------------
+
+function suggestController(gh = github(), suggest = async () => 'feat: suggested') {
+    return load('../controllers/suggestController', {
+        '../services/github': gh,
+        '../services/suggest': { suggestMessage: suggest, MAX_PATCH_CHARS: 10 },
+    });
+}
+
+function withKey(fn) {
+    return async () => {
+        const before = process.env.GROQ_API_KEY;
+        process.env.GROQ_API_KEY = 'test-key';
+        try {
+            await fn();
+        } finally {
+            if (before === undefined) delete process.env.GROQ_API_KEY;
+            else process.env.GROQ_API_KEY = before;
+        }
+    };
+}
+
+test('a suggestion without a sha is a 400', async () => {
+    const { getSuggestion } = suggestController();
+    const res = fakeRes();
+
+    await getSuggestion(req({ body: {} }), res);
+    expect(res.statusCode).toBe(400);
+});
+
+test('a suggestion request with no body at all is a 400, not a crash', async () => {
+    const { getSuggestion } = suggestController();
+    const res = fakeRes();
+
+    await getSuggestion(req(), res);
+    expect(res.statusCode).toBe(400);
+});
+
+test('with no API key the feature reports itself unavailable', async () => {
+    const before = process.env.GROQ_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    const { getSuggestion } = suggestController();
+    const res = fakeRes();
+
+    await getSuggestion(req({ body: { sha: 'abc' } }), res);
+
+    if (before !== undefined) process.env.GROQ_API_KEY = before;
+    expect(res.statusCode).toBe(503);
+});
+
+test(
+    'a small diff is sent whole and the answer says it came from the diff',
+    withKey(async () => {
+        const seen = [];
+        const { getSuggestion } = suggestController(github(), async (input) => (seen.push(input), 'feat: x'));
+        const res = fakeRes();
+
+        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+
+        expect(res.body).toEqual({ message: 'feat: x', source: 'diff' });
+        expect(seen[0]).toEqual({ patch: '+x', filenames: ['a.js'], currentMessage: 'wip' });
+    }),
+);
+
+test(
+    'an oversized diff falls back to filenames only',
+    withKey(async () => {
+        const seen = [];
+        const { getSuggestion } = suggestController(
+            github({ getCommitPatch: async () => ({ patch: '+'.repeat(11), filenames: ['big.js'], currentMessage: 'wip' }) }),
+            async (input) => (seen.push(input), 'chore: big'),
+        );
+        const res = fakeRes();
+
+        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+
+        expect(res.body.source).toBe('filenames');
+        expect(seen[0].patch).toBeNull();
+    }),
+);
+
+test(
+    'an LLM failure is a 503, the same answer as a missing key',
+    withKey(async () => {
+        const { getSuggestion } = suggestController(github(), async () => Promise.reject(new Error('overloaded')));
+        const res = fakeRes();
+
+        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+        expect(res.statusCode).toBe(503);
+    }),
+);
+
+test(
+    'a missing commit is a 404',
+    withKey(async () => {
+        const { getSuggestion } = suggestController(
+            github({ getCommitPatch: async () => Promise.reject(httpError(404)) }),
+        );
+        const res = fakeRes();
+
+        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+        expect(res.statusCode).toBe(404);
+    }),
+);
+
+test('the patch route returns the diff without the message', async () => {
+    const { getPatch } = suggestController();
+    const res = fakeRes();
+
+    await getPatch(req({ params: { sha: 'abc' } }), res);
+    expect(res.body).toEqual({ patch: '+x', filenames: ['a.js'] });
+});
+
+// --- audit ----------------------------------------------------------------------
+
+function auditController(gh = github()) {
+    return load('../controllers/auditController', { '../services/github': gh });
+}
+
+const commit = (sha, message, email) => ({
+    sha,
+    parents: [],
+    commit: {
+        tree: { sha: 't' },
+        message,
+        author: { name: 'Me', email, date: '2024-01-01T10:00:00Z' },
+        committer: { name: 'Me', email, date: '2024-01-01T10:00:00Z' },
+    },
+});
+
+test('an audit returns the branch, the commits, and findings over them', async () => {
+    const commits = [commit('a', 'wip', 'me@x.com'), commit('b', 'fix', 'me@x.com')];
+    const { getAudit } = auditController(github({ listCommits: async () => commits }));
+    const res = fakeRes();
+
+    await getAudit(req(), res);
+
+    expect(res.body.branch).toBe('trunk');
+    expect(res.body.commits).toBe(commits);
+    expect(res.body.findings.map((f) => f.id)).toContain('vague-message');
+});
+
+test('an explicit branch in the query wins over the default', async () => {
+    let asked;
+    const { getAudit } = auditController(
+        github({ listCommits: async (_, __, ___, branch) => ((asked = branch), []) }),
+    );
+
+    await getAudit(req({ query: { branch: 'dev' } }), fakeRes());
+    expect(asked).toBe('dev');
+});
+
+test('an unreadable email list skips that check instead of failing the audit', async () => {
+    const { getAudit } = auditController(
+        github({
+            listCommits: async () => [commit('a', 'feat: real work', 'old@work.com')],
+            listEmails: async () => Promise.reject(httpError(403)),
+        }),
+    );
+    const res = fakeRes();
+
+    await getAudit(req(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.findings.map((f) => f.id)).not.toContain('unlinked-email');
+});
+
+test("GitHub's 409 for an empty repository is an empty audit, not an error", async () => {
+    const { getAudit } = auditController(github({ listCommits: async () => Promise.reject(httpError(409)) }));
+    const res = fakeRes();
+
+    await getAudit(req(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ branch: null, commits: [], window: 0, findings: [] });
+});
+
+// --- repos ----------------------------------------------------------------------
+
+function repoController(gh = github()) {
+    return load('../controllers/repoController', { '../services/github': gh });
+}
+
+test('a non-numeric page falls back to page one', async () => {
+    let page;
+    const { getCommits } = repoController(github({ listCommits: async (...args) => ((page = args[4]), []) }));
+
+    await getCommits(req({ query: { page: 'abc' } }), fakeRes());
+    expect(page).toBe(1);
+});
+
+test.each([
+    [401, 401],
+    [500, 502],
+])('a GitHub %i listing repos becomes %i', async (upstream, status) => {
+    const { getRepos } = repoController(github({ listRepos: async () => Promise.reject(httpError(upstream)) }));
+    const res = fakeRes();
+
+    await getRepos(req(), res);
+    expect(res.statusCode).toBe(status);
+});

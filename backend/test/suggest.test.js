@@ -11,7 +11,7 @@ function stubPost(text) {
     const calls = [];
     const post = async (url, body, config) => {
         calls.push({ url, body, config });
-        return { data: { content: [{ text }] } };
+        return { data: { choices: [{ message: { content: text } }] } };
     };
     return { post, calls };
 }
@@ -26,10 +26,11 @@ test('a diff and the current message reach the prompt, and the reply comes back 
 
     expect(message).toBe('fix: handle empty input');
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe('https://api.anthropic.com/v1/messages');
-    expect(calls[0].body.messages[0].content).toContain('- old line\n+ new line');
-    expect(calls[0].body.messages[0].content).toContain('fix');
-    expect(calls[0].config.headers['anthropic-version']).toBe('2023-06-01');
+    expect(calls[0].url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    expect(calls[0].body.model).toBe('openai/gpt-oss-20b');
+    expect(calls[0].body.messages[1].content).toContain('- old line\n+ new line');
+    expect(calls[0].body.messages[1].content).toContain('fix');
+    expect(calls[0].config.headers.Authorization).toStartWith('Bearer ');
 });
 
 test('a null patch falls back to the filename list in the prompt', async () => {
@@ -41,9 +42,9 @@ test('a null patch falls back to the filename list in the prompt', async () => {
     );
 
     expect(message).toBe('chore: touch config files');
-    expect(calls[0].body.messages[0].content).toContain('a.js');
-    expect(calls[0].body.messages[0].content).toContain('b.js');
-    expect(calls[0].body.messages[0].content).not.toContain('Diff:');
+    expect(calls[0].body.messages[1].content).toContain('a.js');
+    expect(calls[0].body.messages[1].content).toContain('b.js');
+    expect(calls[0].body.messages[1].content).not.toContain('Diff:');
 });
 
 test('an LLM failure propagates as a rejected promise, which the controller turns into 503', async () => {
@@ -54,6 +55,28 @@ test('an LLM failure propagates as a rejected promise, which the controller turn
     await expect(
         suggestMessage({ patch: 'x', filenames: [], currentMessage: 'wip' }, post),
     ).rejects.toThrow('network error');
+});
+
+test('a reply with no content, as when the model spends its tokens reasoning, is an error', async () => {
+    const { post } = stubPost('   ');
+
+    await expect(
+        suggestMessage({ patch: 'x', filenames: [], currentMessage: 'wip' }, post),
+    ).rejects.toThrow('no message');
+});
+
+test('GROQ_MODEL overrides the default, and a model that does not reason gets no reasoning fields', async () => {
+    const { post, calls } = stubPost('fix: y');
+    process.env.GROQ_MODEL = 'some/plain-model';
+
+    try {
+        await suggestMessage({ patch: 'x', filenames: [], currentMessage: 'wip' }, post);
+    } finally {
+        delete process.env.GROQ_MODEL;
+    }
+
+    expect(calls[0].body.model).toBe('some/plain-model');
+    expect(calls[0].body).not.toHaveProperty('reasoning_effort');
 });
 
 test('the oversized-diff threshold is exported so the controller and this test share one number', () => {
