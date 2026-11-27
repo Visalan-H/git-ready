@@ -155,8 +155,20 @@ export function installMock(api: AxiosInstance) {
             );
         }
         if (method === 'post' && url.endsWith('/rewrite')) {
+            // `?mock=stuck` or `?mock=forbidden` previews the notices for a rename
+            // round trip that went wrong. Plain `?mock` previews the one that worked.
+            const outcome = new URLSearchParams(window.location.search).get('mock');
+            const body = JSON.parse(String(config.data ?? '{}'));
+            const contributors = !body.refreshContributors
+                ? undefined
+                : outcome === 'stuck'
+                  ? { status: 'stuck', branch: 'gitready-refresh-1717600000000' }
+                  : outcome === 'forbidden'
+                    ? { status: 'forbidden' }
+                    : { status: 'refreshed' };
+
             return reply(
-                { jobId: 'job1', streamUrl: stream({ type: 'done', backupRef: backups[0].ref }) },
+                { jobId: 'job1', streamUrl: stream({ type: 'done', backupRef: backups[0].ref, contributors }) },
                 config,
             );
         }

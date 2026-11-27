@@ -1,3 +1,5 @@
+import type { Commit, Edits } from './github';
+
 // Detection + removal of AI co-author trailers (Co-authored-by: <AI tool>) from
 // commit messages. Scoped to trailer lines only, so body text that happens to
 // mention a tool name is never touched. Human co-authors are preserved.
@@ -23,4 +25,24 @@ export function stripAiTrailers(message: string): string {
     });
     while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
     return lines.join('\n');
+}
+
+/**
+ * Whether these edits take an AI co-author off any commit, however it happened: the
+ * quick fix, a hand edit of the message, or a squash, since a folded commit's message
+ * is dropped along with its trailers.
+ *
+ * GitHub's contributors list keeps showing a removed co-author until the default
+ * branch is renamed, so a push that does this has to tell the user about the rename.
+ */
+export function removesAiCoAuthors(commits: Commit[], edits: Edits): boolean {
+    return commits.some((commit) => {
+        const edit = edits[commit.sha];
+        const before = aiCoAuthors(commit.commit.message).length;
+
+        if (!edit || before === 0) return false;
+        if (edit.squash) return true;
+
+        return edit.message !== undefined && aiCoAuthors(edit.message).length < before;
+    });
 }

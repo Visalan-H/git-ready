@@ -9,7 +9,8 @@ import {
     type Edits,
     type Repo,
 } from '../lib/github';
-import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
+import { afterPush, describeJob, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
+import { removesAiCoAuthors } from '../lib/trailers';
 import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
 import { BulkToolbar } from './BulkToolbar';
@@ -45,6 +46,11 @@ export function Workspace({
     const [mobileAuditOpen, setMobileAuditOpen] = useState(false);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
     const [showGraph, setShowGraph] = useState(false);
+    // Set when a finished job took AI co-authors off commits. GitHub's contributors
+    // list is cached and keeps showing them until the default branch is renamed, so
+    // the user needs telling, or the removal looks like it failed. 'download' means
+    // the rewrite has not reached GitHub yet.
+    const [staleContributors, setStaleContributors] = useState<StaleContributors | null>(null);
 
     const close = useRef<(() => void) | null>(null);
 
@@ -62,6 +68,10 @@ export function Workspace({
     // not, and a new commit has no signature. Count the Verified badges that costs.
     const oldestEdited = commits.findLastIndex((commit) => commit.sha in edits);
     const losingVerified = commits.slice(0, oldestEdited + 1).filter((commit) => commit.verified).length;
+    // GitHub builds the contributors list from the default branch only, so that is the
+    // one branch the post-push rename round trip runs on.
+    const refreshesContributors =
+        audit?.branch === repo.default_branch && removesAiCoAuthors(commits, edits);
 
     const shown = finding ? commits.filter((commit) => finding.shas.includes(commit.sha)) : commits;
 
@@ -80,6 +90,7 @@ export function Workspace({
         setSelected(null);
         setEvent(null);
         setDownloads(null);
+        setStaleContributors(null);
     }, [repo.full_name]);
 
     useEffect(() => {
@@ -162,13 +173,21 @@ export function Workspace({
         setDownloads(null);
         setEvent({ type: 'progress', phase: 'cloning' });
 
+        // Read now: the edits are cleared by the time the job reports done.
+        const stripsAi = removesAiCoAuthors(audit.commits, edits);
+
         try {
-            const job = await startRewrite(repo.full_name, { branch: audit.branch, edits });
+            const job = await startRewrite(repo.full_name, {
+                branch: audit.branch,
+                edits,
+                refreshContributors: refreshesContributors,
+            });
 
             close.current = watchJob(job.streamUrl, (next) => {
                 setEvent(next);
 
                 if (next.type === 'done') {
+                    if (stripsAi) setStaleContributors(afterPush(next.contributors));
                     setEdits({});
                     setSelectedShas(new Set());
                     setRestoreKey((key) => key + 1);
@@ -188,6 +207,8 @@ export function Workspace({
         setSelectedShas(new Set());
         setSelected(null);
         setDownloads(null);
+        // The restored history has its co-authors back, so the rename advice is moot.
+        setStaleContributors(null);
         setEvent(done);
         load();
     }
@@ -198,6 +219,8 @@ export function Workspace({
         setDownloads(null);
         setEvent({ type: 'progress', phase: 'cloning' });
 
+        const stripsAi = removesAiCoAuthors(audit.commits, edits);
+
         try {
             const job = await startRewrite(repo.full_name, {
                 branch: audit.branch,
@@ -207,7 +230,10 @@ export function Workspace({
 
             close.current = watchJob(job.streamUrl, (next) => {
                 setEvent(next);
-                if (next.type === 'done' && job.downloads) setDownloads(job.downloads);
+                if (next.type !== 'done') return;
+                if (job.downloads) setDownloads(job.downloads);
+                // An earlier push's advice still stands, so a download never replaces it.
+                if (stripsAi) setStaleContributors((current) => current ?? { kind: 'download' });
             });
         } catch (err) {
             setEvent({ type: 'failed', message: apiError(err) });
@@ -272,6 +298,16 @@ export function Workspace({
                             </p>
                             <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
                                 A rewritten commit is a new commit, and only your own key can sign it. To keep the badges, download the rewrite instead, sign it on your machine, and push it yourself.
+                            </p>
+                        </div>
+                    )}
+                    {refreshesContributors && (
+                        <div className="p-3 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas-soft dark:bg-primary-panel text-xs text-ink dark:text-on-primary">
+                            <p className="font-semibold font-mono">
+                                Renames <span className="font-mono">{audit.branch}</span> and back
+                            </p>
+                            <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                                GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames the branch and straight back, so the AI co-authors drop off the list. Open pull requests and branch rules follow the branch both ways.
                             </p>
                         </div>
                     )}
@@ -361,6 +397,64 @@ export function Workspace({
                             ✕
                         </button>
                     )}
+                </div>
+            )}
+
+            {/* Contributors cache notice */}
+            {staleContributors && !running && (
+                <div className="p-4 rounded-lg border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row items-start justify-between gap-3 text-xs">
+                    <div className="flex flex-col gap-1">
+                        {staleContributors.kind === 'stuck' ? (
+                            <>
+                                <p className="font-semibold text-rose-600 dark:text-rose-400">
+                                    Your default branch needs its name back
+                                </p>
+                                <p className="text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                                    The push went through. To rebuild the contributors list, GitReady renamed{' '}
+                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{audit.branch}</span> to{' '}
+                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{staleContributors.branch}</span>,
+                                    but GitHub refused to rename it back. Rename it to{' '}
+                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{audit.branch}</span> on
+                                    GitHub now. That rename also finishes clearing the list.
+                                </p>
+                            </>
+                        ) : (
+                            <>
+                                <p className="font-semibold text-ink dark:text-on-primary">
+                                    One more step to clear the contributors list
+                                </p>
+                                <p className="text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                                    {staleContributors.kind === 'download'
+                                        ? 'Once you push this history, GitHub will still show the AI co-authors, because it caches the contributors list.'
+                                        : 'The AI co-authors are gone from your commits, but GitHub caches the contributors list and still shows them.'}{' '}
+                                    {staleContributors.kind === 'forbidden' &&
+                                        'GitReady could not rename the branch for you, because renaming the default branch takes admin rights on the repo. '}
+                                    The list only rebuilds when the default branch is renamed. Rename{' '}
+                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{audit.branch}</span>{' '}
+                                    to anything else, then rename it straight back.
+                                </p>
+                            </>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        <a
+                            href={`https://github.com/${repo.full_name}/branches`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
+                        >
+                            Open branches on GitHub
+                        </a>
+                        <button
+                            type="button"
+                            onClick={() => setStaleContributors(null)}
+                            className="text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                            aria-label="Dismiss"
+                        >
+                            ✕
+                        </button>
+                    </div>
                 </div>
             )}
 
