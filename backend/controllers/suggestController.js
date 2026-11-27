@@ -8,7 +8,8 @@ const { suggestMessage, MAX_PATCH_CHARS } = require('../services/suggest');
  */
 async function getSuggestion(req, res) {
     const { owner, repo } = req.params;
-    const { sha } = req.body;
+    // Express 5 leaves req.body undefined when no body was sent.
+    const { sha } = req.body ?? {};
 
     if (!sha) {
         return res.status(400).json({ error: 'sha is required' });
@@ -16,7 +17,7 @@ async function getSuggestion(req, res) {
 
     // Suggestions are opt-in and the key may not be set. Answer the same way an LLM
     // outage does, so the client keeps a plain editable field and the rest still works.
-    if (!process.env.ANTHROPIC_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
         return res.status(503).json({ error: 'Suggestion unavailable' });
     }
 
