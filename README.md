@@ -120,8 +120,8 @@ cp .env.example .env    # client id + secret, MONGODB_URI, JWT_SECRET, ENCRYPTIO
                         # and GROQ_API_KEY (optional; without it suggestions are off)
 bun run dev
 
-# worker — runs on a VM under Docker: `docker compose up -d`, adding
-# `--profile oracle` on Oracle only; plain bun is fine locally
+# worker — runs on a VM under Docker: `docker compose --profile cloudflare up -d`
+# on Azure, `--profile oracle` on Oracle; plain bun is fine locally
 cd worker && bun install
 cp .env.example .env    # WORKER_SHARED_SECRET (same value as the API's), FRONTEND_URL
 bun run dev

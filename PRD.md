@@ -116,7 +116,9 @@ Three consequences to design around:
 
 This is an inference from Oracle's documented criteria rather than an Oracle-endorsed technique, so treat it as load-bearing-but-unwarranted: monitor the instance's reported metrics rather than assuming the ballast is working.
 
-The ballast runs only under the compose `oracle` profile (`docker compose --profile oracle up -d`). A plain `docker compose up -d` leaves it out, because other hosts do not reclaim idle VMs and a small one, such as Azure's 1 GB B1s, would run out of memory.
+The ballast and Caddy run only under the compose `oracle` profile (`docker compose --profile oracle up -d`). Other hosts do not reclaim idle VMs, and a small one would run out of memory under the ballast.
+
+**Azure alternative.** The worker also runs on an Azure for Students B2ats v2 VM (2 vCPU, 1 GB) with a 64 GB P6 disk, both on the 12-month free list. The VM has no public IP, because Azure bills a static IP even while the VM is off. A Cloudflare Tunnel (`docker compose --profile cloudflare up -d`) dials out to Cloudflare, which serves `jobs.visalan.me` and forwards to the worker. Outbound traffic uses the subnet's default outbound access, set explicitly to on. Admin work goes through `az vm run-command`, since there is no SSH path.
 
 **Upgrading to Pay As You Go was considered and rejected.** It is widely reported to exempt an account from idle reclamation entirely, but Oracle's Always Free documentation does not actually say so — the page addresses only billing after upgrade. Adopting it would mean putting a card on file against an undocumented benefit, with real overage-billing exposure if anything ever drifts past the Always Free limits. The ballast achieves the same outcome with no billing relationship. Revisit if the ballast proves unreliable.
 
@@ -163,7 +165,7 @@ backend/                          → Vercel, zero config. Stateless, no disk, n
   utils/githubOAuth.js            every outbound call to GitHub's OAuth endpoints
   utils/cookies.js                one definition of the cookie flags
 
-worker/                           → Oracle A1, arm64, Docker. Disk and subprocesses.
+worker/                           → a VM under Docker (Oracle A1 or Azure). Disk and subprocesses.
   env.js                          two vars, and the shortness is the invariant
   src/server.js                   POST /jobs, GET /jobs/:id/events (SSE), boot checks
   src/git.js                      every git subprocess: clone, commit-tree, push
@@ -173,7 +175,7 @@ worker/                           → Oracle A1, arm64, Docker. Disk and subproc
   src/sign.sh                     ships in the download zip; signs rewritten commits with the user's key
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
-  docker-compose.yml              caddy + worker; ballast only under the oracle profile
+  docker-compose.yml              worker; caddy + ballast under oracle, tunnel under cloudflare
 
 frontend/src/
   App.tsx                 session state machine
