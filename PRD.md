@@ -12,7 +12,7 @@ Architecture and implementation reference. Product positioning lives in [README.
 These are properties of git and GitHub, not choices. Every one of them shows up in the architecture below.
 
 1. **Commits are immutable.** A SHA hashes `tree + parents + message + author + committer + both dates`. Change any field and you get a new commit — and every descendant's SHA changes too. Every edit therefore ends in a force-push.
-2. **Signatures cannot survive a rewrite.** Re-signing needs a private key this app will never hold. Verified commits become unverified.
+2. **Signatures cannot survive a rewrite.** Re-signing needs a private key this app will never hold. Verified commits become unverified when the app pushes. The download path is the way to keep the badge: the zip ships `sign.sh`, which signs the rewritten commits on the user's machine with the user's own key before they push. The confirm dialog counts the badges a push would drop.
 3. **Protected branches reject force-pushes.** Detect and explain; never offer to disable the rule.
 4. **Old commits persist** in existing clones and forks, reachable by direct SHA URL until GitHub garbage-collects. This is not a deletion tool.
 5. **The contribution graph is cached.** Updates take minutes, sometimes up to 24 hours.
@@ -67,7 +67,7 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │                                    │     bearer: WORKER_SHARED_SECRET
   │                                    │     body carries the decrypted token
   │                                    │
-  │                                    └── message suggestions ──► LLM endpoint (key never ships)
+  │                                    └── message suggestions ──► Groq (key never ships)
 
 
                                     Oracle A1 — worker (Docker), jobs.visalan.me
@@ -151,7 +151,10 @@ backend/                          → Vercel, zero config. Stateless, no disk, n
   routes/                         URL → controller mapping only
   controllers/                    request/response handling
   middleware/auth.js              JWT → User, populates req.user
-  models/User.js                  the only schema
+  middleware/originMiddleware.js  refuses writes that another site's page sent
+  middleware/rateLimitMiddleware.js  per-account caps, counted in MongoDB
+  models/User.js                  the user and their encrypted token
+  models/RateLimit.js             one counter per account, route and window; TTL-expired
   services/crypto.js              encrypt/decrypt of the access token
   services/github.js              every authenticated call to api.github.com
   services/worker.js              every call to the worker; the only other decrypt() site
@@ -164,6 +167,8 @@ worker/                           → Oracle A1, arm64, Docker. Disk and subproc
   src/git.js                      every git subprocess: clone, commit-tree, push
   src/jobs.js                     in-memory job registry: create/publish/subscribe
   src/run.js                      drives one rewrite or restore, publishing phase events
+  src/contributors.js             renames the default branch and back so GitHub rebuilds contributors
+  src/sign.sh                     ships in the download zip; signs rewritten commits with the user's key
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
   docker-compose.yml              caddy + worker + ballast
@@ -251,18 +256,28 @@ The token is deliberately never put in the redirect URL — it would land in bro
 ### 3.3 Other hardening
 
 - **CORS** is pinned to `FRONTEND_URL` with `credentials: true`. Verified to fail closed: if the env var is missing, Express emits no `Access-Control-Allow-Origin` header at all rather than falling back to `*`.
+- **Same-origin check on writes.** The production cookie is `SameSite=None`, so the browser sends it on any cross-site request, and CORS only stops the other site reading the answer. A plain form POST needs no preflight. `requireSameOrigin` refuses any write whose `Origin` header names a site other than `FRONTEND_URL`. A request with no `Origin` did not come from a page, so it carries no victim's cookie and falls through to the normal auth check.
+- **Per-account rate limits.** Rewrites are capped at 20 an hour. Suggestions are capped at 300 an hour and 1,000 a day, which bounds the LLM bill. The counts live in MongoDB, because each serverless instance would keep its own tally in memory. The limiter fails closed: if MongoDB is down, the request errors instead of passing.
 - **Boot-time env validation** in `server.js` throws on any missing var. Added after a stale-env process silently built a `/auth/github/undefined` redirect.
 - **Never log an axios error object** from `githubOAuth.js`. `err.config` carries both the Basic-auth credentials and the request body. Log `err.message` only.
 - **Never log a git subprocess's argv or environment** for the same reason.
 - **Cookies are `SameSite=Lax` in dev, `SameSite=None; Secure` in production**, because the frontend and API are served from different origins. `localhost:5173` and `localhost:3000` are same-site in dev (ports don't affect same-site), so `Lax` holds there.
-- **`app.set('trust proxy', 1)` is required** behind the production reverse proxy, or `req.ip` is the proxy's address and any IP-based rate limiting is worthless. Currently commented out in `server.js`.
+- **`app.set('trust proxy', 1)` is required** behind the production reverse proxy, or `req.ip` is the proxy's address and any IP-based rate limiting is worthless. `server.js` sets it when `NODE_ENV` is `production`.
 
 ### 3.4 Not implemented
 
 - **PKCE** (`code_challenge` / `code_verifier`). GitHub now strongly recommends it for the web flow. Worth adding.
 - Rate limiting on the auth routes.
-- **Octokit.** `services/github.js` uses raw axios — no throttling, no retry, no pagination. `@octokit/plugin-throttling` is not optional against an 80/min cap, and `/user/repos` silently truncates at 100 repos today.
-- **An end-to-end rewrite against a real repository.** `worker/src/git.js` is complete and its rewrite loop is verified locally — tree SHAs preserved, diffs empty, parent chain relinked — but `withRepo` clones from `github.com` unconditionally, so the clone and the atomic leased push have not been exercised against a live remote since the move to the worker. First real job is the test.
+- **Octokit.** `services/github.js` uses raw axios — no throttling, no retry. `@octokit/plugin-throttling` is not optional against an 80/min cap. `/user/repos` pages up to 1,000 repos; past that the picker needs search.
+
+**Verified on 2026-10-01: an end-to-end rewrite against a real repository.** `worker/test/live-github.js` drives the worker's own job code against a fresh private repo on GitHub. Every check passed:
+
+- **Rewrite.** One rewrite carried a message, an author, and a date edit, and the clone authenticated with the token header. GitHub accepted the atomic leased push, kept every tree SHA, and kept `refs/backup/*`.
+- **Download.** Download mode left the remote untouched.
+- **Stale lease.** A push made between our clone and our push was rejected, and `isLeaseRejection` matched GitHub's own wording.
+- **Restore.** It put the branch back on the original head and cut a restore point of its own.
+
+Run it with `GITHUB_TOKEN=$(gh auth token) bun run test:live` from `worker/`.
 
 ---
 
@@ -309,6 +324,11 @@ The lease point is the one that matters most for a product whose pitch is that s
               env:   GIT_AUTHOR_NAME / _EMAIL / _DATE
                      GIT_COMMITTER_NAME / _EMAIL / _DATE
      map[oldSha] = newSha
+
+     The committer follows an author edit when the original commit had the same
+     author and committer, so an old email can't survive as the committer. A
+     distinct committer, like GitHub's web-flow, keeps its recorded identity. The
+     committer date follows committerDate, then authorDate, then the original.
 
 5. Apply (§4.2).
 
@@ -469,6 +489,8 @@ The shape of this table is the point: because nothing reaches the remote until o
 | M3 | Timeline scrubber, drag/box-select/offset re-tag, heatmap preview | The headline date feature | ✅ done |
 | M4 | LLM message suggestions with diff pane | The differentiator | ✅ done |
 | M5 | Squash, author rewrite, Portfolio Prep preset, keyboard map | v1 complete | ✅ done |
+
+**What shipped differs from two rows above.** M3's timeline scrubber gave way to a date picker on each commit row plus a bulk toolbar that nudges or re-tags a selection. M5's keyboard map was dropped. Author editing lives in the commit list: per commit from the author name, or in bulk from the selection toolbar. Removing AI co-author trailers sits in Quick fixes.
 
 **M1 ships before M2, always.** Shipping edit before undo is how you earn a bug report titled "it deleted my history."
 
