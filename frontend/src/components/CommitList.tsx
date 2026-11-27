@@ -8,53 +8,36 @@ import {
     type Patch,
 } from '../lib/github';
 import { fromPickerValue, offsetOf, toPickerValue } from '../lib/dates';
+import { effectiveAuthor, knownIdentities } from '../lib/authors';
+import { AuthorPicker } from './AuthorPicker';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
-import { Textarea } from './ui/input';
+import { AutoTextarea, Input } from './ui/input';
 import { DateTimePicker } from './ui/date-time-picker';
 import { useLatest } from '../hooks/useLatest';
-
-function subject(message: string) {
-    return message.split('\n')[0];
-}
-
-function survivorMap(commits: Commit[], edits: Edits): Map<string, string> {
-    const survivors = new Map<string, string>();
-    let current: string | null = null;
-
-    for (const commit of commits) {
-        if (edits[commit.sha]?.squash) {
-            if (current) survivors.set(commit.sha, current);
-        } else {
-            current = commit.sha;
-            survivors.set(commit.sha, commit.sha);
-        }
-    }
-
-    return survivors;
-}
-
-function foldNotes(message: string, add: string[], remove: string[]): string {
-    const lines = message.split('\n').filter((line) => !remove.includes(line));
-    let next = lines.join('\n').trimEnd();
-
-    const missing = add.filter((line) => !lines.includes(line));
-    if (missing.length) {
-        const last = next.split('\n').at(-1) ?? '';
-        next += `${last.startsWith('- ') ? '\n' : '\n\n'}${missing.join('\n')}`;
-    }
-
-    return next;
-}
-
-function runMembers(commits: Commit[], survivors: Map<string, string>, survivorSha: string) {
-    return commits.filter((c) => c.sha !== survivorSha && survivors.get(c.sha) === survivorSha);
-}
+import {
+    body,
+    childrenOf,
+    foldNotes,
+    LONG_BODY,
+    runMembers,
+    squashBlock,
+    subject,
+    survivorMap,
+    withSubject,
+    type SquashBlock,
+} from '../lib/messages';
 
 // Diffs and suggestions keep separate state: sharing one slot let a suggestion wipe a
 // loaded diff, and labelled a failed diff as a failed suggestion.
 type Suggesting = 'loading' | { error: string } | { offer: string };
 type DiffState = 'loading' | { error: string } | { patch: Patch };
+
+const SQUASH_BLOCKED: Record<SquashBlock, string> = {
+    tip: 'The newest commit has nothing newer to fold into',
+    merge: 'A merge commit cannot be squashed',
+    fork: 'Two branches start from this commit, so it cannot fold into one of them',
+};
 
 export function CommitList({
     commits,
@@ -62,6 +45,7 @@ export function CommitList({
     edits,
     onEdit,
     onEditDate,
+    onEditAuthor,
     onSquash = () => {},
     disabled,
     fullName,
@@ -75,6 +59,7 @@ export function CommitList({
     edits: Edits;
     onEdit: (sha: string, message: string) => void;
     onEditDate: (sha: string, iso: string) => void;
+    onEditAuthor: (sha: string, name: string, email: string) => void;
     onSquash?: (sha: string, squash: boolean) => void;
     disabled: boolean;
     fullName: string;
@@ -85,6 +70,8 @@ export function CommitList({
     const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
     const [copiedSha, setCopiedSha] = useState<string | null>(null);
     const [openDiffs, setOpenDiffs] = useState<Record<string, boolean>>({});
+    // Rows the user expanded or collapsed by hand. A row absent here follows its default.
+    const [openBodies, setOpenBodies] = useState<Record<string, boolean>>({});
     const latestEdits = useLatest(edits);
 
     function copySha(sha: string) {
@@ -94,6 +81,8 @@ export function CommitList({
     }
 
     const survivors = survivorMap(history, edits);
+    const children = childrenOf(history);
+    const identities = knownIdentities(history, edits);
 
     // Each commit folded into a survivor leaves a "- subject" line in the survivor's
     // message. Toggling squash can move several commits between survivors (unsquashing
@@ -184,8 +173,9 @@ export function CommitList({
                 const value = edit?.message ?? original;
                 const changed = edit?.message !== undefined;
                 const squashed = edit?.squash === true;
-                const isNewest = history[0]?.sha === commit.sha;
-                const isMerge = commit.parents && commit.parents.length > 1;
+                const block = squashBlock(commit, children);
+                // A commit already squashed stays clickable, so it can always be undone.
+                const squashOff = disabled || (block !== null && !squashed);
                 const survivorSha = survivors.get(commit.sha);
                 const hasRun = !squashed && runMembers(history, survivors, commit.sha).length > 0;
                 const runSize = runMembers(history, survivors, commit.sha).length;
@@ -195,6 +185,17 @@ export function CommitList({
                 const currentDate = edit?.authorDate ?? commit.commit.author.date;
                 const dateChanged = edit?.authorDate !== undefined;
                 const isSelected = selectedShas.has(commit.sha);
+                const author = effectiveAuthor(commit, edits);
+                const authorChanged = edit?.authorName !== undefined || edit?.authorEmail !== undefined;
+                const bodyText = body(value);
+                const bodyLines = bodyText ? bodyText.split('\n').length : 0;
+                // Only a long original body folds away. Judging by the original keeps a
+                // short message from snapping shut while someone types into it.
+                const originalBody = body(original);
+                const foldable = originalBody !== '' && originalBody.split('\n').length > LONG_BODY;
+                // A changed body opens on its own, so an edit nobody has read, like a
+                // suggestion or squash notes, never goes out unseen.
+                const bodyOpen = !foldable || (openBodies[commit.sha] ?? bodyText !== originalBody);
 
                 return (
                     <li key={commit.sha}>
@@ -207,24 +208,26 @@ export function CommitList({
                                     : 'border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel'
                             }`}
                         >
-                            {/* Metadata Header Row */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            {/* Metadata Header Row. One line on desktop. On phones the
+                                identity and diff/squash share the top line, and the date
+                                and status pills drop to a second one. */}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+                                <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-none">
                                     {/* Bulk-selection checkbox, separate from squash */}
                                     <input
                                         type="checkbox"
                                         checked={isSelected}
                                         disabled={disabled}
                                         onChange={() => onToggleSelect(commit.sha)}
-                                        title="Select for bulk date edit"
-                                        className="h-3.5 w-3.5 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright cursor-pointer"
+                                        title="Select for bulk edit"
+                                        className="h-3.5 w-3.5 shrink-0 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright cursor-pointer"
                                     />
 
                                     {/* Commit SHA with copy action */}
                                     <button
                                         type="button"
                                         onClick={() => copySha(commit.sha)}
-                                        className="inline-flex items-center gap-1 font-mono text-xs font-bold text-ink-mute dark:text-on-dark-mute hover:text-ink dark:hover:text-on-primary px-1.5 py-0.5 rounded hover:bg-canvas-soft dark:hover:bg-primary-raised transition-colors cursor-pointer"
+                                        className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-ink-mute dark:text-on-dark-mute hover:text-ink dark:hover:text-on-primary px-1.5 py-0.5 rounded hover:bg-canvas-soft dark:hover:bg-primary-raised transition-colors cursor-pointer"
                                         title="Copy full SHA"
                                     >
                                         <span>{commit.sha.slice(0, 7)}</span>
@@ -237,10 +240,49 @@ export function CommitList({
 
                                     <span className="text-hairline-strong">·</span>
 
-                                    {/* Author name */}
-                                    <span className="text-ink dark:text-on-dark-mute font-medium truncate max-w-[130px] sm:max-w-xs">
-                                        {commit.commit.author.name}
-                                    </span>
+                                    {/* Author, editable in place. A squashed commit takes its
+                                        survivor's author, so its own can't be set. */}
+                                    <AuthorPicker
+                                        identities={identities}
+                                        current={author}
+                                        disabled={disabled || squashed}
+                                        onPick={(who) => onEditAuthor(commit.sha, who.name, who.email)}
+                                        onRevert={
+                                            authorChanged
+                                                ? () =>
+                                                      onEditAuthor(
+                                                          commit.sha,
+                                                          commit.commit.author.name,
+                                                          commit.commit.author.email,
+                                                      )
+                                                : undefined
+                                        }
+                                        revertLabel={`Revert to ${commit.commit.author.name}`}
+                                        trigger={
+                                            <button
+                                                type="button"
+                                                disabled={disabled || squashed}
+                                                title={
+                                                    squashed
+                                                        ? 'Folds into the commit above and takes its author'
+                                                        : authorChanged
+                                                          ? `${author.name} <${author.email}>, was ${commit.commit.author.name} <${commit.commit.author.email}>`
+                                                          : `${author.name} <${author.email}>`
+                                                }
+                                                aria-label={`Author for ${commit.sha.slice(0, 7)}`}
+                                                className={`inline-flex items-center min-w-0 sm:max-w-xs h-6 rounded border px-1.5 font-medium cursor-pointer disabled:cursor-not-allowed ${
+                                                    authorChanged
+                                                        ? 'border-amber-400/70 text-amber-700 dark:text-amber-400'
+                                                        : 'border-transparent text-ink dark:text-on-dark-mute hover:border-hairline dark:hover:border-hairline-dark'
+                                                }`}
+                                            >
+                                                <span className="truncate">{author.name}</span>
+                                            </button>
+                                        }
+                                    />
+                                </div>
+
+                                <div className="order-last sm:order-none basis-full sm:basis-auto flex flex-wrap items-center gap-2 min-w-0">
 
                                     {/* Date, editable in place */}
                                     <DateTimePicker
@@ -297,8 +339,9 @@ export function CommitList({
                                     </button>
 
                                     <label
+                                        title={block && !squashed ? SQUASH_BLOCKED[block] : undefined}
                                         className={`inline-flex items-center gap-1.5 text-[11px] select-none ${
-                                            disabled || isNewest || isMerge
+                                            squashOff
                                                 ? 'text-ink-faint/60 dark:text-on-dark-faint/60 cursor-not-allowed'
                                                 : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary cursor-pointer'
                                         }`}
@@ -306,11 +349,11 @@ export function CommitList({
                                         <input
                                             type="checkbox"
                                             checked={squashed}
-                                            disabled={disabled || isNewest || isMerge}
+                                            disabled={squashOff}
                                             onChange={(e) => toggleSquash(commit.sha, e.target.checked)}
                                             className="h-3.5 w-3.5 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright"
                                         />
-                                        <span>{isMerge ? 'merge' : 'squash'}</span>
+                                        <span>{block === 'merge' ? 'merge' : 'squash'}</span>
                                     </label>
                                 </div>
                             </div>
@@ -318,23 +361,53 @@ export function CommitList({
                             {/* Commit Message Editor */}
                             {!squashed && (
                                 <div className="flex items-start gap-2">
-                                    <div className="flex-1 relative">
-                                        <Textarea
-                                            value={value}
-                                            rows={value.includes('\n') ? 3 : 1}
-                                            disabled={disabled}
-                                            onChange={(e) => onEdit(commit.sha, e.target.value)}
-                                            aria-label={`Message for ${commit.sha.slice(0, 7)}`}
-                                            className={`font-mono text-xs leading-normal ${
-                                                changed
-                                                    ? 'border-amber-400/70 bg-amber-400/[0.05]'
-                                                    : 'border-transparent bg-canvas-soft/50 hover:bg-canvas-soft dark:bg-primary-deep/40 dark:hover:bg-primary-deep/70'
-                                            }`}
-                                        />
-                                        {changed && (
-                                            <span className="absolute right-2 bottom-2 text-[10px] font-mono text-ink-faint dark:text-on-dark-faint select-none">
-                                                was: {subject(original)}
-                                            </span>
+                                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                                        {/* Collapsed rows edit the subject alone; the body opens
+                                            on demand and grows to fit, so nothing scrolls. */}
+                                        {bodyOpen ? (
+                                            <AutoTextarea
+                                                value={value}
+                                                disabled={disabled}
+                                                onChange={(e) => onEdit(commit.sha, e.target.value)}
+                                                aria-label={`Message for ${commit.sha.slice(0, 7)}`}
+                                                className={`font-mono text-xs leading-normal ${
+                                                    changed
+                                                        ? 'border-amber-400/70 bg-amber-400/[0.05]'
+                                                        : 'border-transparent bg-canvas-soft/50 hover:bg-canvas-soft dark:bg-primary-deep/40 dark:hover:bg-primary-deep/70'
+                                                }`}
+                                            />
+                                        ) : (
+                                            <Input
+                                                value={subject(value)}
+                                                disabled={disabled}
+                                                onChange={(e) => onEdit(commit.sha, withSubject(value, e.target.value))}
+                                                aria-label={`Subject for ${commit.sha.slice(0, 7)}`}
+                                                className={`h-8 font-mono text-xs ${
+                                                    changed
+                                                        ? 'border-amber-400/70 bg-amber-400/[0.05]'
+                                                        : 'border-transparent bg-canvas-soft/50 hover:bg-canvas-soft dark:bg-primary-deep/40 dark:hover:bg-primary-deep/70'
+                                                }`}
+                                            />
+                                        )}
+
+                                        {(foldable || subject(value) !== subject(original)) && (
+                                            <div className="flex items-center gap-3 px-1 text-[11px] font-mono text-ink-faint dark:text-on-dark-faint">
+                                                {foldable && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOpenBodies((prev) => ({ ...prev, [commit.sha]: !bodyOpen }))}
+                                                        aria-expanded={bodyOpen}
+                                                        className="shrink-0 whitespace-nowrap hover:text-ink dark:hover:text-on-primary cursor-pointer"
+                                                    >
+                                                        {bodyOpen
+                                                            ? 'collapse ▴'
+                                                            : `+${bodyLines} ${bodyLines === 1 ? 'line' : 'lines'} ▾`}
+                                                    </button>
+                                                )}
+                                                {subject(value) !== subject(original) && (
+                                                    <span className="truncate select-none">was: {subject(original)}</span>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
 
