@@ -1,0 +1,197 @@
+const { load, fakeRes } = require('./helpers');
+const { test, expect } = require('bun:test');
+const jwt = require('jsonwebtoken');
+const { decrypt } = require('../services/crypto');
+const { buildAuthorizeUrl } = require('../utils/githubOAuth');
+
+// --- the sign-in URL --------------------------------------------------------------
+
+test('the authorize URL carries the client, callback, scope and state', () => {
+    const url = new URL(buildAuthorizeUrl('state-123'));
+
+    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(url.searchParams.get('client_id')).toBe('test-client-id');
+    expect(url.searchParams.get('redirect_uri')).toBe('http://api.test/api/auth/github/callback');
+    expect(url.searchParams.get('state')).toBe('state-123');
+});
+
+test('the requested scope never includes deleting repositories', () => {
+    const scope = new URL(buildAuthorizeUrl('s')).searchParams.get('scope');
+    expect(scope).toBe('repo,user:email');
+    expect(scope).not.toContain('delete_repo');
+});
+
+// --- the callback and session ----------------------------------------------------------
+
+/** authController with GitHub and the database swapped for fakes. */
+function authController({ tokenData = { access_token: 'gho_new' }, revoke, saved = [], deleted = [] } = {}) {
+    const User = {
+        findOneAndUpdate: async (filter, update) => {
+            saved.push({ filter, update });
+            return { _id: 'user-1', ...update };
+        },
+        deleteOne: async (filter) => deleted.push(filter),
+    };
+    const oauth = {
+        buildAuthorizeUrl: (state) => `https://github.test/authorize?state=${state}`,
+        exchangeCodeForToken: async () => tokenData,
+        fetchGitHubUser: async () => ({ id: 42, login: 'octo', email: 'o@x.com', avatar_url: 'a.png' }),
+    };
+    const github = { revokeStoredToken: revoke ?? (async () => {}) };
+
+    return load('../controllers/authController', {
+        '../models/User': User,
+        '../utils/githubOAuth': oauth,
+        '../services/github': github,
+    });
+}
+
+const callbackReq = (query, cookieState) => ({ query, cookies: { oauth_state: cookieState } });
+
+test('starting sign-in sets a state cookie and redirects with the same state', () => {
+    const { githubUrl } = authController();
+    const res = fakeRes();
+
+    githubUrl({}, res);
+
+    const state = res.cookies.oauth_state.value;
+    expect(state).toMatch(/^[0-9a-f]{32}$/);
+    expect(res.redirectedTo).toBe(`https://github.test/authorize?state=${state}`);
+});
+
+test('a callback whose state does not match the cookie is refused', async () => {
+    const saved = [];
+    const { callback } = authController({ saved });
+    const res = fakeRes();
+
+    await callback(callbackReq({ code: 'c', state: 'forged' }, 'real'), res);
+
+    expect(res.redirectedTo).toStartWith('http://app.test/?error=');
+    expect(saved).toHaveLength(0);
+    expect(res.cleared).toContain('oauth_state');
+});
+
+test('a callback with no state cookie at all is refused', async () => {
+    const { callback } = authController();
+    const res = fakeRes();
+
+    await callback(callbackReq({ code: 'c', state: 's' }, undefined), res);
+    expect(res.redirectedTo).toContain('error=');
+});
+
+test("GitHub's own error on the callback is shown to the user", async () => {
+    const { callback } = authController();
+    const res = fakeRes();
+
+    await callback(callbackReq({ error: 'access_denied', error_description: 'User said no' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=User%20said%20no');
+});
+
+test('a rejected code exchange redirects with the error instead of signing in', async () => {
+    const { callback } = authController({ tokenData: { error: 'bad_verification_code' } });
+    const res = fakeRes();
+
+    await callback(callbackReq({ code: 'c', state: 's' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=bad_verification_code');
+});
+
+test('a good callback stores the token encrypted and sets a session cookie', async () => {
+    const saved = [];
+    const { callback } = authController({ saved });
+    const res = fakeRes();
+
+    await callback(callbackReq({ code: 'c', state: 's' }, 's'), res);
+
+    expect(res.redirectedTo).toBe('http://app.test/dashboard');
+    expect(saved[0].filter).toEqual({ githubId: '42' });
+    expect(saved[0].update.accessToken).not.toBe('gho_new');
+    expect(decrypt(saved[0].update.accessToken)).toBe('gho_new');
+    expect(jwt.verify(res.cookies.jwt.value, 'test-jwt-secret').userId).toBe('user-1');
+    expect(res.cookies.jwt.options.httpOnly).toBe(true);
+});
+
+test('logout clears the session even when GitHub refuses the revoke', async () => {
+    const { logout } = authController({ revoke: async () => Promise.reject(new Error('down')) });
+    const res = fakeRes();
+
+    await logout({ user: { accessToken: 'stored' } }, res);
+
+    expect(res.cleared).toContain('jwt');
+    expect(res.body).toEqual({ message: 'Logged out' });
+});
+
+test('disconnect keeps the account when the revoke fails, so it can be retried', async () => {
+    const deleted = [];
+    const { disconnect } = authController({ revoke: async () => Promise.reject(new Error('down')), deleted });
+    const res = fakeRes();
+
+    await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(res.statusCode).toBe(502);
+    expect(deleted).toHaveLength(0);
+    expect(res.cleared).not.toContain('jwt');
+});
+
+test('disconnect deletes the account and the session once the revoke succeeds', async () => {
+    const deleted = [];
+    const { disconnect } = authController({ deleted });
+    const res = fakeRes();
+
+    await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(deleted).toEqual([{ _id: 'user-1' }]);
+    expect(res.cleared).toContain('jwt');
+});
+
+test('me never returns the stored access token', () => {
+    const { me } = authController();
+    const res = fakeRes();
+
+    me({ user: { _id: 'u', githubId: '1', username: 'octo', accessToken: 'secret', createdAt: 0 } }, res);
+    expect(JSON.stringify(res.body)).not.toContain('secret');
+});
+
+// --- the auth middleware -----------------------------------------------------------
+
+function middleware(found) {
+    const User = { findById: () => ({ select: async () => found }) };
+    return load('../middleware/authMiddleware', { '../models/User': User }).requireAuth;
+}
+
+test('a request with no session cookie is a 401', async () => {
+    const res = fakeRes();
+    let passed = false;
+
+    await middleware({ _id: 'u' })({ cookies: {} }, res, () => (passed = true));
+
+    expect(res.statusCode).toBe(401);
+    expect(passed).toBe(false);
+});
+
+test('a session signed with another secret is a 401', async () => {
+    const forged = jwt.sign({ userId: 'u' }, 'not-our-secret');
+    const res = fakeRes();
+
+    await middleware({ _id: 'u' })({ cookies: { jwt: forged } }, res, () => {});
+    expect(res.statusCode).toBe(401);
+});
+
+test('a valid session for a deleted user is a 403', async () => {
+    const token = jwt.sign({ userId: 'gone' }, 'test-jwt-secret');
+    const res = fakeRes();
+
+    await middleware(null)({ cookies: { jwt: token } }, res, () => {});
+    expect(res.statusCode).toBe(403);
+});
+
+test('a valid session attaches the user and continues', async () => {
+    const token = jwt.sign({ userId: 'u' }, 'test-jwt-secret');
+    const user = { _id: 'u' };
+    const request = { cookies: { jwt: token } };
+    let passed = false;
+
+    await middleware(user)(request, fakeRes(), () => (passed = true));
+
+    expect(passed).toBe(true);
+    expect(request.user).toBe(user);
+});
