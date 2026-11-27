@@ -265,11 +265,13 @@ async function start() {
 }
 
 // Tests require this file for the app alone, so only a direct run starts the server.
+// A direct run must export nothing: newer Bun passes an entry file's exported object
+// to Bun.serve, which throws on { app } and kills the worker at boot.
 if (require.main === module) {
     start().catch((err) => {
         console.error('Startup failed:', err.message);
         process.exit(1);
     });
+} else {
+    module.exports = { app };
 }
-
-module.exports = { app };
