@@ -154,9 +154,18 @@ async function assertGitAvailable() {
  * Nothing under the work root is ever meant to survive a request, so anything
  * present at boot is debris from a crash or a hard kill.
  */
+// Empties the directory rather than removing it: in the container it is a volume
+// mount point, and rm on a mount point fails with EBUSY.
+async function emptyDir(dir) {
+    await fs.mkdir(dir, { recursive: true });
+    const entries = await fs.readdir(dir);
+    await Promise.all(
+        entries.map((name) => fs.rm(path.join(dir, name), { recursive: true, force: true }))
+    );
+}
+
 async function sweepWorkRoot() {
-    await fs.rm(WORK_ROOT, { recursive: true, force: true });
-    await fs.mkdir(WORK_ROOT, { recursive: true });
+    await emptyDir(WORK_ROOT);
 }
 
 /**
@@ -589,8 +598,7 @@ async function removeArtifacts(jobId) {
 
 /** Clear any artifacts a crash or hard kill left behind, mirroring sweepWorkRoot. */
 async function sweepArtifacts() {
-    await fs.rm(ARTIFACT_ROOT, { recursive: true, force: true });
-    await fs.mkdir(ARTIFACT_ROOT, { recursive: true });
+    await emptyDir(ARTIFACT_ROOT);
 }
 
 // --- restore points --------------------------------------------------------
