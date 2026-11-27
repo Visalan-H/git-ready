@@ -116,7 +116,8 @@ has to match between them is `WORKER_SHARED_SECRET`.
 # api — deploys to Vercel
 cd backend && bun install
 cp .env.example .env    # client id + secret, MONGODB_URI, JWT_SECRET, ENCRYPTION_KEY,
-                        # ENCRYPTION_SALT, WORKER_URL, WORKER_SHARED_SECRET
+                        # ENCRYPTION_SALT, WORKER_URL, WORKER_SHARED_SECRET,
+                        # and GROQ_API_KEY (optional; without it suggestions are off)
 bun run dev
 
 # worker — runs on the Oracle box under Docker; plain bun is fine locally
