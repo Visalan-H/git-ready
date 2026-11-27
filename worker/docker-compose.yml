@@ -42,6 +42,9 @@ services:
     build: .
     image: gitready-worker
     restart: unless-stopped
+    # Oracle only. Any other host has no idle reclamation, and a 1 GB VM would run
+    # out of memory. Start it with `docker compose --profile oracle up -d`.
+    profiles: ["oracle"]
     command: ["bun", "ballast.js"]
     environment:
       BALLAST_MB: 2560

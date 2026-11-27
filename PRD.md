@@ -116,6 +116,8 @@ Three consequences to design around:
 
 This is an inference from Oracle's documented criteria rather than an Oracle-endorsed technique, so treat it as load-bearing-but-unwarranted: monitor the instance's reported metrics rather than assuming the ballast is working.
 
+The ballast runs only under the compose `oracle` profile (`docker compose --profile oracle up -d`). A plain `docker compose up -d` leaves it out, because other hosts do not reclaim idle VMs and a small one, such as Azure's 1 GB B1s, would run out of memory.
+
 **Upgrading to Pay As You Go was considered and rejected.** It is widely reported to exempt an account from idle reclamation entirely, but Oracle's Always Free documentation does not actually say so — the page addresses only billing after upgrade. Adopting it would mean putting a card on file against an undocumented benefit, with real overage-billing exposure if anything ever drifts past the Always Free limits. The ballast achieves the same outcome with no billing relationship. Revisit if the ballast proves unreliable.
 
 Separately, accounts idle 30+ days are eligible for suspension independent of instance reclamation.
@@ -171,7 +173,7 @@ worker/                           → Oracle A1, arm64, Docker. Disk and subproc
   src/sign.sh                     ships in the download zip; signs rewritten commits with the user's key
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
-  docker-compose.yml              caddy + worker + ballast
+  docker-compose.yml              caddy + worker; ballast only under the oracle profile
 
 frontend/src/
   App.tsx                 session state machine
