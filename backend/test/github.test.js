@@ -1,0 +1,150 @@
+const { load } = require('./helpers');
+const { test, expect } = require('bun:test');
+const { encrypt } = require('../services/crypto');
+
+const stored = encrypt('gho_plain_token');
+
+/**
+ * services/github.js with axios swapped for a fake. `routes` maps a URL to the data a
+ * GET returns, or to a function of the request params for paginated routes.
+ */
+function github(routes, revoked = []) {
+    const calls = [];
+    const axios = {
+        create: (config) => ({
+            get: async (url, options = {}) => {
+                calls.push({ url, params: options.params, headers: config.headers });
+                const route = routes[url];
+                return { data: typeof route === 'function' ? route(options.params) : route };
+            },
+        }),
+    };
+    const oauth = { revokeToken: async (token) => revoked.push(token) };
+    const service = load('../services/github', { axios, '../utils/githubOAuth': oauth });
+    return { service, calls };
+}
+
+const repo = (n) => ({
+    id: n,
+    name: `r${n}`,
+    full_name: `me/r${n}`,
+    default_branch: 'main',
+    private: false,
+    extra: 'dropped',
+});
+
+test('requests carry the decrypted token, never the stored ciphertext', async () => {
+    const { service, calls } = github({ '/repos/me/app': { size: 1, default_branch: 'main' } });
+    await service.getRepo(stored, 'me', 'app');
+    expect(calls[0].headers.Authorization).toBe('Bearer gho_plain_token');
+});
+
+test('listRepos pages until a short page, and keeps only the fields the UI uses', async () => {
+    const { service, calls } = github({
+        '/user/repos': ({ page }) =>
+            Array.from({ length: page === 1 ? 100 : 3 }, (_, i) => repo(page * 1000 + i)),
+    });
+
+    const repos = await service.listRepos(stored);
+
+    expect(calls.map((c) => c.params.page)).toEqual([1, 2]);
+    expect(repos).toHaveLength(103);
+    expect(repos[0]).toEqual({ id: 1000, name: 'r1000', full_name: 'me/r1000', default_branch: 'main', private: false });
+});
+
+test('listRepos stops at ten pages even when every page is full', async () => {
+    const { service, calls } = github({
+        '/user/repos': () => Array.from({ length: 100 }, (_, i) => repo(i)),
+    });
+
+    await service.listRepos(stored);
+    expect(calls).toHaveLength(10);
+});
+
+test('listEmails keeps verified addresses only, lowercased', async () => {
+    const { service } = github({
+        '/user/emails': [
+            { email: 'Me@Example.com', verified: true },
+            { email: 'old@work.com', verified: false },
+        ],
+    });
+
+    expect(await service.listEmails(stored)).toEqual(['me@example.com']);
+});
+
+test('getRepo reports size in KB under the name the size gate reads', async () => {
+    const { service } = github({
+        '/repos/me/app': { full_name: 'me/app', default_branch: 'trunk', private: true, size: 2048 },
+    });
+
+    expect(await service.getRepo(stored, 'me', 'app')).toEqual({
+        full_name: 'me/app',
+        default_branch: 'trunk',
+        private: true,
+        sizeKb: 2048,
+    });
+});
+
+test('listCommits reshapes REST commits into what the UI and audit read', async () => {
+    const person = (n) => ({ name: n, email: `${n}@x.com`, date: '2024-01-01T00:00:00Z' });
+    const { service, calls } = github({
+        '/repos/me/app/commits': [
+            {
+                sha: 'a1',
+                parents: [{ sha: 'p1', url: 'dropped' }],
+                commit: {
+                    tree: { sha: 't1' },
+                    message: 'msg',
+                    author: person('au'),
+                    committer: person('co'),
+                    verification: { verified: true, reason: 'valid' },
+                },
+            },
+        ],
+    });
+
+    const [commit] = await service.listCommits(stored, 'me', 'app', 'main', 2);
+
+    expect(calls[0].params).toEqual({ sha: 'main', per_page: 100, page: 2 });
+    expect(commit).toEqual({
+        sha: 'a1',
+        parents: [{ sha: 'p1' }],
+        verified: true,
+        commit: { tree: { sha: 't1' }, message: 'msg', author: person('au'), committer: person('co') },
+    });
+});
+
+test('getCommitPatch joins readable patches and still names binary files', async () => {
+    const { service } = github({
+        '/repos/me/app/commits/abc': {
+            commit: { message: 'wip' },
+            files: [
+                { filename: 'a.js', patch: '+one' },
+                { filename: 'logo.png' },
+                { filename: 'b.js', patch: '+two' },
+            ],
+        },
+    });
+
+    expect(await service.getCommitPatch(stored, 'me', 'app', 'abc')).toEqual({
+        patch: '+one\n+two',
+        filenames: ['a.js', 'logo.png', 'b.js'],
+        currentMessage: 'wip',
+    });
+});
+
+test('a commit with no files yields an empty patch, not a crash', async () => {
+    const { service } = github({ '/repos/me/app/commits/abc': { commit: { message: 'empty' } } });
+    expect(await service.getCommitPatch(stored, 'me', 'app', 'abc')).toEqual({
+        patch: '',
+        filenames: [],
+        currentMessage: 'empty',
+    });
+});
+
+test('revokeStoredToken revokes the plaintext token at GitHub', async () => {
+    const revoked = [];
+    const { service } = github({}, revoked);
+    await service.revokeStoredToken(stored);
+    expect(revoked).toEqual(['gho_plain_token']);
+});

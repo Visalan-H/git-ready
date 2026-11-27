@@ -90,10 +90,13 @@ const findings: Audit['findings'] = [
     },
 ];
 
+// The two newest commits are signed, so the push dialog has Verified badges to count.
+const SIGNED = ['e1f2a3b', 'f2a3b4c'];
+
 // Newest first, the order the real audit returns.
 const audit: Audit = {
     branch: 'main',
-    commits: [...commits].reverse(),
+    commits: [...commits].reverse().map((c) => ({ ...c, verified: SIGNED.includes(c.sha) })),
     window: 12,
     findings,
 };

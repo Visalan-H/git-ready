@@ -231,6 +231,7 @@ test('download mode packages the rewrite as a bundle and zip, and leaves the rem
     const entries = new AdmZip(artifacts.zip).getEntries().map((e) => e.entryName);
     expect(entries).toContain('rewritten.bundle');
     expect(entries).toContain('README.txt');
+    expect(entries).toContain('sign.sh');
 
     await removeArtifacts(jobId);
     expect(fs.existsSync(artifacts.zip)).toBe(false);

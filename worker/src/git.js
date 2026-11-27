@@ -300,7 +300,14 @@ function parseCommits(stdout) {
  */
 async function readCommits({ dir, branch, editShas }) {
     // Just SHAs, 41 bytes each, so this stays cheap even on a long history.
-    const all = (await run(['rev-list', '--reverse', branch], { cwd: dir })).trim().split('\n');
+    //
+    // --topo-order, here and in the log below, lists a parent before all of its
+    // children. The default walk sorts by commit date, and on a branch with merges a
+    // parent dated after its child comes out after it. rewriteCommits would then
+    // rebuild the child on the parent's old sha and leave the original in the history.
+    const all = (await run(['rev-list', '--topo-order', '--reverse', branch], { cwd: dir }))
+        .trim()
+        .split('\n');
     const known = new Set(all);
     const missing = [...editShas].filter((sha) => !known.has(sha));
 
@@ -319,7 +326,15 @@ async function readCommits({ dir, branch, editShas }) {
     // `<sha>^@` is "all parents of sha", so excluding it yields sha..head inclusive
     // and degrades correctly to the whole history when sha is a root commit.
     const stdout = await run(
-        ['log', '--reverse', `--format=${LOG_FORMAT}`, branch, '--not', `${oldest}^@`],
+        [
+            'log',
+            '--topo-order',
+            '--reverse',
+            `--format=${LOG_FORMAT}`,
+            branch,
+            '--not',
+            `${oldest}^@`,
+        ],
         { cwd: dir },
     );
 
@@ -336,28 +351,35 @@ async function readCommits({ dir, branch, editShas }) {
  * change file content, and a metadata rewrite can never produce a merge conflict.
  *
  * Squash rides the same loop rather than a pass of its own. `edit.squash` on a commit
- * means "fold me into the next newer commit"; a run of consecutive squash commits all
- * fold into the first non-squash commit above them, the run's survivor. A squash
- * commit never gets a commit-tree call of its own: `runParent` remembers the parent
- * the eventual survivor should use (the run's oldest commit's own mapped parent), and
- * every sha absorbed into the run is remembered so the survivor's new sha can be
- * fanned back out to all of them once it exists. The survivor keeps its own tree and
- * reads its message the normal way, so squash needs no message handling here beyond
- * that — the combined text arrives as an ordinary `message` edit on the survivor.
+ * means "fold me into my children". A squash commit never gets a commit-tree call of
+ * its own: `folded` remembers the parent its children should adopt in its place, and
+ * a child that adopts it is the survivor. The survivor keeps its own tree, which
+ * already holds the squashed commit's changes, and reads its message the normal way,
+ * so squash needs no message handling here. The combined text arrives as an ordinary
+ * `message` edit on the survivor.
+ *
+ * On a linear branch the child is the next newer commit, and a run of consecutive
+ * squash commits folds into the first commit above the run. Following parent links
+ * rather than list order is what keeps a branch with merges intact: a squashed fork
+ * point folds into each branch that grew from it, and a commit squashed under a merge
+ * folds into the merge.
  *
  * Writes detached objects into the clone only. Nothing is applied here.
  *
- * @param commits GitHub REST commit objects, oldest first.
+ * @param commits GitHub REST commit objects, every parent before its children.
  * @param edits   Map of original SHA -> { message, authorName, authorEmail,
  *                authorDate, committerDate, squash }; any field may be omitted.
- * @returns Map of original SHA -> new SHA (unchanged commits map to themselves).
+ * @returns Map of original SHA -> new SHA (unchanged commits map to themselves, and
+ *          a squashed commit maps to the survivor it folded into).
  */
 async function rewriteCommits({ dir, commits, edits = new Map() }) {
     const map = new Map();
-    // Parent the survivor will use once the run closes, and the shas riding along
-    // with it. null means no run is currently open.
-    let runParent = null;
-    let runShas = [];
+    // Squashed sha -> { parent, shas }. `parent` is what a child uses in its place,
+    // null when the squashed commit was a root. `shas` is every commit folded along
+    // with it, itself included.
+    const folded = new Map();
+    // Squashed commits no child has adopted yet.
+    const unclaimed = new Set();
 
     for (const commit of commits) {
         const edit = edits.get(commit.sha);
@@ -365,27 +387,38 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
         if (edit?.squash) {
             // Squashing a merge would silently drop one of its parent lines, so this
             // is refused outright rather than guessed at.
-            if (commit.parents.length !== 1) {
+            if (commit.parents.length > 1) {
                 throw new Error(`Cannot squash merge commit ${commit.sha}`);
             }
 
-            if (runParent === null) {
-                const [parent] = commit.parents;
-                runParent = map.get(parent.sha) ?? parent.sha;
-            }
+            const parent = commit.parents[0]?.sha;
+            const below = folded.get(parent);
 
-            runShas.push(commit.sha);
+            folded.set(commit.sha, {
+                parent: below ? below.parent : parent ? (map.get(parent) ?? parent) : null,
+                shas: [...(below?.shas ?? []), commit.sha],
+            });
+            unclaimed.delete(parent);
+            unclaimed.add(commit.sha);
             continue;
         }
 
-        const inRun = runParent !== null;
         const originalParents = commit.parents.map((parent) => parent.sha);
-        const parents = inRun
-            ? [runParent]
-            : originalParents.map((sha) => map.get(sha) ?? sha);
-        const parentsMoved = parents.some((sha, i) => sha !== originalParents[i]);
+        const absorbed = originalParents.flatMap((sha) => folded.get(sha)?.shas ?? []);
+        // A Set, because a merge of a squashed commit with that commit's own parent
+        // would otherwise name the same parent twice.
+        const parents = [
+            ...new Set(
+                originalParents
+                    .map((sha) => (folded.has(sha) ? folded.get(sha).parent : (map.get(sha) ?? sha)))
+                    .filter(Boolean),
+            ),
+        ];
+        const parentsMoved =
+            parents.length !== originalParents.length ||
+            parents.some((sha, i) => sha !== originalParents[i]);
 
-        if (!edit && !parentsMoved && !inRun) {
+        if (!edit && !parentsMoved) {
             map.set(commit.sha, commit.sha);
             continue;
         }
@@ -394,7 +427,18 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
         assertShas(parents, 'parent sha');
 
         const author = commit.commit.author;
-        const committer = commit.commit.committer;
+        // A commit the author also committed records their identity twice. Rewriting
+        // only the author would leave the old email behind as the committer, so the
+        // committer follows the edit. A distinct committer, like GitHub's web-flow,
+        // stays as recorded.
+        const selfCommitted =
+            commit.commit.committer.name === author.name &&
+            commit.commit.committer.email.toLowerCase() === author.email.toLowerCase();
+        const committer = {
+            name: selfCommitted ? (edit?.authorName ?? author.name) : commit.commit.committer.name,
+            email: selfCommitted ? (edit?.authorEmail ?? author.email) : commit.commit.committer.email,
+            date: commit.commit.committer.date,
+        };
 
         const stdout = await run(
             ['commit-tree', tree, ...parents.flatMap((sha) => ['-p', sha])],
@@ -418,14 +462,13 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
         const newSha = check(SHA, stdout.trim(), 'rewritten sha');
         map.set(commit.sha, newSha);
 
-        if (inRun) {
-            for (const sha of runShas) map.set(sha, newSha);
-            runParent = null;
-            runShas = [];
-        }
+        for (const sha of absorbed) map.set(sha, newSha);
+        for (const sha of originalParents) unclaimed.delete(sha);
     }
 
-    if (runParent !== null) {
+    // Only the branch tip has no child to fold into, and dropping it would drop its
+    // tree, the one thing a rewrite must never change.
+    if (unclaimed.size) {
         throw new Error('Squash run has no survivor: the newest commit cannot be squash:true');
     }
 
@@ -485,6 +528,20 @@ function pushReadme(branch) {
         'machine in the meantime is not silently overwritten. Old commits stay reachable',
         'in existing clones until GitHub garbage-collects them.',
         '',
+        'To keep the Verified badge, sign before you push. A rewritten commit is a new',
+        'commit, and only your own key can sign it. If your git is set up to sign, run',
+        'this after the fetch and before the push:',
+        '',
+        '  git fetch origin',
+        `  sh sign.sh ${branch}-rewritten origin/${branch}`,
+        '',
+        'It signs every rewritten commit and keeps its files, message, author and dates.',
+        'You become the committer, so user.email must be verified on your GitHub account.',
+        '',
+        "If this rewrite removed co-authors, GitHub keeps showing them in the repo's",
+        'contributors list after the push, because that list is cached. It rebuilds when',
+        'the default branch is renamed: rename it on GitHub, then rename it straight back.',
+        '',
     ].join('\n');
 }
 
@@ -514,6 +571,10 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
     const zip = new AdmZip();
     zip.addLocalFile(bundlePath);
     zip.addFile('README.txt', Buffer.from(pushReadme(branch), 'utf8'));
+    // Line endings are forced to LF: a checkout on Windows can hand this file over
+    // with CRLF, and sh refuses a script that has them.
+    const signScript = await fs.readFile(path.join(__dirname, 'sign.sh'), 'utf8');
+    zip.addFile('sign.sh', Buffer.from(signScript.replace(/\r\n/g, '\n'), 'utf8'));
     const zipPath = path.join(outDir, 'rewritten.zip');
     zip.writeZip(zipPath);
 

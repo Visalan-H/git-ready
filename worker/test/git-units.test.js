@@ -1,0 +1,184 @@
+// The guards and readers in git.js that the pipeline tests pass through but never
+// push on: target validation, the size gate, lease detection, and how readCommits and
+// listBackups behave at their edges. Everything runs against local repos.
+
+const { test, expect } = require('bun:test');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const {
+    GitError,
+    isLeaseRejection,
+    validateTarget,
+    overSizeBudget,
+    withRepo,
+    listBackups,
+    rewriteCommits,
+    MAX_REPO_KB,
+} = require('../src/git');
+
+function git(dir, args) {
+    return execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+}
+
+/** A bare remote holding `messages.length` commits on main, oldest first. */
+function seedRemote(messages) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gitready-units-'));
+    const work = path.join(root, 'work');
+    const remote = path.join(root, 'remote.git');
+
+    git(root, ['init', '-q', '--bare', remote]);
+    git(root, ['init', '-q', '-b', 'main', work]);
+    git(work, ['config', 'user.email', 'test@example.com']);
+    git(work, ['config', 'user.name', 'Test']);
+
+    const shas = messages.map((message, i) => {
+        fs.writeFileSync(path.join(work, `f${i}.txt`), `${i}\n`);
+        git(work, ['add', '.']);
+        git(work, ['commit', '-q', '-m', message]);
+        return git(work, ['rev-parse', 'HEAD']).trim();
+    });
+    git(work, ['push', '-q', remote, 'main']);
+
+    return { root, work, remote, shas };
+}
+
+const target = (remote) => ({ token: null, owner: 'test', repo: 'repo', branch: 'main', sizeKb: 1, remote });
+
+// --- validateTarget ---------------------------------------------------------------
+
+test('ordinary owners, repos and branches pass', () => {
+    expect(() => validateTarget({ owner: 'Visalan-H', repo: 'git.ready_2', branch: 'feature/x-1' })).not.toThrow();
+});
+
+test.each([
+    ['owner', { owner: '-flag', repo: 'r', branch: 'main' }],
+    ['owner', { owner: 'a b', repo: 'r', branch: 'main' }],
+    ['repo', { owner: 'o', repo: '../etc', branch: 'main' }],
+    ['branch', { owner: 'o', repo: 'r', branch: '--upload-pack=x' }],
+    ['branch', { owner: 'o', repo: 'r', branch: 'main;rm' }],
+    ['owner', { owner: undefined, repo: 'r', branch: 'main' }],
+])('a %s that could reach git as a flag or path is refused', (field, spec) => {
+    expect(() => validateTarget(spec)).toThrow(`Invalid ${field}`);
+});
+
+// --- overSizeBudget ---------------------------------------------------------------
+
+test('a repo at the limit fits, one over is refused with real numbers', () => {
+    expect(overSizeBudget(MAX_REPO_KB)).toBeNull();
+    expect(overSizeBudget(MAX_REPO_KB + 1024)).toMatch(/^Repository is \d+ MB, over the \d+ MB limit/);
+});
+
+test('withRepo refuses an oversized repo before cloning anything', async () => {
+    await expect(withRepo({ ...target('/nowhere'), sizeKb: MAX_REPO_KB + 1 }, async () => {})).rejects.toThrow(
+        /over the/,
+    );
+});
+
+// --- isLeaseRejection -------------------------------------------------------------
+
+test.each([
+    ['! [rejected] main -> main (stale info)'],
+    ['! [rejected] main -> main (fetch first)'],
+    ['! [rejected] main -> main (non-fast-forward)'],
+])('a push rejected with "%s" counts as a moved branch', (stderr) => {
+    expect(isLeaseRejection(new GitError('push', 1, stderr))).toBe(true);
+});
+
+test('other git failures and plain errors are not lease rejections', () => {
+    expect(isLeaseRejection(new GitError('push', 128, 'fatal: Authentication failed'))).toBe(false);
+    expect(isLeaseRejection(new Error('stale info'))).toBe(false);
+});
+
+test('a git failure message names the subcommand and exit code, and caps stderr', () => {
+    const err = new GitError('clone', 128, `fatal: ${'x'.repeat(1000)}`);
+    expect(err.message).toStartWith('git clone failed (exit 128): fatal: ');
+    expect(err.message.length).toBeLessThan(600);
+});
+
+// --- readCommits --------------------------------------------------------------------
+
+test('scope starts at the oldest edited commit and runs to the head', async () => {
+    const { root, remote, shas } = seedRemote(['one', 'two', 'three', 'four']);
+
+    const { commits, head } = await withRepo(target(remote), ({ readCommits }) =>
+        readCommits({ editShas: new Set([shas[2]]) }),
+    );
+
+    expect(head).toBe(shas[3]);
+    expect(commits.map((c) => c.sha)).toEqual([shas[2], shas[3]]);
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('editing the root commit rebuilds the whole history', async () => {
+    const { root, remote, shas } = seedRemote(['one', 'two']);
+
+    const { commits } = await withRepo(target(remote), ({ readCommits }) =>
+        readCommits({ editShas: new Set([shas[0]]) }),
+    );
+
+    expect(commits.map((c) => c.sha)).toEqual(shas);
+    expect(commits[0].parents).toEqual([]);
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('an edit for a commit no longer on the branch stops the job before any rewrite', async () => {
+    const { root, remote } = seedRemote(['one', 'two']);
+
+    await expect(
+        withRepo(target(remote), ({ readCommits }) => readCommits({ editShas: new Set(['f'.repeat(40)]) })),
+    ).rejects.toThrow(/no longer on main; rebuild the plan/);
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('commits read back with full metadata, multi-line messages intact', async () => {
+    const { root, remote, shas } = seedRemote(['subject\n\nbody line one\nbody line two']);
+
+    const { commits } = await withRepo(target(remote), ({ readCommits }) =>
+        readCommits({ editShas: new Set([shas[0]]) }),
+    );
+
+    expect(commits[0].commit.message).toBe('subject\n\nbody line one\nbody line two\n');
+    expect(commits[0].commit.author).toMatchObject({ name: 'Test', email: 'test@example.com' });
+    expect(commits[0].commit.tree.sha).toMatch(/^[0-9a-f]{40}$/);
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a date-only edit keeps the message byte for byte', async () => {
+    const { root, remote, shas } = seedRemote(['subject\n\nbody']);
+
+    const message = await withRepo(target(remote), async ({ dir, readCommits }) => {
+        const { commits } = await readCommits({ editShas: new Set([shas[0]]) });
+        const map = await rewriteCommits({
+            dir,
+            commits,
+            edits: new Map([[shas[0], { authorDate: '2024-01-15T09:30:00+05:30' }]]),
+        });
+        return git(dir, ['cat-file', '-p', map.get(shas[0])]).split('\n\n').slice(1).join('\n\n');
+    });
+
+    expect(message).toBe('subject\n\nbody\n');
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+// --- listBackups --------------------------------------------------------------------
+
+test('restore points list newest first, and dashed branch names survive the parse', async () => {
+    const { root, work, remote, shas } = seedRemote(['one', 'two']);
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/feature-x-1000`]);
+    git(work, ['push', '-q', remote, `${shas[1]}:refs/backup/feature-x-3000`]);
+    git(work, ['push', '-q', remote, `${shas[1]}:refs/backup/main-2000`]);
+
+    const backups = await listBackups({ token: null, owner: 'test', repo: 'repo', remote });
+
+    expect(backups.map((b) => b.createdAt)).toEqual([3000, 2000, 1000]);
+    expect(backups[0]).toEqual({ ref: 'refs/backup/feature-x-3000', sha: shas[1], branch: 'feature-x', createdAt: 3000 });
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a repo with no restore points lists none', async () => {
+    const { root, remote } = seedRemote(['one']);
+    expect(await listBackups({ token: null, owner: 'test', repo: 'repo', remote })).toEqual([]);
+    fs.rmSync(root, { recursive: true, force: true });
+});

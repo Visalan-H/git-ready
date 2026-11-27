@@ -58,6 +58,11 @@ export function Workspace({
 
     const commits = audit?.commits ?? [];
     const finding = audit?.findings.find((f) => f.id === selected) ?? null;
+    // Every commit from the oldest edited one up to the tip gets a new sha, edited or
+    // not, and a new commit has no signature. Count the Verified badges that costs.
+    const oldestEdited = commits.findLastIndex((commit) => commit.sha in edits);
+    const losingVerified = commits.slice(0, oldestEdited + 1).filter((commit) => commit.verified).length;
+
     const shown = finding ? commits.filter((commit) => finding.shas.includes(commit.sha)) : commits;
 
     const load = useCallback(() => {
@@ -260,6 +265,16 @@ export function Workspace({
                     <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
                         This force-pushes branch <span className="font-semibold text-ink dark:text-on-primary font-mono">{audit.branch}</span> to GitHub with {editedCount} staged edits.
                     </p>
+                    {losingVerified > 0 && (
+                        <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-ink dark:text-on-primary">
+                            <p className="font-semibold font-mono text-amber-600 dark:text-amber-400">
+                                ! {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} will be lost
+                            </p>
+                            <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                                A rewritten commit is a new commit, and only your own key can sign it. To keep the badges, download the rewrite instead, sign it on your machine, and push it yourself.
+                            </p>
+                        </div>
+                    )}
                     <div className="p-3 rounded-lg border border-teal-mid/30 bg-teal-mid/5 text-xs text-ink dark:text-on-primary">
                         <p className="font-semibold font-mono text-teal-mid dark:text-teal-bright">
                             ✓ Safety net enabled
