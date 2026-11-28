@@ -8,7 +8,6 @@ const { test, expect, beforeAll, afterAll } = require('bun:test');
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
-const AdmZip = require('adm-zip');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -227,11 +226,13 @@ test('download mode packages the rewrite as a bundle and zip, and leaves the rem
     expect(git(restored, ['rev-parse', 'HEAD']).trim()).toBe(artifacts.newHead);
     expect(git(restored, ['log', '-1', '--format=%B', 'HEAD'])).toBe('second, edited\n');
 
-    // The zip carries the bundle plus the human-readable push instructions.
-    const entries = new AdmZip(artifacts.zip).getEntries().map((e) => e.entryName);
-    expect(entries).toContain('rewritten.bundle');
-    expect(entries).toContain('README.txt');
-    expect(entries).toContain('sign.sh');
+    // The zip carries the bundle plus the human-readable push instructions, flat. The
+    // bundle is stored as is: it is already compressed, and deflating it again costs
+    // memory and time for nothing.
+    const listing = execFileSync('zipinfo', [artifacts.zip], { encoding: 'utf8' });
+    const entries = execFileSync('zipinfo', ['-1', artifacts.zip], { encoding: 'utf8' }).trim().split('\n');
+    expect(entries.sort()).toEqual(['README.txt', 'rewritten.bundle', 'sign.sh']);
+    expect(listing).toMatch(/ stor .*rewritten\.bundle/);
 
     await removeArtifacts(jobId);
     expect(fs.existsSync(artifacts.zip)).toBe(false);

@@ -107,6 +107,7 @@ Requires [Bun](https://bun.sh) and a [GitHub OAuth App](https://github.com/setti
 Also requires:
 
 - **`git` 2.32 or newer on the worker's PATH.** Rewrites run as real git commands against a temporary clone, and the worker checks for it at boot and refuses to start without it. The API never shells out to git at all.
+- **`zip` on the worker's PATH** for download mode. The Docker image installs it.
 - A MongoDB connection string (Atlas free tier is fine) — needed by the API only.
 
 Three services. The API and the worker share no configuration — the only thing that

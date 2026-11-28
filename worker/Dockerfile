@@ -3,8 +3,8 @@
 FROM oven/bun:1-alpine
 
 # git is the entire point of this container. ca-certificates so the HTTPS clone can
-# verify github.com.
-RUN apk add --no-cache git ca-certificates
+# verify github.com. zip packages download-mode rewrites.
+RUN apk add --no-cache git ca-certificates zip
 
 WORKDIR /app
 

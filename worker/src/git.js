@@ -3,7 +3,6 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const AdmZip = require('adm-zip');
 // p-limit is ESM-only; Node 22 and Bun both require() it fine, but the interop
 // lands the callable on .default.
 const pLimit = require('p-limit').default;
@@ -558,6 +557,20 @@ function pushReadme(branch) {
     ].join('\n');
 }
 
+function zipStored(zipPath, files) {
+    return new Promise((resolve, reject) => {
+        const child = spawn('zip', ['-q', '-0', '-j', zipPath, ...files], {
+            stdio: 'ignore',
+            timeout: TIMEOUT_MS,
+        });
+
+        child.on('error', reject);
+        child.on('close', (code) =>
+            code === 0 ? resolve() : reject(new Error(`zip failed (exit ${code})`)),
+        );
+    });
+}
+
 /**
  * Package the rewritten branch as files to download instead of pushing it. Writes a git
  * bundle of the branch and a zip wrapping that bundle with push instructions, into a
@@ -581,15 +594,19 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
     const bundlePath = path.join(outDir, 'rewritten.bundle');
     await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
 
-    const zip = new AdmZip();
-    zip.addLocalFile(bundlePath);
-    zip.addFile('README.txt', Buffer.from(pushReadme(branch), 'utf8'));
+    const readmePath = path.join(outDir, 'README.txt');
+    await fs.writeFile(readmePath, pushReadme(branch));
     // Line endings are forced to LF: a checkout on Windows can hand this file over
     // with CRLF, and sh refuses a script that has them.
     const signScript = await fs.readFile(path.join(__dirname, 'sign.sh'), 'utf8');
-    zip.addFile('sign.sh', Buffer.from(signScript.replace(/\r\n/g, '\n'), 'utf8'));
+    const signPath = path.join(outDir, 'sign.sh');
+    await fs.writeFile(signPath, signScript.replace(/\r\n/g, '\n'));
+
+    // zip streams from disk, where an in-memory archive would hold the bundle several
+    // times over and OOM a 1 GB box. -0 stores rather than deflates: a bundle is
+    // already compressed.
     const zipPath = path.join(outDir, 'rewritten.zip');
-    zip.writeZip(zipPath);
+    await zipStored(zipPath, [bundlePath, readmePath, signPath]);
 
     return { dir: outDir, bundle: bundlePath, zip: zipPath };
 }
