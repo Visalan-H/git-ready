@@ -291,22 +291,22 @@ export function Workspace({
                     <dl className="rounded-[10px] border border-line font-mono text-[13px]">
                         <div className="flex justify-between gap-4 border-b border-line px-3.5 py-3">
                             <dt className="text-mute">staged edits</dt>
-                            <dd>{editedCount}</dd>
+                            <dd className="text-right">{editedCount}</dd>
                         </div>
                         <div className="flex justify-between gap-4 border-b border-line px-3.5 py-3">
                             <dt className="text-mute">commits rewritten</dt>
-                            <dd>
+                            <dd className="text-right">
                                 {rewritten} of {audit.commits.length}
                             </dd>
                         </div>
                         <div className="flex justify-between gap-4 px-3.5 py-3">
                             <dt className="text-mute">restore point</dt>
-                            <dd className="text-accent-text">saved in the same push</dd>
+                            <dd className="text-right text-accent-text">saved in the same push</dd>
                         </div>
                         {refreshesContributors && (
                             <div className="flex justify-between gap-4 border-t border-line px-3.5 py-3">
                                 <dt className="text-mute">contributors list</dt>
-                                <dd>rebuilt after push</dd>
+                                <dd className="text-right">rebuilt after push</dd>
                             </div>
                         )}
                     </dl>
