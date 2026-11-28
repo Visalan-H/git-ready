@@ -2,38 +2,82 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  /* Geist Sans for the UI, Geist Mono for display headings and code. Terminal-minimal
-     register: bold mono identity, plain sans for body and component titles. */
-  --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+/* Theme. Every color in the app comes from these variables. A new theme is a new
+   pair of blocks: one for light, one for .dark, plus a hero image. */
+:root {
+  --bg: #f7f5fb;
+  --surface: #ffffff;
+  --surface-2: #f0edf7;
+  --sunken: #ffffff;
+  --line: rgb(30 20 60 / 0.1);
+  --line-strong: rgb(30 20 60 / 0.22);
+  --fg: #1a1625;
+  --mute: #5d566e;
+  --faint: #6b6480;
+  --accent: #6e4fd0;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(110 79 208 / 0.1);
+  --accent-line: rgb(110 79 208 / 0.35);
+  --accent-text: #5b3fc0;
+  --danger: #b42318;
+  --danger-solid: #b42318;
+  --warn: #8f5400;
+  --add: #1a7f45;
+  --del: #b42318;
+  --hero-ink: #ffffff;
+  --hero-shade: rgb(19 14 40 / 0.4);
+  --hero-art: url('./assets/dusk.svg');
+  --shadow: 0 30px 80px rgb(40 20 90 / 0.18);
+}
 
-  /* DESIGN.md tokens — light register uses canvas/ink (the brand's white body),
-     dark register uses primary/primary-deep (the brand's indigo hero) so the
-     app's light/dark toggle maps onto the brand's two existing canvases
-     instead of an arbitrary third grayscale. */
-  --color-primary: #131313;
-  --color-primary-deep: #0a0a0a;
-  --color-primary-panel: #141414;
-  --color-primary-raised: #1f1f1f;
-  --color-on-primary: #fafafa;
-  --color-ink: #18181b;
-  --color-ink-mute: #57534e;
-  --color-ink-faint: #8c877d;
-  --color-canvas: #f4f2ec;
-  --color-canvas-soft: #e9e5db;
-  --color-violet-soft: #4ade80;
-  --color-teal-deep: #14532d;
-  --color-teal-mid: #15803d;
-  --color-teal-bright: #4ade80;
-  --color-hairline: #e2ddd1;
-  --color-hairline-dark: #262626;
-  --color-hairline-strong: #a8a29a;
-  --color-on-dark-mute: #a1a1a1;
-  --color-on-dark-faint: #6b6b6b;
+.dark {
+  --bg: #13111c;
+  --surface: #1a1726;
+  --surface-2: #211d30;
+  --sunken: #0f0d16;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --fg: #f2eff7;
+  --mute: #a39cb3;
+  --faint: #8a83a0;
+  --accent: #6e4fd0;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(124 92 214 / 0.16);
+  --accent-line: rgb(157 127 240 / 0.4);
+  --accent-text: #cbbcff;
+  --danger: #ff8a7a;
+  --danger-solid: #d92d20;
+  --warn: #ffc07a;
+  --add: #7ee0a8;
+  --del: #ff8a7a;
+  --shadow: 0 40px 120px rgb(0 0 0 / 0.45);
+}
 
-  /* DESIGN.md radius scale, keyed to its own token names */
+@theme inline {
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-mute: var(--mute);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-accent-text: var(--accent-text);
+  --color-danger: var(--danger);
+  --color-danger-solid: var(--danger-solid);
+  --color-warn: var(--warn);
+  --color-add: var(--add);
+  --color-del: var(--del);
+
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -41,7 +85,19 @@
   --radius-xl: 16px;
 }
 
-/* Custom minimal scrollbar */
+html {
+  background: var(--bg);
+  color: var(--fg);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -52,65 +108,33 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.25);
+  background: var(--line-strong);
   border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(161, 161, 170, 0.45);
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-/* For the mobile tab strip: a horizontal-scroll affordance without a visible
-   scrollbar cluttering a small control. */
 .no-scrollbar {
   scrollbar-width: none;
-  -ms-overflow-style: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 
-/* DESIGN.md typography scale — sub-default Inter Variable weights (460/540/600/700)
-   instead of the default 400/500/700 stack.
-
-   These only carry family/weight/line-height/letter-spacing. Font *size* is not set
-   here: a plain CSS class like `lg:text-display-xl` is invisible to Tailwind's variant
-   scanner (it only generates responsive CSS for utilities it recognizes), so a
-   breakpoint-prefixed custom class silently does nothing. Responsive sizing goes on the
-   element itself via Tailwind's own text-[…] arbitrary values, which real breakpoint
-   prefixes do apply to. */
+/* Headings: IBM Plex Serif 500. */
 .font-display-heading {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-}
-
-.text-heading-lg {
-  font-family: var(--font-sans);
-  font-optical-sizing: auto;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.2;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  line-height: 1.12;
   letter-spacing: -0.01em;
 }
 
-.text-body-strong {
-  font-weight: 700;
+.text-heading-lg {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
-/* One consistent section eyebrow, replacing the ad-hoc all-caps mono labels that
-   sat on top of every panel. Sans, tracked, quiet — a label, not code. */
 .section-eyebrow {
   font-size: 11px;
   font-weight: 600;
@@ -119,72 +143,73 @@
   text-transform: uppercase;
 }
 
-/* The one card surface used across the app, so panels stop each inventing their own
-   border/background combination. */
 .panel {
-  background: var(--color-canvas);
-  border: 1px solid var(--color-hairline);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 }
 
-.dark .panel {
-  background: var(--color-primary-panel);
-  border-color: var(--color-hairline-dark);
-}
-
-.text-button {
-  font-weight: 700;
-}
-
 .text-button-cap {
-  font-weight: 600;
+  font-weight: 500;
 }
 
-/* Base HTML smoothness */
-html {
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mute);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0 6px;
 }
 
-/* Every Tailwind utility here (text-*, p-*, gap-*, h-*, w-*, rounded-*) is rem-based,
-   so nudging the root size scales the whole app proportionally — text, spacing, icons,
-   buttons together — instead of hunting down individual components. Mobile is
-   untouched. Kept modest: this is a 100%-OS-zoom desktop reading a bit bigger, not a
-   redesign. */
+/* The illustrated hero frame and the faded band behind the repo picker. */
+.hero-art {
+  background-image: linear-gradient(180deg, var(--hero-shade), transparent 45%, var(--hero-shade)), var(--hero-art);
+  background-size: cover;
+  background-position: center 60%;
+}
+
+.band-art {
+  background-image: var(--hero-art);
+  background-size: cover;
+  background-position: center 40%;
+  opacity: 0.45;
+  mask-image: linear-gradient(180deg, #000, transparent);
+}
+
 @media (min-width: 1024px) {
   html {
     font-size: 17px;
   }
 }
 
-@media (min-width: 1536px) {
-  html {
-    font-size: 18px;
-  }
-}
-
-/* Tactile button active states and focus visible */
-button, a, input, textarea {
+button, a, input, textarea, select {
   transition-property: color, background-color, border-color, box-shadow, transform, opacity;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   transition-duration: 150ms;
 }
 
 :focus-visible {
-  outline: 2px solid rgb(27 25 56 / 0.7);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
 }
 
-.dark :focus-visible {
-  outline-color: rgb(53 201 181 / 0.8);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-/* react-day-picker, re-themed onto the app's own tokens instead of its blue default. */
+/* react-day-picker on the theme tokens. */
 .rdp-theme {
-  --rdp-accent-color: var(--color-teal-mid);
-  --rdp-accent-background-color: color-mix(in srgb, var(--color-teal-mid) 15%, transparent);
-  --rdp-today-color: var(--color-teal-mid);
+  --rdp-accent-color: var(--accent-text);
+  --rdp-accent-background-color: var(--accent-soft);
+  --rdp-today-color: var(--accent-text);
   --rdp-day-width: 32px;
   --rdp-day-height: 32px;
   --rdp-day_button-width: 30px;
@@ -192,14 +217,7 @@ button, a, input, textarea {
   --rdp-nav_button-width: 1.75rem;
   --rdp-nav_button-height: 1.75rem;
   --rdp-nav-height: 2rem;
-  color: var(--color-ink);
-}
-
-.dark .rdp-theme {
-  --rdp-accent-color: var(--color-teal-bright);
-  --rdp-accent-background-color: color-mix(in srgb, var(--color-teal-bright) 18%, transparent);
-  --rdp-today-color: var(--color-teal-bright);
-  color: var(--color-on-primary);
+  color: var(--fg);
 }
 
 .rdp-theme .rdp-month_caption {
@@ -210,28 +228,16 @@ button, a, input, textarea {
 }
 
 .rdp-theme .rdp-weekday {
-  color: var(--color-ink-faint);
+  color: var(--faint);
   font-size: 10px;
 }
 
-.dark .rdp-theme .rdp-weekday {
-  color: var(--color-on-dark-faint);
-}
-
 .rdp-theme .rdp-day_button:hover:not([disabled]) {
-  background: var(--color-canvas-soft);
-}
-
-.dark .rdp-theme .rdp-day_button:hover:not([disabled]) {
-  background: var(--color-primary-raised);
+  background: var(--surface-2);
 }
 
 .rdp-theme .rdp-selected .rdp-day_button {
-  background: var(--rdp-accent-color);
-  color: var(--color-canvas);
+  background: var(--accent);
+  color: var(--on-accent);
   border-color: transparent;
-}
-
-.dark .rdp-theme .rdp-selected .rdp-day_button {
-  color: var(--color-primary-deep);
 }
