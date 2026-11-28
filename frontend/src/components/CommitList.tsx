@@ -202,10 +202,10 @@ export function CommitList({
                         <div
                             className={`flex flex-col gap-2 rounded-lg border p-3.5 transition-all ${
                                 squashed
-                                    ? 'border-hairline/60 bg-canvas-soft/40 dark:border-hairline-dark/40 dark:bg-primary-deep/20 opacity-70'
+                                    ? 'border-line/60 bg-surface-2/40 opacity-70'
                                     : changed
-                                    ? 'border-amber-400/50 bg-amber-400/[0.02] dark:border-amber-500/30'
-                                    : 'border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel'
+                                    ? 'border-warn/50 bg-warn/[0.02]'
+                                    : 'border-line bg-surface'
                             }`}
                         >
                             {/* Metadata Header Row. One line on desktop. On phones the
@@ -220,25 +220,25 @@ export function CommitList({
                                         disabled={disabled}
                                         onChange={() => onToggleSelect(commit.sha)}
                                         title="Select for bulk edit"
-                                        className="h-3.5 w-3.5 shrink-0 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright cursor-pointer"
+                                        className="h-3.5 w-3.5 shrink-0 rounded border-line-strong accent-accent-text cursor-pointer"
                                     />
 
                                     {/* Commit SHA with copy action */}
                                     <button
                                         type="button"
                                         onClick={() => copySha(commit.sha)}
-                                        className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-ink-mute dark:text-on-dark-mute hover:text-ink dark:hover:text-on-primary px-1.5 py-0.5 rounded hover:bg-canvas-soft dark:hover:bg-primary-raised transition-colors cursor-pointer"
+                                        className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-mute hover:text-fg px-1.5 py-0.5 rounded hover:bg-surface-2 transition-colors cursor-pointer"
                                         title="Copy full SHA"
                                     >
                                         <span>{commit.sha.slice(0, 7)}</span>
                                         {copiedSha === commit.sha && (
-                                            <span className="text-[10px] text-teal-mid dark:text-teal-bright font-sans">
+                                            <span className="text-[10px] text-accent-text font-sans">
                                                 copied
                                             </span>
                                         )}
                                     </button>
 
-                                    <span className="text-hairline-strong">·</span>
+                                    <span className="text-line-strong">·</span>
 
                                     {/* Author, editable in place. A squashed commit takes its
                                         survivor's author, so its own can't be set. */}
@@ -272,8 +272,8 @@ export function CommitList({
                                                 aria-label={`Author for ${commit.sha.slice(0, 7)}`}
                                                 className={`inline-flex items-center min-w-0 sm:max-w-xs h-6 rounded border px-1.5 font-medium cursor-pointer disabled:cursor-not-allowed ${
                                                     authorChanged
-                                                        ? 'border-amber-400/70 text-amber-700 dark:text-amber-400'
-                                                        : 'border-transparent text-ink dark:text-on-dark-mute hover:border-hairline dark:hover:border-hairline-dark'
+                                                        ? 'border-warn/70 text-warn'
+                                                        : 'border-transparent text-fg hover:border-line'
                                                 }`}
                                             >
                                                 <span className="truncate">{author.name}</span>
@@ -295,15 +295,15 @@ export function CommitList({
                                         aria-label={`Author date for ${commit.sha.slice(0, 7)}`}
                                         className={
                                             dateChanged
-                                                ? 'border-amber-400/70 text-amber-700 dark:text-amber-400'
-                                                : 'border-transparent text-ink-faint dark:text-on-dark-faint hover:border-hairline dark:hover:border-hairline-dark'
+                                                ? 'border-warn/70 text-warn'
+                                                : 'border-transparent text-faint hover:border-line'
                                         }
                                     />
                                     {dateChanged && (
                                         <button
                                             type="button"
                                             onClick={() => onEditDate(commit.sha, commit.commit.author.date)}
-                                            className="text-[10px] text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary underline cursor-pointer"
+                                            className="text-[10px] text-faint hover:text-fg underline cursor-pointer"
                                             title="Revert this commit's date"
                                         >
                                             revert date
@@ -333,7 +333,7 @@ export function CommitList({
                                     <button
                                         type="button"
                                         onClick={() => toggleDiff(commit.sha)}
-                                        className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary transition-colors cursor-pointer"
+                                        className="inline-flex items-center gap-1 text-[11px] font-mono text-mute hover:text-fg transition-colors cursor-pointer"
                                     >
                                         <span>diff {diffOpen ? '▴' : '▾'}</span>
                                     </button>
@@ -342,8 +342,8 @@ export function CommitList({
                                         title={block && !squashed ? SQUASH_BLOCKED[block] : undefined}
                                         className={`inline-flex items-center gap-1.5 text-[11px] select-none ${
                                             squashOff
-                                                ? 'text-ink-faint/60 dark:text-on-dark-faint/60 cursor-not-allowed'
-                                                : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary cursor-pointer'
+                                                ? 'text-faint/60 cursor-not-allowed'
+                                                : 'text-mute hover:text-fg cursor-pointer'
                                         }`}
                                     >
                                         <input
@@ -351,7 +351,7 @@ export function CommitList({
                                             checked={squashed}
                                             disabled={squashOff}
                                             onChange={(e) => toggleSquash(commit.sha, e.target.checked)}
-                                            className="h-3.5 w-3.5 rounded border-hairline-strong accent-teal-mid dark:accent-teal-bright"
+                                            className="h-3.5 w-3.5 rounded border-line-strong accent-accent-text"
                                         />
                                         <span>{block === 'merge' ? 'merge' : 'squash'}</span>
                                     </label>
@@ -372,8 +372,8 @@ export function CommitList({
                                                 aria-label={`Message for ${commit.sha.slice(0, 7)}`}
                                                 className={`font-mono text-xs leading-normal ${
                                                     changed
-                                                        ? 'border-amber-400/70 bg-amber-400/[0.05]'
-                                                        : 'border-transparent bg-canvas-soft/50 hover:bg-canvas-soft dark:bg-primary-deep/40 dark:hover:bg-primary-deep/70'
+                                                        ? 'border-warn/70 bg-warn/[0.05]'
+                                                        : 'border-transparent bg-surface-2/50 hover:bg-surface-2'
                                                 }`}
                                             />
                                         ) : (
@@ -384,20 +384,20 @@ export function CommitList({
                                                 aria-label={`Subject for ${commit.sha.slice(0, 7)}`}
                                                 className={`h-8 font-mono text-xs ${
                                                     changed
-                                                        ? 'border-amber-400/70 bg-amber-400/[0.05]'
-                                                        : 'border-transparent bg-canvas-soft/50 hover:bg-canvas-soft dark:bg-primary-deep/40 dark:hover:bg-primary-deep/70'
+                                                        ? 'border-warn/70 bg-warn/[0.05]'
+                                                        : 'border-transparent bg-surface-2/50 hover:bg-surface-2'
                                                 }`}
                                             />
                                         )}
 
                                         {(foldable || subject(value) !== subject(original)) && (
-                                            <div className="flex items-center gap-3 px-1 text-[11px] font-mono text-ink-faint dark:text-on-dark-faint">
+                                            <div className="flex items-center gap-3 px-1 text-[11px] font-mono text-faint">
                                                 {foldable && (
                                                     <button
                                                         type="button"
                                                         onClick={() => setOpenBodies((prev) => ({ ...prev, [commit.sha]: !bodyOpen }))}
                                                         aria-expanded={bodyOpen}
-                                                        className="shrink-0 whitespace-nowrap hover:text-ink dark:hover:text-on-primary cursor-pointer"
+                                                        className="shrink-0 whitespace-nowrap hover:text-fg cursor-pointer"
                                                     >
                                                         {bodyOpen
                                                             ? 'collapse ▴'
@@ -427,17 +427,17 @@ export function CommitList({
                             )}
 
                             {squashed && (
-                                <p className="text-xs text-ink-faint dark:text-on-dark-faint font-mono truncate pl-2">
+                                <p className="text-xs text-faint font-mono truncate pl-2">
                                     {subject(original)}
                                 </p>
                             )}
 
                             {/* A suggestion that arrived after the user started typing */}
                             {state && state !== 'loading' && 'offer' in state && (
-                                <div className="text-xs flex flex-wrap items-center gap-1.5 pl-1 text-ink-mute dark:text-on-dark-mute">
+                                <div className="text-xs flex flex-wrap items-center gap-1.5 pl-1 text-mute">
                                     <span>
                                         Suggestion:{' '}
-                                        <span className="font-mono text-ink dark:text-on-primary">
+                                        <span className="font-mono text-fg">
                                             {subject(state.offer)}
                                         </span>
                                     </span>
@@ -448,14 +448,14 @@ export function CommitList({
                                             onEdit(commit.sha, state.offer);
                                             clearSuggesting(commit.sha);
                                         }}
-                                        className="underline font-medium hover:text-ink dark:hover:text-on-primary cursor-pointer disabled:opacity-50"
+                                        className="underline font-medium hover:text-fg cursor-pointer disabled:opacity-50"
                                     >
                                         Use it
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => clearSuggesting(commit.sha)}
-                                        className="underline hover:text-ink dark:hover:text-on-primary cursor-pointer"
+                                        className="underline hover:text-fg cursor-pointer"
                                     >
                                         Dismiss
                                     </button>
@@ -464,12 +464,12 @@ export function CommitList({
 
                             {/* Error state */}
                             {state && state !== 'loading' && 'error' in state && (
-                                <div className="text-xs text-rose-500 flex items-center gap-1.5 pl-1">
+                                <div className="text-xs text-danger flex items-center gap-1.5 pl-1">
                                     <span>Failed to generate suggestion: {state.error}</span>
                                     <button
                                         type="button"
                                         onClick={() => suggest(commit.sha)}
-                                        className="underline font-medium hover:text-rose-600 cursor-pointer"
+                                        className="underline font-medium hover:text-danger cursor-pointer"
                                     >
                                         Retry
                                     </button>
@@ -478,19 +478,19 @@ export function CommitList({
 
                             {/* Diff Dropdown Area */}
                             {diffOpen && (
-                                <div className="mt-2 border-t border-hairline dark:border-hairline-dark/60 pt-3">
+                                <div className="mt-2 border-t border-line pt-3">
                                     {diff === 'loading' ? (
-                                        <p className="text-xs font-mono text-ink-faint py-2 animate-pulse">
+                                        <p className="text-xs font-mono text-faint py-2 animate-pulse">
                                             [ loading patch diff... ]
                                         </p>
                                     ) : diff && 'error' in diff ? (
-                                        <p className="text-xs text-rose-500">Could not load the diff: {diff.error}</p>
+                                        <p className="text-xs text-danger">Could not load the diff: {diff.error}</p>
                                     ) : diff && 'patch' in diff ? (
                                         <div className="flex flex-col gap-2">
-                                            <div className="flex items-center justify-between text-[11px] font-mono text-ink-mute dark:text-on-dark-mute">
+                                            <div className="flex items-center justify-between text-[11px] font-mono text-mute">
                                                 <span>{diff.patch.filenames.length} files modified</span>
                                             </div>
-                                            <pre className="p-3 rounded bg-zinc-950 text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-zinc-800">
+                                            <pre className="p-3 rounded bg-sunken text-fg font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-line">
                                                 {diff.patch.patch || 'Binary or empty commit patch.'}
                                             </pre>
                                         </div>

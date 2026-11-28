@@ -4,28 +4,18 @@ export type Variant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructi
 export type Size = 'sm' | 'md' | 'lg' | 'icon';
 
 const variants: Record<Variant, string> = {
-    // button-primary-dark: the dominant rounded-rectangle CTA
-    default:
-        'bg-primary text-on-primary hover:opacity-80 dark:bg-on-primary dark:text-primary dark:hover:opacity-80 shadow-sm',
-    secondary:
-        'bg-canvas-soft text-ink hover:bg-hairline/40 dark:bg-primary dark:text-on-primary dark:hover:bg-primary-deep border border-hairline dark:border-hairline-dark',
-    // button-secondary-outline
-    outline:
-        'border border-hairline-dark/60 dark:border-hairline-dark bg-transparent text-ink dark:text-on-dark-mute hover:bg-canvas-soft dark:hover:bg-primary',
-    ghost:
-        'bg-transparent text-ink-mute dark:text-on-dark-mute hover:bg-canvas-soft dark:hover:bg-primary/60 hover:text-ink dark:hover:text-on-primary',
-    destructive:
-        'bg-rose-600 text-white hover:bg-rose-700 dark:bg-rose-600/90 dark:hover:bg-rose-600 shadow-sm',
-    // The one hue accent: teal, the brand's signature. Reserved for the primary
-    // action in a view (Quick Fixes, the main CTA).
-    accent:
-        'bg-teal-mid text-white hover:bg-teal-deep dark:bg-teal-bright dark:text-teal-deep dark:hover:brightness-110 shadow-sm',
+    default: 'bg-accent text-on-accent hover:brightness-110 shadow-[inset_0_1px_0_rgb(255_255_255/0.22)]',
+    secondary: 'bg-surface text-fg border border-line hover:bg-surface-2 hover:border-line-strong',
+    outline: 'border border-line-strong bg-transparent text-fg hover:bg-surface-2',
+    ghost: 'bg-transparent text-mute hover:bg-surface-2 hover:text-fg',
+    destructive: 'bg-danger-solid text-white hover:brightness-110',
+    accent: 'bg-accent-soft text-accent-text border border-accent-line hover:bg-accent/25',
 };
 
 const sizes: Record<Size, string> = {
-    sm: 'h-8 px-2.5 text-xs rounded-md gap-1.5',
-    md: 'h-9 px-3.5 text-sm rounded-md gap-2',
-    lg: 'h-10 px-4 text-sm text-button rounded-md gap-2',
+    sm: 'h-8 px-3 text-xs rounded-md gap-1.5',
+    md: 'h-9 px-3.5 text-sm rounded-lg gap-2',
+    lg: 'h-11 px-5 text-[15px] rounded-lg gap-2',
     icon: 'h-8 w-8 rounded-md p-0 flex items-center justify-center',
 };
 

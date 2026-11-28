@@ -10,7 +10,7 @@ export function ThemeToggle() {
         <button
             type="button"
             onClick={() => setTheme(nextTheme)}
-            className="flex items-center justify-center h-8 px-2.5 rounded-md text-xs font-mono text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary hover:bg-canvas-soft dark:hover:bg-primary-deep border border-hairline dark:border-hairline-dark transition-all active:scale-95 cursor-pointer gap-1.5"
+            className="flex items-center justify-center h-8 px-2.5 rounded-md text-xs font-mono text-mute hover:text-fg hover:bg-surface-2 border border-line transition-all active:scale-95 cursor-pointer gap-1.5"
             title={`Theme: ${theme}. Click to cycle.`}
             aria-label="Toggle theme"
         >

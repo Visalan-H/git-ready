@@ -78,9 +78,9 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
 
     if (error) {
         return (
-            <Card className="w-full max-w-lg p-6 text-center flex flex-col items-center gap-3 border-rose-500/20 bg-rose-500/5">
-                <AlertCircle className="w-6 h-6 text-rose-500" />
-                <p className="text-sm text-rose-600 dark:text-rose-400 font-medium">Failed to load repositories.</p>
+            <Card className="w-full max-w-lg p-6 text-center flex flex-col items-center gap-3 border-danger/20 bg-danger/5">
+                <AlertCircle className="w-6 h-6 text-danger" />
+                <p className="text-sm text-danger font-medium">Failed to load repositories.</p>
                 <Button
                     variant="outline"
                     size="sm"
@@ -98,8 +98,8 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
 
     if (!repos) {
         return (
-            <div className="w-full max-w-lg py-16 flex flex-col items-center justify-center gap-3 text-ink-mute dark:text-on-dark-mute">
-                <Loader2 className="w-5 h-5 animate-spin text-ink-faint dark:text-on-dark-faint" />
+            <div className="w-full max-w-lg py-16 flex flex-col items-center justify-center gap-3 text-mute">
+                <Loader2 className="w-5 h-5 animate-spin text-faint" />
                 <p className="text-xs">Fetching your GitHub repositories...</p>
             </div>
         );
@@ -108,9 +108,9 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
     if (repos.length === 0) {
         return (
             <Card className="w-full max-w-lg p-8 text-center flex flex-col items-center gap-2">
-                <FolderGit2 className="w-8 h-8 text-ink-faint dark:text-on-dark-faint mb-1" />
-                <p className="text-sm font-medium text-ink dark:text-on-primary">No repositories found</p>
-                <p className="text-xs text-ink-mute dark:text-on-dark-mute max-w-xs">
+                <FolderGit2 className="w-8 h-8 text-faint mb-1" />
+                <p className="text-sm font-medium text-fg">No repositories found</p>
+                <p className="text-xs text-mute max-w-xs">
                     Your GitHub account does not appear to have any repositories yet.
                 </p>
             </Card>
@@ -120,16 +120,16 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
     return (
         <div className="w-full max-w-lg flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <div className="flex flex-col gap-1">
-                <h1 className="text-heading-lg text-ink dark:text-on-primary">
+                <h1 className="text-heading-lg text-fg">
                     Select a repository
                 </h1>
-                <p className="text-xs text-ink-mute dark:text-on-dark-mute">
+                <p className="text-xs text-mute">
                     Choose a project to audit, clean up timestamps, and rewrite commit messages.
                 </p>
             </div>
 
             <div className="relative">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-faint dark:text-on-dark-faint" />
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-faint" />
                 <Input
                     type="text"
                     value={query}
@@ -145,10 +145,10 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                 />
             </div>
 
-            <div className="rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel overflow-hidden shadow-sm">
-                <div className="divide-y divide-hairline dark:divide-hairline-dark/60">
+            <div className="rounded-lg border border-line bg-surface overflow-hidden shadow-sm">
+                <div className="divide-y divide-line">
                     {filtered.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-ink-mute dark:text-on-dark-mute">
+                        <div className="py-8 text-center text-xs text-mute">
                             No repositories match "{query}"
                         </div>
                     ) : (
@@ -165,25 +165,25 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                                     onMouseEnter={() => setFocusedIndex(idx)}
                                     className={`w-full text-left px-4 py-3 flex items-center justify-between group transition-colors cursor-pointer ${
                                         isFocused
-                                            ? 'bg-canvas-soft dark:bg-primary-deep'
-                                            : 'hover:bg-canvas-soft/60 dark:hover:bg-primary-deep/60'
+                                            ? 'bg-surface-2'
+                                            : 'hover:bg-surface-2/60'
                                     }`}
                                 >
                                     <div className="flex items-center gap-3 min-w-0">
-                                        <FolderGit2 className="w-4 h-4 text-ink-faint dark:text-on-dark-faint group-hover:text-ink-mute dark:group-hover:text-on-dark-mute shrink-0 transition-colors" />
+                                        <FolderGit2 className="w-4 h-4 text-faint group-hover:text-mute shrink-0 transition-colors" />
                                         <div className="min-w-0 truncate font-mono text-xs">
-                                            <span className="text-ink-mute dark:text-on-dark-mute">{owner} / </span>
-                                            <span className="font-semibold text-ink dark:text-on-primary">
+                                            <span className="text-mute">{owner} / </span>
+                                            <span className="font-semibold text-fg">
                                                 {name}
                                             </span>
                                         </div>
                                         {repo.private && (
-                                            <Lock className="w-3 h-3 text-ink-faint dark:text-on-dark-faint shrink-0" />
+                                            <Lock className="w-3 h-3 text-faint shrink-0" />
                                         )}
                                     </div>
                                     <ArrowRight
-                                        className={`w-3.5 h-3.5 text-ink-faint dark:text-on-dark-faint transition-transform ${
-                                            isFocused ? 'translate-x-0.5 text-ink dark:text-on-primary' : 'opacity-0 group-hover:opacity-100'
+                                        className={`w-3.5 h-3.5 text-faint transition-transform ${
+                                            isFocused ? 'translate-x-0.5 text-fg' : 'opacity-0 group-hover:opacity-100'
                                         }`}
                                     />
                                 </button>
@@ -191,7 +191,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                         })
                     )}
                 </div>
-                <div className="px-3 py-2 bg-canvas-soft dark:bg-primary-deep border-t border-hairline dark:border-hairline-dark/60 flex items-center justify-between gap-3 text-[11px] text-ink-faint dark:text-on-dark-faint">
+                <div className="px-3 py-2 bg-surface-2 border-t border-line flex items-center justify-between gap-3 text-[11px] text-faint">
                     <span className="whitespace-nowrap">
                         {filtered.length} {filtered.length === 1 ? 'repo' : 'repos'}
                     </span>

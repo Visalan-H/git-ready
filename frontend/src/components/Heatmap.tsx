@@ -12,21 +12,13 @@ interface Cell {
 const MAX_WEEKS = 53;
 const MS_PER_DAY = 86_400_000;
 
-// Authentic GitHub Contribution Palette in light and dark
-const SHADES_LIGHT = [
-    'bg-[#ebedf0] border-transparent',
-    'bg-[#9be9a8] border-transparent',
-    'bg-[#40c463] border-transparent',
-    'bg-[#30a14e] border-transparent',
-    'bg-[#216e39] border-transparent',
-];
-
-const SHADES_DARK = [
-    'dark:bg-[#161b22] dark:border-hairline-dark/40',
-    'dark:bg-[#0e4429] dark:border-transparent',
-    'dark:bg-[#006d32] dark:border-transparent',
-    'dark:bg-[#26a641] dark:border-transparent',
-    'dark:bg-[#39d353] dark:border-transparent',
+// Contribution levels on the accent scale, from empty to busiest.
+const SHADES = [
+    'bg-surface-2 border-line',
+    'bg-accent/25 border-transparent',
+    'bg-accent/50 border-transparent',
+    'bg-accent/75 border-transparent',
+    'bg-accent border-transparent',
 ];
 
 function dayToMs(key: string): number {
@@ -90,19 +82,19 @@ function Grid({
     const activeDays = counts.size;
 
     return (
-        <div className="flex flex-col gap-2 p-4 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel">
+        <div className="flex flex-col gap-2 p-4 rounded-lg border border-line bg-surface">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-ink dark:text-on-primary">
+                    <span className="text-sm font-semibold text-fg">
                         {label}
                     </span>
                     {isModified && (
-                        <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                        <span className="text-xs font-medium text-warn">
                             with staged edits
                         </span>
                     )}
                 </div>
-                <span className="text-xs text-ink-faint dark:text-on-dark-faint">
+                <span className="text-xs text-faint">
                     {total} commits · {activeDays} active {activeDays === 1 ? 'day' : 'days'}
                 </span>
             </div>
@@ -118,7 +110,7 @@ function Grid({
                                     title={`${cell.count} ${
                                         cell.count === 1 ? 'commit' : 'commits'
                                     } on ${cell.key}`}
-                                    className={`h-2.5 w-2.5 rounded-[2px] transition-transform hover:scale-125 border ${SHADES_LIGHT[level]} ${SHADES_DARK[level]}`}
+                                    className={`h-2.5 w-2.5 rounded-[2px] transition-transform hover:scale-125 border ${SHADES[level]}`}
                                 />
                             );
                         })}
@@ -141,7 +133,7 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
     const [view, setView] = useState<View>('both');
 
     if (!commits.length) {
-        return <p className="text-xs text-ink-faint dark:text-on-dark-faint">No contribution data to preview.</p>;
+        return <p className="text-xs text-faint">No contribution data to preview.</p>;
     }
 
     const before = bucket(commits, {});
@@ -165,27 +157,27 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
         <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-ink-faint dark:text-on-dark-faint" />
-                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
+                    <Calendar className="w-4 h-4 text-faint" />
+                    <h2 className="section-eyebrow text-mute">
                         Contribution graph
                     </h2>
                 </div>
 
                 <div className="flex items-center gap-4">
                     {/* Legend */}
-                    <div className="flex items-center gap-1.5 text-[10px] text-ink-faint dark:text-on-dark-faint">
+                    <div className="flex items-center gap-1.5 text-[10px] text-faint">
                         <span>Less</span>
                         {[0, 1, 2, 3, 4].map((lvl) => (
                             <span
                                 key={lvl}
-                                className={`h-2 w-2 rounded-[2px] border ${SHADES_LIGHT[lvl]} ${SHADES_DARK[lvl]}`}
+                                className={`h-2 w-2 rounded-[2px] border ${SHADES[lvl]}`}
                             />
                         ))}
                         <span>More</span>
                     </div>
 
                     {/* View Switcher */}
-                    <div className="inline-flex rounded-lg p-0.5 bg-canvas-soft dark:bg-primary-deep border border-hairline dark:border-hairline-dark text-[11px] font-medium">
+                    <div className="inline-flex rounded-lg p-0.5 bg-surface-2 border border-line text-[11px] font-medium">
                         {VIEWS.map(({ id, label }) => (
                             <button
                                 key={id}
@@ -194,8 +186,8 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
                                 aria-pressed={view === id}
                                 className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
                                     view === id
-                                        ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                        : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                                        ? 'bg-fg text-surface font-semibold'
+                                        : 'text-mute hover:text-fg'
                                 }`}
                             >
                                 {label}

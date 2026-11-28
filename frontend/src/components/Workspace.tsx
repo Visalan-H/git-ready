@@ -238,8 +238,8 @@ export function Workspace({
     if (error) {
         return (
             <div className="w-full max-w-4xl mx-auto py-12 px-4 text-center flex flex-col items-center gap-3">
-                <span className="font-mono text-xs font-bold text-rose-500">[error]</span>
-                <p className="text-sm font-medium text-rose-600 dark:text-rose-400">{error}</p>
+                <span className="font-mono text-xs font-bold text-danger">[error]</span>
+                <p className="text-sm font-medium text-danger">{error}</p>
                 <Button variant="outline" size="sm" onClick={load}>
                     Try again
                 </Button>
@@ -250,7 +250,7 @@ export function Workspace({
     if (!audit) {
         return (
             <div className="w-full max-w-4xl mx-auto py-24 px-4 text-center flex flex-col items-center justify-center gap-3">
-                <span className="text-sm font-mono animate-pulse text-ink-mute dark:text-on-dark-mute">
+                <span className="text-sm font-mono animate-pulse text-mute">
                     [ auditing commit history... ]
                 </span>
             </div>
@@ -276,41 +276,41 @@ export function Workspace({
                 onClose={() => setConfirming(false)}
                 maxWidth="md"
                 title={
-                    <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-mono text-sm font-bold">
+                    <div className="flex items-center gap-2 text-danger font-mono text-sm font-bold">
                         <span>[!]</span>
                         <span>Force-Push Confirmation</span>
                     </div>
                 }
             >
                 <div className="flex flex-col gap-4">
-                    <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
-                        This force-pushes branch <span className="font-semibold text-ink dark:text-on-primary font-mono">{audit.branch}</span> to GitHub with {editedCount} staged edits.
+                    <p className="text-xs text-mute leading-relaxed">
+                        This force-pushes branch <span className="font-semibold text-fg font-mono">{audit.branch}</span> to GitHub with {editedCount} staged edits.
                     </p>
                     {losingVerified > 0 && (
-                        <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-ink dark:text-on-primary">
-                            <p className="font-semibold font-mono text-amber-600 dark:text-amber-400">
+                        <div className="p-3 rounded-lg border border-warn/30 bg-warn/5 text-xs text-fg">
+                            <p className="font-semibold font-mono text-warn">
                                 ! {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} will be lost
                             </p>
-                            <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            <p className="mt-0.5 text-mute leading-relaxed">
                                 A rewritten commit is a new commit, and only your own key can sign it. To keep the badges, download the rewrite instead, sign it on your machine, and push it yourself.
                             </p>
                         </div>
                     )}
                     {refreshesContributors && (
-                        <div className="p-3 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas-soft dark:bg-primary-panel text-xs text-ink dark:text-on-primary">
+                        <div className="p-3 rounded-lg border border-line bg-surface-2 text-xs text-fg">
                             <p className="font-semibold font-mono">
                                 Renames <span className="font-mono">{audit.branch}</span> and back
                             </p>
-                            <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                            <p className="mt-0.5 text-mute leading-relaxed">
                                 GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames the branch and straight back, so the AI co-authors drop off the list. Open pull requests and branch rules follow the branch both ways.
                             </p>
                         </div>
                     )}
-                    <div className="p-3 rounded-lg border border-teal-mid/30 bg-teal-mid/5 text-xs text-ink dark:text-on-primary">
-                        <p className="font-semibold font-mono text-teal-mid dark:text-teal-bright">
+                    <div className="p-3 rounded-lg border border-accent-text/30 bg-accent-text/5 text-xs text-fg">
+                        <p className="font-semibold font-mono text-accent-text">
                             ✓ Safety net enabled
                         </p>
-                        <p className="mt-0.5 text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                        <p className="mt-0.5 text-mute leading-relaxed">
                             A restore point is cut in the exact same push, so you can roll back anytime with 1-click.
                         </p>
                     </div>
@@ -326,13 +326,13 @@ export function Workspace({
             </Modal>
 
             {/* Sub-header status strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline dark:border-hairline-dark pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
                 <div className="flex items-center gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-canvas-soft px-2.5 py-1 font-mono text-xs font-semibold text-ink dark:bg-primary-raised dark:text-on-primary">
-                        <span className="text-ink-faint dark:text-on-dark-faint text-[10px]">branch:</span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1 font-mono text-xs font-semibold text-fg">
+                        <span className="text-faint text-[10px]">branch:</span>
                         <span>{audit.branch}</span>
                     </span>
-                    <span className="text-ink-mute dark:text-on-dark-mute text-xs">
+                    <span className="text-mute text-xs">
                         {audit.commits.length} commits
                     </span>
                 </div>
@@ -341,14 +341,14 @@ export function Workspace({
                     the labels wrap onto two lines inside their pills — four full-length
                     labels don't fit a 390px screen any other way without truncating. */}
                 <div className="max-w-full overflow-x-auto no-scrollbar">
-                    <div className="inline-flex rounded-lg p-1 bg-canvas-soft dark:bg-primary-deep border border-hairline dark:border-hairline-dark text-xs font-medium">
+                    <div className="inline-flex rounded-lg p-1 bg-surface-2 border border-line text-xs font-medium">
                         <button
                             type="button"
                             onClick={() => setActiveTab('commits')}
                             className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
                                 activeTab === 'commits'
-                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                                    ? 'bg-fg text-surface font-semibold'
+                                    : 'text-mute hover:text-fg'
                             }`}
                         >
                             <span>Commits ({audit.commits.length})</span>
@@ -359,8 +359,8 @@ export function Workspace({
                             onClick={() => setActiveTab('restore')}
                             className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
                                 activeTab === 'restore'
-                                    ? 'bg-ink text-canvas dark:bg-on-primary dark:text-primary font-semibold'
-                                    : 'text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary'
+                                    ? 'bg-fg text-surface font-semibold'
+                                    : 'text-mute hover:text-fg'
                             }`}
                         >
                             <span>Backups</span>
@@ -374,8 +374,8 @@ export function Workspace({
                 <div
                     className={`p-4 rounded-lg border flex items-center gap-3 text-xs ${
                         event.type === 'failed'
-                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
-                            : 'bg-canvas-soft dark:bg-primary-panel border-hairline dark:border-hairline-dark text-ink dark:text-on-dark-mute'
+                            ? 'bg-danger/10 border-danger/30 text-danger'
+                            : 'bg-surface-2 border-line text-fg'
                     }`}
                 >
                     <span className="font-mono font-bold text-xs">
@@ -386,7 +386,7 @@ export function Workspace({
                         <button
                             type="button"
                             onClick={() => setEvent(null)}
-                            className="ml-auto text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                            className="ml-auto text-faint hover:text-fg cursor-pointer"
                             aria-label="Dismiss"
                         >
                             ✕
@@ -397,35 +397,35 @@ export function Workspace({
 
             {/* Contributors cache notice */}
             {staleContributors && !running && (
-                <div className="p-4 rounded-lg border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row items-start justify-between gap-3 text-xs">
+                <div className="p-4 rounded-lg border border-warn/30 bg-warn/5 flex flex-col sm:flex-row items-start justify-between gap-3 text-xs">
                     <div className="flex flex-col gap-1">
                         {staleContributors.kind === 'stuck' ? (
                             <>
-                                <p className="font-semibold text-rose-600 dark:text-rose-400">
+                                <p className="font-semibold text-danger">
                                     Your default branch needs its name back
                                 </p>
-                                <p className="text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                                <p className="text-mute leading-relaxed">
                                     The push went through. To rebuild the contributors list, GitReady renamed{' '}
-                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{audit.branch}</span> to{' '}
-                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{staleContributors.branch}</span>,
+                                    <span className="font-mono font-semibold text-fg">{audit.branch}</span> to{' '}
+                                    <span className="font-mono font-semibold text-fg">{staleContributors.branch}</span>,
                                     but GitHub refused to rename it back. Rename it to{' '}
-                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{audit.branch}</span> on
+                                    <span className="font-mono font-semibold text-fg">{audit.branch}</span> on
                                     GitHub now. That rename also finishes clearing the list.
                                 </p>
                             </>
                         ) : (
                             <>
-                                <p className="font-semibold text-ink dark:text-on-primary">
+                                <p className="font-semibold text-fg">
                                     One more step to clear the contributors list
                                 </p>
-                                <p className="text-ink-mute dark:text-on-dark-mute leading-relaxed">
+                                <p className="text-mute leading-relaxed">
                                     {staleContributors.kind === 'download'
                                         ? 'Once you push this history, GitHub will still show the AI co-authors, because it caches the contributors list.'
                                         : 'The AI co-authors are gone from your commits, but GitHub caches the contributors list and still shows them.'}{' '}
                                     {staleContributors.kind === 'forbidden' &&
                                         'GitReady could not rename the branch for you, because renaming the default branch takes admin rights on the repo. '}
                                     The list only rebuilds when the default branch is renamed. Rename{' '}
-                                    <span className="font-mono font-semibold text-ink dark:text-on-primary">{audit.branch}</span>{' '}
+                                    <span className="font-mono font-semibold text-fg">{audit.branch}</span>{' '}
                                     to anything else, then rename it straight back.
                                 </p>
                             </>
@@ -444,7 +444,7 @@ export function Workspace({
                         <button
                             type="button"
                             onClick={() => setStaleContributors(null)}
-                            className="text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                            className="text-faint hover:text-fg cursor-pointer"
                             aria-label="Dismiss"
                         >
                             ✕
@@ -455,12 +455,12 @@ export function Workspace({
 
             {/* Downloads Notification Box */}
             {downloads && !running && (
-                <div className="p-4 rounded-lg border border-teal-mid/30 dark:border-teal-bright/20 bg-teal-bright/[0.04] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                <div className="p-4 rounded-lg border border-accent-text/30 bg-accent-text/[0.04] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                     <div>
-                        <p className="font-semibold text-ink dark:text-on-primary">
+                        <p className="font-semibold text-fg">
                             Rewritten History Ready for Download
                         </p>
-                        <p className="text-ink-mute dark:text-on-dark-mute">
+                        <p className="text-mute">
                             GitHub was untouched. You can test and push this bundle locally.
                         </p>
                     </div>
@@ -502,19 +502,19 @@ export function Workspace({
                             type="button"
                             onClick={() => setMobileAuditOpen((open) => !open)}
                             aria-expanded={mobileAuditOpen}
-                            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel cursor-pointer"
+                            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-line bg-surface cursor-pointer"
                         >
                             <span className="flex items-center gap-2 text-xs">
-                                <span className="font-semibold text-ink dark:text-on-primary">Review & fix</span>
+                                <span className="font-semibold text-fg">Review & fix</span>
                                 {audit.findings.length > 0 ? (
-                                    <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                    <span className="text-warn font-medium">
                                         {audit.findings.reduce((sum, f) => sum + f.count, 0)} issues
                                     </span>
                                 ) : (
-                                    <span className="text-teal-mid dark:text-teal-bright font-medium">clean</span>
+                                    <span className="text-accent-text font-medium">clean</span>
                                 )}
                             </span>
-                            <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
+                            <span className="text-[11px] text-faint">
                                 {mobileAuditOpen ? 'hide ▲' : 'review ▼'}
                             </span>
                         </button>
@@ -543,10 +543,10 @@ export function Workspace({
                     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] gap-6 items-start">
                         <div className="flex flex-col gap-2 min-w-0">
                             <div className="flex h-5 items-center justify-between">
-                                <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
+                                <h2 className="section-eyebrow text-mute">
                                     Commit log
                                     {finding && (
-                                        <span className="ml-1.5 font-normal normal-case tracking-normal text-ink-faint dark:text-on-dark-faint">
+                                        <span className="ml-1.5 font-normal normal-case tracking-normal text-faint">
                                             · {finding.title}
                                         </span>
                                     )}
@@ -556,12 +556,12 @@ export function Workspace({
                                         <button
                                             type="button"
                                             onClick={toggleSelectAll}
-                                            className="text-xs text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary cursor-pointer"
+                                            className="text-xs text-faint hover:text-fg cursor-pointer"
                                         >
                                             {allSelected ? 'Clear' : 'Select all'}
                                         </button>
                                     )}
-                                    <span className="text-xs tabular-nums text-ink-faint dark:text-on-dark-faint">
+                                    <span className="text-xs tabular-nums text-faint">
                                         {shown.length} {shown.length === 1 ? 'commit' : 'commits'}
                                     </span>
                                 </div>
@@ -606,7 +606,7 @@ export function Workspace({
 
                             <div className="flex flex-col gap-2">
                                 <div className="flex h-5 items-center justify-between">
-                                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
+                                    <h2 className="section-eyebrow text-mute">
                                         Quick fixes
                                     </h2>
                                 </div>
@@ -625,12 +625,12 @@ export function Workspace({
 
                     {/* Contribution graph is a wide, occasional-use preview — full width and
                         collapsed by default so it never crowds the working columns. */}
-                    <div className="border-t border-hairline dark:border-hairline-dark pt-4">
+                    <div className="border-t border-line pt-4">
                         <button
                             type="button"
                             onClick={() => setShowGraph((open) => !open)}
                             aria-expanded={showGraph}
-                            className="flex items-center gap-2 text-xs font-medium text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary cursor-pointer"
+                            className="flex items-center gap-2 text-xs font-medium text-mute hover:text-fg cursor-pointer"
                         >
                             <span>{showGraph ? '▾' : '▸'}</span>
                             <span>Contribution preview</span>
@@ -666,9 +666,9 @@ export function Workspace({
             {/* Bottom Sticky Action Dock */}
             {editedCount > 0 && (
                 <div className="fixed bottom-6 inset-x-0 z-40 flex justify-center px-4 animate-in slide-in-from-bottom-4 duration-200">
-                    <div className="flex items-center gap-3 px-4 py-2 rounded-xl bg-primary dark:bg-primary-raised text-on-primary border border-hairline-strong/60 shadow-lg backdrop-blur-md">
+                    <div className="flex items-center gap-3 px-4 py-2 rounded-xl bg-surface text-fg border border-line-strong/60 shadow-lg backdrop-blur-md">
                         <div className="flex items-center gap-2 pr-3 border-r border-white/15">
-                            <span className="font-mono text-xs font-semibold text-amber-400 tabular-nums">
+                            <span className="font-mono text-xs font-semibold text-warn tabular-nums">
                                 {editedCount} staged {editedCount === 1 ? 'change' : 'changes'}
                             </span>
                         </div>
@@ -676,7 +676,7 @@ export function Workspace({
                         <button
                             type="button"
                             onClick={() => setShowDiffModal(true)}
-                            className="text-xs text-on-dark-mute hover:text-on-primary underline decoration-white/30 underline-offset-2 transition-colors cursor-pointer"
+                            className="text-xs text-mute hover:text-fg underline decoration-white/30 underline-offset-2 transition-colors cursor-pointer"
                         >
                             Review diff
                         </button>
@@ -685,7 +685,7 @@ export function Workspace({
                             type="button"
                             disabled={running || suggesting}
                             onClick={download}
-                            className="text-xs text-on-dark-mute hover:text-on-primary transition-colors cursor-pointer disabled:opacity-40"
+                            className="text-xs text-mute hover:text-fg transition-colors cursor-pointer disabled:opacity-40"
                         >
                             Download zip
                         </button>
