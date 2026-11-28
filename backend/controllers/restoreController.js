@@ -1,5 +1,6 @@
 const { getRepo } = require('../services/github');
 const { listBackups, dispatchRestore, streamUrl } = require('../services/worker');
+const { githubFailure, workerFailure } = require('../utils/upstream');
 
 /**
  * Every restore point the worker has ever cut for this repository.
@@ -14,7 +15,7 @@ async function getBackups(req, res) {
         res.json(await listBackups(req.user.accessToken, { owner, repo }));
     } catch (err) {
         console.error('Failed to list restore points:', err.message);
-        relay(err, res);
+        workerFailure(err, res, 'Could not read restore points');
     }
 }
 
@@ -33,47 +34,37 @@ async function startRestore(req, res) {
         return res.status(400).json({ error: 'backupRef is required' });
     }
 
+    let meta;
+
     try {
-        const meta = await getRepo(req.user.accessToken, owner, repo);
+        meta = await getRepo(req.user.accessToken, owner, repo);
+    } catch (err) {
+        console.error('Failed to read the repository:', err.message);
+        return githubFailure(err, res);
+    }
 
-        // PRD 4.4: owned repos only. Force-pushing a repo the user only collaborates on
-        // rewrites history other people have already pulled.
-        if (meta.owner.toLowerCase() !== req.user.username.toLowerCase()) {
-            return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
-        }
+    // PRD 4.4: owned repos only. Force-pushing a repo the user only collaborates on
+    // rewrites history other people have already pulled.
+    if (meta.owner.toLowerCase() !== req.user.username.toLowerCase()) {
+        return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
+    }
 
-        const job = await dispatchRestore(req.user.accessToken, {
+    let job;
+
+    try {
+        job = await dispatchRestore(req.user.accessToken, {
             owner,
             repo,
             branch: branch || meta.default_branch,
             sizeKb: meta.sizeKb,
             backupRef,
         });
-
-        res.status(202).json({ jobId: job.jobId, streamUrl: streamUrl(job) });
     } catch (err) {
         console.error('Failed to start restore:', err.message);
-        relay(err, res);
-    }
-}
-
-/** The upstream status if it means something to the user, 502 otherwise. */
-function relay(err, res) {
-    const status = err.response?.status;
-
-    if (status === 401) {
-        return res.status(401).json({ error: 'GitHub token is no longer valid' });
+        return workerFailure(err, res, 'Could not start the restore');
     }
 
-    if (status === 404) {
-        return res.status(404).json({ error: 'Repository or branch not found' });
-    }
-
-    if (status === 400 || status === 413) {
-        return res.status(status).json({ error: err.response.data?.error });
-    }
-
-    res.status(502).json({ error: 'Could not reach the rewrite worker' });
+    res.status(202).json({ jobId: job.jobId, streamUrl: streamUrl(job) });
 }
 
 module.exports = { getBackups, startRestore };

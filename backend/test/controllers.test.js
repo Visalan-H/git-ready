@@ -98,7 +98,7 @@ test.each([
 test.each([
     [401, 401, 'GitHub token is no longer valid'],
     [404, 404, 'Repository or branch not found'],
-    [500, 502, 'Could not start the rewrite'],
+    [500, 502, 'Could not reach GitHub'],
 ])('a GitHub %i on rewrite becomes %i', async (upstream, status, error) => {
     const { startRewrite } = rewriteController(
         github({ getRepo: async () => Promise.reject(httpError(upstream)) }),
@@ -141,6 +141,24 @@ test.each([
     expect(dispatched).toBe(false);
 });
 
+test.each([
+    ['rewrite', () => rewriteController, 'startRewrite', 'dispatchRewrite', { edits: {} }],
+    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/x-1' }],
+])('a worker 400, 401 or 404 on a %s is a 502, never a GitHub or user error', async (_, controller, handler, dispatch, body) => {
+    for (const status of [400, 401, 404]) {
+        const ctl = controller()(
+            github(),
+            worker({ [dispatch]: async () => Promise.reject(httpError(status, { error: 'worker said no' })) }),
+        );
+        const res = fakeRes();
+
+        await ctl[handler](req({ body }), res);
+
+        expect(res.statusCode).toBe(502);
+        expect(res.body.error).not.toContain('worker said no');
+    }
+});
+
 // --- restore ------------------------------------------------------------------
 
 function restoreController(gh = github(), wk = worker()) {
@@ -176,19 +194,6 @@ test('a restore answers 202 against the default branch', async () => {
     expect(sent[0]).toMatchObject({ branch: 'trunk', backupRef: 'refs/backup/trunk-1', sizeKb: 42 });
 });
 
-test("the worker's 400 on a bad ref is passed through, not hidden as a 502", async () => {
-    const { startRestore } = restoreController(
-        github(),
-        worker({ dispatchRestore: async () => Promise.reject(httpError(400, { error: 'Invalid job' })) }),
-    );
-    const res = fakeRes();
-
-    await startRestore(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
-
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toBe('Invalid job');
-});
-
 test('listing restore points returns what the worker found', async () => {
     const backups = [{ ref: 'refs/backup/trunk-1' }];
     const { getBackups } = restoreController(github(), worker({ listBackups: async () => backups }));
@@ -196,6 +201,17 @@ test('listing restore points returns what the worker found', async () => {
 
     await getBackups(req(), res);
     expect(res.body).toEqual(backups);
+});
+
+test('a worker 401 on listing is a 502, not a GitHub token error', async () => {
+    const { getBackups } = restoreController(
+        github(),
+        worker({ listBackups: async () => Promise.reject(httpError(401)) }),
+    );
+    const res = fakeRes();
+
+    await getBackups(req(), res);
+    expect(res.statusCode).toBe(502);
 });
 
 test('an unreachable worker on listing is a 502', async () => {
