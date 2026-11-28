@@ -92,14 +92,6 @@ export function Workspace({
     useEffect(load, [load]);
 
     useEffect(() => {
-        setEdits({});
-        setSelected(null);
-        setEvent(null);
-        setDownloads(null);
-        setStaleContributors(null);
-    }, [repo.full_name]);
-
-    useEffect(() => {
         onEditedCountChange?.(editedCount);
     }, [editedCount, onEditedCountChange]);
 
