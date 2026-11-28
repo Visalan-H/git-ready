@@ -127,7 +127,7 @@ cd worker && bun install
 cp .env.example .env    # WORKER_SHARED_SECRET (same value as the API's), FRONTEND_URL
 bun run dev
 
-# frontend
+# frontend — deploys to Vercel; vercel.json serves index.html on every path
 cd frontend && bun install
 echo "VITE_API_URL=http://localhost:3000" > .env
 bun run dev
