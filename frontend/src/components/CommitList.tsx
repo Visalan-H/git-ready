@@ -40,7 +40,7 @@ const SQUASH_BLOCKED: Record<SquashBlock, string> = {
 };
 
 function diffTone(line: string): string {
-    if (line.startsWith('+++') || line.startsWith('---')) return 'text-mute';
+    if (/^(\+\+\+|---) (a\/|b\/|\/dev\/null)/.test(line)) return 'text-mute';
     if (line.startsWith('+')) return 'text-add';
     if (line.startsWith('-')) return 'text-del';
     if (line.startsWith('@@')) return 'text-accent-text';
