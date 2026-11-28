@@ -421,7 +421,7 @@ Runs on load over the last 50 commits of the default branch. Findings are ranked
 | Check | Data source |
 |---|---|
 | Author email not linked to the account | `GET /user/emails` ∩ commit author emails |
-| Vague messages | Message matches `wip`/`fix`/`update`/`asdf`-class patterns |
+| Vague messages | Every word of the subject is filler like `wip`, `fix`, `tweak`, `stuff` or `typo`, in any case or punctuation. One real word, in any language, makes it precise |
 | Web-editor defaults | Message matches `Update <filename>` |
 | Off-hours clustering | Author date hour ∈ 01:00–05:00, local offset — **clone only** |
 | Inconsistent author name | Distinct `commit.author.name` values |
