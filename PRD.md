@@ -222,14 +222,16 @@ The alternative — a GitHub App — grants per-repository access with 8-hour to
      POST github.com/login/oauth/access_token          ← needs client secret
      GET  api.github.com/user                          ← profile
      upsert User { githubId, username, encrypt(access_token) }
-     jwt.sign({ userId }) → httpOnly cookie (7d)
+     jwt.sign({ userId, sessionVersion }) → httpOnly cookie (7d)
      302 → FRONTEND_URL/dashboard
 
 3. GET /api/auth/me
-     JWT → User → public profile fields. Never the token.
+     JWT → User, sessionVersion must match → public profile fields. Never the token.
 
 4. POST /api/auth/logout
-     clear cookie only — ends the browser session, the stored token survives
+     DELETE /applications/{client_id}/token at GitHub   ← best effort
+     bump User.sessionVersion                          ← every session ends
+     clear cookie
 
 5. POST /api/auth/disconnect
      DELETE /applications/{client_id}/token at GitHub   ← first: see §3.2
@@ -247,7 +249,7 @@ The alternative — a GitHub App — grants per-repository access with 8-hour to
 | In transit to git | Via an `http.<url>.extraHeader` config passed through the environment, never in the remote URL and never in `.git/config` (§4.3) |
 | Browser | Holds a JWT session cookie: httpOnly, `SameSite=None; Secure` in production, 7d |
 | Revocation | `disconnect` calls `DELETE /applications/{client_id}/token` at GitHub first, authenticated with **HTTP Basic** (client_id / client_secret); only once that succeeds does it delete the User record. Revoke-then-delete, not the other way: a record whose token failed to revoke can be retried, a deleted record holding a live credential cannot |
-| `logout` vs `disconnect` | `logout` ends the browser session only — clears the JWT cookie, leaves the stored token untouched, because a session ending is not a statement that GitHub access should end. `disconnect` is the deliberate version: revoke, then delete |
+| `logout` vs `disconnect` | `logout` revokes the token at GitHub, bumps `sessionVersion` so every session on the account ends, and clears the cookie. The revoke is best effort: a GitHub failure must not trap the user in a session they asked to leave. The account record survives, and signing in again mints a fresh token. Revoking here costs nothing, because the next sign-in replaces the token anyway, and it means a stolen database row from a logged-out user is a dead credential. `disconnect` is the deliberate version: revoke, then delete the account. Deleting the record also ends every session, because each one then finds no user and gets a 403 |
 
 The token is deliberately never put in the redirect URL — it would land in browser history, the Referer header, and any proxy log along the way.
 

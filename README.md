@@ -57,7 +57,7 @@ Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 - **Head-moved detection.** If you pushed from your laptop while the tab sat open, the rewrite is rejected — Git-Ready pushes with `--force-with-lease`, so GitHub itself verifies your branch hasn't moved. It isn't a hopeful re-read that a race could slip through.
 - **Your file contents are never touched.** Only messages, authors, and dates are rebuilt; every commit keeps its original tree, so a rewrite provably cannot change a single line of your code.
 - **Protected branches are respected.** It'll tell you the branch is protected. It will never offer to turn the rule off.
-- **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends the session. **Disconnect GitHub** goes further — it revokes the token at GitHub and deletes your account, so Git-Ready keeps no way to act on your behalf.
+- **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends every session on your account and revokes the token at GitHub; signing in again mints a new one. **Disconnect GitHub** goes further: it also deletes your account, so Git-Ready keeps no way to act on your behalf.
 - **Restore points live in your repo, not ours.** The only thing Git-Ready stores about you is your GitHub account record and the encrypted token needed to act on your behalf. No commit content, no history, no analytics.
 
 ## What it won't do
