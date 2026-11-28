@@ -32,8 +32,11 @@ function loadEnv() {
         }
 
         // CORS compares origins exactly, and a browser origin never ends in a slash.
-        if (process.env.FRONTEND_URL.endsWith('/')) {
-            throw new Error('FRONTEND_URL must not end with a slash');
+        // The worker URL gets paths appended, and a double slash routes nowhere.
+        for (const key of ['FRONTEND_URL', 'WORKER_URL']) {
+            if (process.env[key].endsWith('/')) {
+                throw new Error(`${key} must not end with a slash`);
+            }
         }
     }
 }

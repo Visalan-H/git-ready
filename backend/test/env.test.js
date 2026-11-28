@@ -32,3 +32,8 @@ test('production refuses a frontend origin with a trailing slash, which CORS wou
     production({ FRONTEND_URL: 'https://app.example.com/' });
     expect(() => loadEnv()).toThrow('FRONTEND_URL');
 });
+
+test('production refuses a worker url with a trailing slash, which would build // paths', () => {
+    production({ WORKER_URL: 'https://jobs.example.com/' });
+    expect(() => loadEnv()).toThrow('WORKER_URL');
+});
