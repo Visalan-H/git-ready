@@ -5,7 +5,7 @@ Static mocks for the frontend redesign. Open `full.html?t=<theme>&p=<page>` in a
 - Themes: `railway` (default), `navy`, `paper`, `paint`
 - Pages: `landing`, `picker`, `workspace`, `push`
 
-`screens/` holds a rendered screenshot of every theme and page, plus `references.png`, the nine sites we compared.
+`screens/` holds a rendered screenshot of every theme and page, plus `references.png`, the nine sites we compared. `screens/app/` holds screenshots of the built app on `feat/ui-redesign`: every screen in dark and light, at 1440 and 390 px wide.
 
 ## Decided
 
