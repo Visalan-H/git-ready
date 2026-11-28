@@ -12,7 +12,6 @@ import {
 import { afterPush, describeJob, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
 import { removesAiCoAuthors } from '../lib/trailers';
 import { mergeEdit } from '../lib/edits';
-import { useLatest } from '../hooks/useLatest';
 import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
 import { BulkToolbar } from './BulkToolbar';
@@ -36,7 +35,10 @@ export function Workspace({
     onRunningChange?: (running: boolean) => void;
 }) {
     const [audit, setAudit] = useState<Audit | null>(null);
-    const latestAudit = useLatest(audit);
+    // The history as of now, for async callers. Set together with the state rather
+    // than after the next render, so a suggestion landing in between cannot see the
+    // history a push just replaced.
+    const latestAudit = useRef<Audit | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
     const [edits, setEdits] = useState<Edits>({});
@@ -83,9 +85,14 @@ export function Workspace({
 
     const load = useCallback(() => {
         setError(null);
-        setAudit(null);
+        const show = (next: Audit | null) => {
+            latestAudit.current = next;
+            setAudit(next);
+        };
+
+        show(null);
         fetchAudit(repo.full_name)
-            .then(setAudit)
+            .then(show)
             .catch((err) => setError(apiError(err)));
     }, [repo.full_name]);
 
