@@ -1,6 +1,6 @@
 # Oracle's Always Free Ampere A1 is arm64 (PRD 2.1). Cross-building from an x86 dev
 # box needs `--platform linux/arm64`; building on the instance itself needs nothing.
-FROM oven/bun:1-alpine
+FROM oven/bun:1.3.5-alpine
 
 # git is the entire point of this container. ca-certificates so the HTTPS clone can
 # verify github.com. zip packages download-mode rewrites.

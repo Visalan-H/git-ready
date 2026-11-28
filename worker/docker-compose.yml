@@ -2,7 +2,7 @@ name: gitready
 
 services:
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     # Oracle only: it needs a public IP with 80 and 443 open. The tunnel below
     # replaces it on a host without one.
@@ -23,7 +23,7 @@ services:
         condition: service_healthy
 
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
     # For a host with no public IP, such as the Azure VM. The tunnel dials out to
     # Cloudflare, which terminates TLS for jobs.visalan.me and forwards to
