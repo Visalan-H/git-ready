@@ -1,7 +1,18 @@
-import type { User } from '../lib/auth';
+import { startLogin, type User } from '../lib/auth';
 import type { Repo } from '../lib/github';
 import { ThemeToggle } from './ui/theme-toggle';
 import { Badge } from './ui/badge';
+
+export function Logo({ size = 20 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" className="shrink-0">
+            <circle cx="5" cy="4.5" r="2.4" className="fill-accent-text" />
+            <circle cx="5" cy="15.5" r="2.4" className="fill-fg" />
+            <circle cx="15" cy="10" r="2.4" className="fill-fg" />
+            <path d="M5 7v6M5 8.5c0 1.6 3.6 1.5 7.6 1.5" strokeWidth="1.5" fill="none" className="stroke-fg" />
+        </svg>
+    );
+}
 
 export function Navbar({
     user,
@@ -16,74 +27,93 @@ export function Navbar({
     onSwitchRepo: () => void;
     onLogout: () => void;
 }) {
+    if (!user) {
+        return (
+            <header className="mx-auto flex h-16 w-full max-w-[1100px] items-center justify-between gap-4 px-5 text-sm sm:px-8">
+                <span className="flex items-center gap-2.5 text-[17px] font-semibold">
+                    <Logo />
+                    GitReady
+                </span>
+                <nav aria-label="Page sections" className="hidden items-center gap-8 text-mute md:flex">
+                    <a href="#how" className="hover:text-fg">How it works</a>
+                    <a href="#fix" className="hover:text-fg">Fix</a>
+                    <a href="#safety" className="hover:text-fg">Safety</a>
+                </nav>
+                <div className="flex items-center gap-3">
+                    <ThemeToggle />
+                    <button
+                        type="button"
+                        onClick={startLogin}
+                        className="cursor-pointer rounded-md px-2 py-1 font-medium hover:bg-surface-2"
+                    >
+                        Sign in
+                    </button>
+                </div>
+            </header>
+        );
+    }
+
+    const [owner, name] = repo ? repo.full_name.split('/') : [];
+
     return (
-        <header className="sticky top-0 z-40 w-full border-b border-line bg-surface/80 backdrop-blur-md">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:h-14 sm:py-0 flex flex-wrap items-center gap-x-4 gap-y-2 sm:flex-nowrap sm:justify-between">
-                {/* Brand */}
+        <header className="sticky top-0 z-40 w-full border-b border-line bg-bg/85 backdrop-blur-md">
+            <div className="flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-[13.5px] sm:flex-nowrap sm:px-5 sm:py-0">
                 <button
                     type="button"
                     onClick={onSwitchRepo}
-                    className="font-display text-base font-semibold tracking-tight text-fg select-none cursor-pointer"
-                    aria-label="gitready home"
+                    className="flex cursor-pointer items-center gap-2 rounded-md py-1 font-semibold"
+                    aria-label="GitReady home"
                 >
-                    gitready
+                    <Logo size={18} />
+                    {!repo && <span>GitReady</span>}
                 </button>
 
-                {/* Repo info — its own full-width row on mobile so it can't collide with
-                    the controls on the right; back to inline, sharing row 1, at sm+. */}
                 {repo && (
-                    <div className="order-3 sm:order-none basis-full sm:basis-auto flex items-center gap-2 sm:pl-2 sm:border-l border-line text-xs min-w-0">
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-2 border border-line font-mono text-fg min-w-0 flex-1 sm:flex-none sm:max-w-xs truncate">
-                            <span className="text-faint text-[10px] select-none">repo:</span>
-                            <span className="truncate">{repo.full_name}</span>
-                        </div>
+                    <div className="order-3 flex min-w-0 basis-full items-center gap-2 sm:order-none sm:basis-auto">
+                        <span className="text-faint" aria-hidden="true">/</span>
+                        <span className="truncate text-mute">{owner}</span>
+                        <span className="text-faint" aria-hidden="true">/</span>
+                        <b className="truncate font-semibold">{name}</b>
                         <button
                             type="button"
                             onClick={onSwitchRepo}
-                            className="shrink-0 text-xs text-mute hover:text-fg underline decoration-faint underline-offset-2 transition-colors cursor-pointer"
+                            className="ml-1 shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 text-xs text-mute hover:border-line-strong hover:text-fg"
                         >
-                            switch
+                            Switch repo
                         </button>
                     </div>
                 )}
 
-                {/* Right controls */}
-                <div className="order-2 sm:order-none ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
+                <div className="order-2 ml-auto flex shrink-0 items-center gap-2 sm:order-none sm:gap-3">
                     {editedCount > 0 && (
-                        <Badge variant="warning">
+                        <Badge variant="purple">
                             <span className="font-mono">{editedCount}</span> staged {editedCount === 1 ? 'edit' : 'edits'}
                         </Badge>
                     )}
 
                     <ThemeToggle />
 
-                    {user && (
-                        <div className="flex items-center gap-2 pl-2 border-l border-line">
-                            {user.avatarUrl ? (
-                                <img
-                                    src={user.avatarUrl}
-                                    alt={user.username}
-                                    className="w-6 h-6 rounded-full ring-1 ring-line object-cover"
-                                />
-                            ) : (
-                                <div className="w-6 h-6 rounded-full bg-surface-2 flex items-center justify-center text-[10px] font-mono">
-                                    {user.username.slice(0, 2).toUpperCase()}
-                                </div>
-                            )}
-                            <span className="text-xs text-mute font-mono hidden md:inline">
-                                {user.username}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={onLogout}
-                                className="text-xs text-faint hover:text-fg px-1.5 py-1 rounded-md hover:bg-surface-2 transition-colors cursor-pointer"
-                                title="Sign out"
-                                aria-label="Sign out"
-                            >
-                                sign out
-                            </button>
-                        </div>
-                    )}
+                    <div className="flex items-center gap-2 border-l border-line pl-3">
+                        {user.avatarUrl ? (
+                            <img
+                                src={user.avatarUrl}
+                                alt=""
+                                className="h-6 w-6 rounded-full object-cover ring-1 ring-line"
+                            />
+                        ) : (
+                            <div aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[10px] font-mono text-on-accent">
+                                {user.username.slice(0, 2).toUpperCase()}
+                            </div>
+                        )}
+                        <span className="sr-only font-mono text-xs text-mute md:not-sr-only">{user.username}</span>
+                        <button
+                            type="button"
+                            onClick={onLogout}
+                            className="cursor-pointer rounded-md px-1.5 py-1 text-xs text-mute hover:bg-surface-2 hover:text-fg"
+                        >
+                            Sign out
+                        </button>
+                    </div>
                 </div>
             </div>
         </header>
