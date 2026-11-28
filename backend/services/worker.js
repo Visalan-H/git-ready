@@ -17,7 +17,10 @@ function client() {
  *
  * @returns { jobId, jobToken }
  */
-async function dispatchRewrite(storedToken, { owner, repo, branch, sizeKb, edits, output }) {
+async function dispatchRewrite(
+    storedToken,
+    { owner, repo, branch, sizeKb, edits, output, refreshContributors },
+) {
     const { data } = await client().post('/jobs', {
         owner,
         repo,
@@ -25,6 +28,7 @@ async function dispatchRewrite(storedToken, { owner, repo, branch, sizeKb, edits
         sizeKb,
         edits,
         output,
+        refreshContributors,
         token: decrypt(storedToken),
     });
 

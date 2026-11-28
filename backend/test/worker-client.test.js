@@ -29,6 +29,7 @@ test('a rewrite goes to /jobs with the decrypted token and the shared secret', a
         sizeKb: 10,
         edits,
         output: 'push',
+        refreshContributors: true,
     });
 
     expect(job).toEqual({ jobId: 'j1', jobToken: 't1' });
@@ -40,6 +41,7 @@ test('a rewrite goes to /jobs with the decrypted token and the shared secret', a
         sizeKb: 10,
         edits,
         output: 'push',
+        refreshContributors: true,
         token: 'gho_plain_token',
     });
     expect(posts[0].config.baseURL).toBe('http://worker.test');
