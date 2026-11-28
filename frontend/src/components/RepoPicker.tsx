@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { listRepos, type Repo } from '../lib/github';
 import {
     Search,
@@ -49,28 +49,26 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
     const pageStart = page * PAGE_SIZE;
     const visible = filtered.slice(pageStart, pageStart + PAGE_SIZE);
 
-    useEffect(() => {
-        function handleKey(e: KeyboardEvent) {
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setFocusedIndex((prev) => Math.min(prev + 1, filtered.length - 1));
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setFocusedIndex((prev) => Math.max(prev - 1, 0));
-            } else if (e.key === 'Enter' && filtered[focusedIndex]) {
-                e.preventDefault();
-                onSelect(filtered[focusedIndex]);
-            } else if (e.key === 'PageDown') {
-                e.preventDefault();
-                setFocusedIndex((prev) => Math.min(prev + PAGE_SIZE, filtered.length - 1));
-            } else if (e.key === 'PageUp') {
-                e.preventDefault();
-                setFocusedIndex((prev) => Math.max(prev - PAGE_SIZE, 0));
-            }
+    // On the search box, not the window: a window listener would take Enter and the
+    // arrow keys from every other control on the page, such as the navbar buttons.
+    function handleKey(e: KeyboardEvent<HTMLInputElement>) {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setFocusedIndex((prev) => Math.min(prev + 1, filtered.length - 1));
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setFocusedIndex((prev) => Math.max(prev - 1, 0));
+        } else if (e.key === 'Enter' && filtered[focusedIndex]) {
+            e.preventDefault();
+            onSelect(filtered[focusedIndex]);
+        } else if (e.key === 'PageDown') {
+            e.preventDefault();
+            setFocusedIndex((prev) => Math.min(prev + PAGE_SIZE, filtered.length - 1));
+        } else if (e.key === 'PageUp') {
+            e.preventDefault();
+            setFocusedIndex((prev) => Math.max(prev - PAGE_SIZE, 0));
         }
-        window.addEventListener('keydown', handleKey);
-        return () => window.removeEventListener('keydown', handleKey);
-    }, [filtered, focusedIndex, onSelect]);
+    }
 
     // Focus the first row of the target page so keyboard and mouse stay in sync.
     const goToPage = (next: number) => {
@@ -140,6 +138,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                         // A new search resets the result set, so start from the top of it.
                         setFocusedIndex(0);
                     }}
+                    onKeyDown={handleKey}
                     placeholder="Search repositories..."
                     className="pl-9 h-10 text-sm"
                     autoFocus
