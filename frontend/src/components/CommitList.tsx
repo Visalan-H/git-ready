@@ -39,6 +39,14 @@ const SQUASH_BLOCKED: Record<SquashBlock, string> = {
     fork: 'Two branches start from this commit, so it cannot fold into one of them',
 };
 
+function diffTone(line: string): string {
+    if (line.startsWith('+++') || line.startsWith('---')) return 'text-mute';
+    if (line.startsWith('+')) return 'text-add';
+    if (line.startsWith('-')) return 'text-del';
+    if (line.startsWith('@@')) return 'text-accent-text';
+    return '';
+}
+
 export function CommitList({
     commits,
     history = commits,
@@ -272,7 +280,7 @@ export function CommitList({
                                                 aria-label={`Author for ${commit.sha.slice(0, 7)}`}
                                                 className={`inline-flex items-center min-w-0 sm:max-w-xs h-6 rounded border px-1.5 font-medium cursor-pointer disabled:cursor-not-allowed ${
                                                     authorChanged
-                                                        ? 'border-warn/70 text-warn'
+                                                        ? 'border-accent-line text-accent-text'
                                                         : 'border-transparent text-fg hover:border-line'
                                                 }`}
                                             >
@@ -295,7 +303,7 @@ export function CommitList({
                                         aria-label={`Author date for ${commit.sha.slice(0, 7)}`}
                                         className={
                                             dateChanged
-                                                ? 'border-warn/70 text-warn'
+                                                ? 'border-accent-line text-accent-text'
                                                 : 'border-transparent text-faint hover:border-line'
                                         }
                                     />
@@ -312,7 +320,7 @@ export function CommitList({
 
                                     {/* Status pills */}
                                     {changed && !squashed && (
-                                        <Badge variant="warning" className="text-[10px] font-mono">
+                                        <Badge variant="purple" className="text-[10px] font-mono">
                                             edited
                                         </Badge>
                                     )}
@@ -372,7 +380,7 @@ export function CommitList({
                                                 aria-label={`Message for ${commit.sha.slice(0, 7)}`}
                                                 className={`font-mono text-xs leading-normal ${
                                                     changed
-                                                        ? 'border-warn/70 bg-warn/[0.05]'
+                                                        ? 'border-accent-line bg-accent-soft'
                                                         : 'border-transparent bg-surface-2/50 hover:bg-surface-2'
                                                 }`}
                                             />
@@ -384,7 +392,7 @@ export function CommitList({
                                                 aria-label={`Subject for ${commit.sha.slice(0, 7)}`}
                                                 className={`h-8 font-mono text-xs ${
                                                     changed
-                                                        ? 'border-warn/70 bg-warn/[0.05]'
+                                                        ? 'border-accent-line bg-accent-soft'
                                                         : 'border-transparent bg-surface-2/50 hover:bg-surface-2'
                                                 }`}
                                             />
@@ -491,7 +499,13 @@ export function CommitList({
                                                 <span>{diff.patch.filenames.length} files modified</span>
                                             </div>
                                             <pre className="p-3 rounded bg-sunken text-fg font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-line">
-                                                {diff.patch.patch || 'Binary or empty commit patch.'}
+                                                {diff.patch.patch
+                                                    ? diff.patch.patch.split('\n').map((line, i) => (
+                                                          <span key={i} className={`block ${diffTone(line)}`}>
+                                                              {line || ' '}
+                                                          </span>
+                                                      ))
+                                                    : 'Binary or empty commit patch.'}
                                             </pre>
                                         </div>
                                     ) : null}

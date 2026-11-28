@@ -33,7 +33,7 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                     </h3>
                 </div>
                 <div className="flex items-center gap-2 text-[11px] font-mono">
-                    <Badge variant="warning">{editedShas.length} directly modified</Badge>
+                    <Badge variant="purple">{editedShas.length} directly modified</Badge>
                     {untouched > 0 && (
                         <Badge variant="secondary">+{untouched} child commits re-hashed</Badge>
                     )}
