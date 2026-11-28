@@ -60,7 +60,11 @@ async function callback(req, res) {
             { upsert: true, new: true },
         );
 
-        const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+        const token = jwt.sign(
+            { userId: user._id, sessionVersion: user.sessionVersion },
+            process.env.JWT_SECRET,
+            { expiresIn: '7d' },
+        );
         setJwtCookie(res, token);
 
         res.redirect(`${process.env.FRONTEND_URL}/dashboard`);
@@ -76,10 +80,10 @@ function me(req, res) {
 }
 
 /**
- * Ends the browser session and kills the credential. Revocation is best-effort:
- * a GitHub-side failure must not trap the user in a session they asked to leave, so
- * we log and still clear the cookie. The account record survives — logging back in
- * just mints a fresh token via the callback's upsert.
+ * Ends every session the account holds and kills the credential. Revocation is
+ * best-effort: a GitHub-side failure must not trap the user in a session they asked
+ * to leave, so we log and still clear the cookie. The account record survives —
+ * logging back in just mints a fresh token via the callback's upsert.
  */
 async function logout(req, res) {
     try {
@@ -87,6 +91,8 @@ async function logout(req, res) {
     } catch (err) {
         console.error('Failed to revoke token at GitHub during logout:', err.message);
     }
+
+    await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
 
     clearCookie(res, JWT_COOKIE);
     res.json({ message: 'Logged out' });
