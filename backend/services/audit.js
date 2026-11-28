@@ -13,10 +13,20 @@
 
 const WINDOW = 50;
 
-// Messages that say nothing about what changed. Anchored, because "fix" alone is the
-// problem and "fix: handle empty input" is not.
-const VAGUE =
-    /^(wip|fix(es|ed)?|fix again|update[sd]?|change[sd]?|minor|misc|stuff|temp|tmp|test|asdf|foo|bar|\.+|final|done|cleanup|refactor)$/i;
+// Words that say nothing about what changed. A subject is vague when every word in it
+// is one of these, so "more stuff" and "fixed bug" are caught while "fix: handle empty
+// input" and "Update README.md" are not: each carries a word from outside the list.
+const FILLER = new Set(
+    `wip fix fixes fixed fixing bugfix bugfixes bug bugs again more some small minor
+    stuff things misc tweak tweaks tweaked update updates updated change changes changed
+    typo typos oops temp tmp test tests asdf foo bar final finally done working works
+    cleanup refactor it this`.split(/\s+/),
+);
+
+function isVague(text) {
+    // Letters of any script, so a subject in Chinese or French is not read as empty.
+    return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((w) => FILLER.has(w));
+}
 
 // What GitHub's web editor writes when you edit a file in the browser.
 const WEB_EDITOR = /^(Update|Create|Delete|Add|Rename) [^\s]+$/;
@@ -64,7 +74,7 @@ function unlinkedEmails(commits, verifiedEmails) {
 }
 
 function vagueMessages(commits) {
-    const offenders = commits.filter((commit) => VAGUE.test(subject(commit)));
+    const offenders = commits.filter((commit) => isVague(subject(commit)));
 
     if (!offenders.length) return null;
 
