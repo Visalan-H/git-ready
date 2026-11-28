@@ -2,7 +2,7 @@
 
 Static mocks for the frontend redesign. Open `full.html?t=<theme>&p=<page>` in a browser.
 
-- Themes: `railway`, `navy`, `paper`, `paint`
+- Themes: `railway` (default), `navy`, `paper`, `paint`
 - Pages: `landing`, `picker`, `workspace`, `push`
 
 `screens/` holds a rendered screenshot of every theme and page, plus `references.png`, the nine sites we compared.
@@ -15,7 +15,17 @@ Static mocks for the frontend redesign. Open `full.html?t=<theme>&p=<page>` in a
 - No green as a theme color. Green appears only for added lines in a diff.
 - Hero art must be illustrated, painted or drawn, not photographic. Railway's art looks illustrated, and the photos in `img/` are placeholders only. They are free Unsplash photos.
 
-## Open
+## Themes
 
-- Pick one of the four themes. `railway` is closest to Railway: violet buttons and a dusk sky.
-- Find or make illustrated hero art with a license that allows it.
+| Theme | Hero art | Base | Accent | Mode |
+| --- | --- | --- | --- | --- |
+| `railway` | `art/dusk.svg`, violet dusk over ridges and a lake | `#13111c` | violet `#7c5cd6` | dark |
+| `navy` | `art/night.svg`, snow peaks under an amber moon | `#0b0e16` | amber `#f2b24a` | dark |
+| `paper` | `art/wave.svg`, a blue swell, a far peak and a red sun | `#f5f0e6` | terracotta `#c4572e` | light |
+| `paint` | `art/desert.svg`, mesas and dunes at sundown | `#0f0e0c` | cream `#efe6d2` | dark |
+
+`railway` follows the Railway look: violet buttons, a dusk sky and a dark violet base. It is the theme the app ships with.
+
+## Art
+
+The four hero images are original SVG illustrations drawn for GitReady in a flat, layered woodblock manner, with a paper grain and inked edges from SVG filters. `art/generate.ts` draws them (`bun art/generate.ts art`). They are part of this repository and carry its license. No third-party art is used, and the placeholder photos are gone.

@@ -10,7 +10,7 @@
   body { background:var(--bg); color:var(--text); font-family:'Inter Variable',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
   body.railway { --bg:#13111c; --panel:#1a1726; --panel2:#211d30; --line:rgba(255,255,255,.08); --text:#f2eff7; --mute:#a39cb3; --faint:#655e78; --acc:#7c5cd6; --acc-ink:#fff; --acc-soft:rgba(124,92,214,.16); --acc-line:rgba(157,127,240,.4); --acc-txt:#cbbcff; --del:#ff8a7a; --add:#7ee0a8; --warn:#ffc07a; --hero-ink:#fff; --input:#0f0d16; }
   body.navy { --bg:#0b0e16; --panel:#121622; --panel2:#181d2b; --line:rgba(255,255,255,.07); --text:#eceef3; --mute:#9aa1b2; --faint:#5c6375; --acc:#f2b24a; --acc-ink:#1d1404; --acc-soft:rgba(242,178,74,.12); --acc-line:rgba(242,178,74,.4); --acc-txt:#f6d08a; --del:#f0846f; --add:#86d9a8; --warn:#e6a06a; --hero-ink:#fff; --input:#090b12; }
-  body.paper { --bg:#f5f0e6; --panel:#fffdf8; --panel2:#f9f4ea; --line:rgba(40,30,10,.1); --text:#1d1a15; --mute:#6f675b; --faint:#a69c8c; --acc:#c4572e; --acc-ink:#fff; --acc-soft:rgba(196,87,46,.08); --acc-line:rgba(196,87,46,.35); --acc-txt:#a8441f; --del:#b42318; --add:#16794a; --warn:#b26b00; --hero-ink:#fff; --input:#fff; }
+  body.paper { --bg:#f5f0e6; --panel:#fffdf8; --panel2:#f9f4ea; --line:rgba(40,30,10,.1); --text:#1d1a15; --mute:#6f675b; --faint:#a69c8c; --acc:#c4572e; --acc-ink:#fff; --acc-soft:rgba(196,87,46,.08); --acc-line:rgba(196,87,46,.35); --acc-txt:#a8441f; --del:#b42318; --add:#16794a; --warn:#9a5c00; --hero-ink:#1d1a15; --input:#fff; }
   body.paint { --bg:#0f0e0c; --panel:#171512; --panel2:#1e1b17; --line:rgba(255,240,220,.08); --text:#f1ebe0; --mute:#aaa192; --faint:#6b6357; --acc:#efe6d2; --acc-ink:#16130f; --acc-soft:rgba(239,230,210,.08); --acc-line:rgba(239,230,210,.35); --acc-txt:#efe6d2; --del:#ee8a72; --add:#9fd49b; --warn:#e2b26a; --hero-ink:#fff; --input:#0c0b09; }
   .serif { font-family:'IBM Plex Serif',Georgia,serif; font-weight:500; }
   .mono { font-family:'JetBrains Mono Variable',monospace; }
@@ -30,17 +30,17 @@
   .frame { position:relative; margin:0 16px; height:900px; border-radius:16px; overflow:hidden; border:1px solid var(--line); }
   .frame .img { position:absolute; inset:0; background-size:cover; background-position:var(--imgpos, center); }
   .frame .shade { position:absolute; inset:0; }
-  .railway .frame .img, .railway .band { filter:grayscale(1) contrast(1.15) brightness(.85); }
-  .railway .frame .shade { background:linear-gradient(180deg, #24185a 0%, #4b2f7d 45%, #a2607f 80%, #d98f86 100%); mix-blend-mode:color; }
-  .railway .frame::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(19,14,40,.45), rgba(19,14,40,.1) 50%, rgba(19,17,28,.35)); }
+  .railway .frame .shade { background:linear-gradient(180deg, rgba(19,14,40,.35), rgba(19,14,40,0) 45%, rgba(19,17,28,.4)); }
   .navy .frame .shade { background:linear-gradient(180deg, rgba(8,12,24,.2), rgba(8,12,24,0) 40%, rgba(11,14,22,.6)); }
-  .paper .frame .shade { background:linear-gradient(180deg, rgba(10,30,45,.5), rgba(10,30,45,.25) 40%, rgba(60,30,10,.25)); }
+  .paper .frame .shade { background:linear-gradient(180deg, rgba(245,240,230,.35), rgba(245,240,230,0) 40%); }
   .paint .frame .shade { background:linear-gradient(180deg, rgba(15,14,12,0), rgba(15,14,12,.25)); }
   .hero { position:absolute; top:120px; left:0; right:0; text-align:center; color:var(--hero-ink); z-index:3; }
   .hero h1 { font-size:60px; line-height:1.12; letter-spacing:-.01em; text-shadow:0 2px 30px rgba(0,0,0,.25); }
   .hero .sub { margin-top:18px; font-size:18px; opacity:.88; }
   .ctas { margin-top:30px; display:flex; gap:12px; justify-content:center; }
   .hero .btn.s { background:rgba(10,10,14,.55); color:#fff; border-color:rgba(255,255,255,.18); backdrop-filter:blur(8px); }
+  .paper .hero .btn.s { background:rgba(255,253,248,.8); color:var(--text); border-color:var(--line); }
+  .paper .hero h1 { text-shadow:none; }
   .paint .above { text-align:center; padding:70px 0 56px; }
   .paint .above h1 { font-size:60px; line-height:1.12; }
   .paint .above .sub { margin-top:16px; font-size:18px; color:var(--mute); }
@@ -75,10 +75,10 @@
   /* picker */
   .band { position:absolute; top:52px; left:0; right:0; height:420px; background-size:cover; background-position:var(--imgpos, center); opacity:.55;
     -webkit-mask-image:linear-gradient(180deg, #000, transparent); }
-  .railway .band { opacity:.35; }
+  .railway .band { opacity:.45; }
   .pk { position:relative; text-align:center; padding-top:110px; z-index:1; }
   .pk h1 { font-size:48px; } .pk p { margin-top:12px; color:var(--mute); font-size:16px; }
-  .paper .pk h1, .paper .pk p { color:#fff; text-shadow:0 1px 20px rgba(0,0,0,.3); }
+  
   .pal { width:680px; margin:36px auto 0; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.35); }
   .q { display:flex; align-items:center; gap:12px; height:58px; padding:0 18px; border-bottom:1px solid var(--line); font-size:16px; }
   .q .c { width:2px; height:20px; background:var(--acc); } .q .k { margin-left:auto; }
@@ -95,7 +95,7 @@
   .cv { padding:34px 40px; }
   .wh { display:flex; align-items:end; justify-content:space-between; } .wh h1 { font-size:36px; }
   .steps { display:flex; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px; font-size:13px; }
-  .steps span { padding:7px 12px; border-radius:7px; color:var(--mute); } .steps .d { color:var(--add); }
+  .steps span { padding:7px 12px; border-radius:7px; color:var(--mute); } .steps .d { color:var(--acc-txt); }
   .steps .o { background:var(--panel2); color:var(--text); box-shadow:inset 0 0 0 1px var(--acc-line); }
   .cards { margin-top:26px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
@@ -107,7 +107,7 @@
   .cr { display:grid; grid-template-columns:20px 84px 1fr 120px 70px; align-items:center; min-height:50px; padding:0 16px; border-bottom:1px solid var(--line); font-size:13px; } .cr:last-child { border-bottom:0; }
   .cr .s { color:var(--faint); font-size:12px; } .cr .m { display:flex; flex-direction:column; gap:2px; } .cr .o { color:var(--del); text-decoration:line-through; font-size:11.5px; opacity:.85; }
   .cr .w { color:var(--mute); font-size:12px; } .cr .t { text-align:right; font-size:11.5px; }
-  .cr.st { box-shadow:inset 2px 0 0 var(--add); } .cr.sel { background:var(--acc-soft); box-shadow:inset 2px 0 0 var(--acc); }
+  .cr.st { box-shadow:inset 2px 0 0 var(--acc-line); } .cr.sel { background:var(--acc-soft); box-shadow:inset 2px 0 0 var(--acc); }
   aside { border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; }
   .ah { padding:22px 22px 14px; display:flex; justify-content:space-between; align-items:center; } .ah h2 { margin:0; font-size:22px; }
   .f { padding:0 22px; display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
@@ -141,8 +141,8 @@
     <div class="hero"><h1 class="serif">Ship a git history<br>worth reading</h1><p class="sub">Fix vague commits, wrong authors and AI trailers. Undo anytime.</p><div class="ctas"><span class="btn p">Clean up a repo →</span><span class="btn s">Try a sample</span></div></div>
     <div class="win mono"><div class="wb"><span>visalan-h /</span><b>portfolio</b><span style="color:var(--faint)">main</span><span class="r">● 9 fixes staged</span></div>
       <div class="rows">
-        <div class="row"><span style="color:var(--add)">+</span><span class="s">9a1f02c</span><span class="m"><span class="o">asdf</span><span>feat(auth): add password login form</span></span><span class="t" style="color:var(--add)">fixed</span></div>
-        <div class="row"><span style="color:var(--add)">+</span><span class="s">b7c1e9d</span><span class="m"><span class="o">more stuff</span><span>fix(api): stop leaking tokens in logs</span></span><span class="t" style="color:var(--add)">fixed</span></div>
+        <div class="row"><span style="color:var(--add)">+</span><span class="s">9a1f02c</span><span class="m"><span class="o">asdf</span><span>feat(auth): add password login form</span></span><span class="t" style="color:var(--acc-txt)">fixed</span></div>
+        <div class="row"><span style="color:var(--add)">+</span><span class="s">b7c1e9d</span><span class="m"><span class="o">more stuff</span><span>fix(api): stop leaking tokens in logs</span></span><span class="t" style="color:var(--acc-txt)">fixed</span></div>
         <div class="row"><span style="color:var(--del)">−</span><span class="s">e5f6a7b</span><span>FINALLY WORKING</span><span class="t" style="color:var(--del)">vague</span></div>
         <div class="row"><span style="color:var(--warn)">~</span><span class="s">f6a7b8c</span><span>refactor: split the worker client</span><span class="t" style="color:var(--warn)">AI trailer</span></div>
         <div class="row"><span style="color:var(--faint)">·</span><span class="s">0b1c2d3</span><span style="color:var(--mute)">docs: explain the restore flow</span><span class="t" style="color:var(--faint)">clean</span></div>
@@ -155,7 +155,7 @@
     <div class="sec"><span class="node"></span><div><span class="tag">Fix</span><h2 class="serif">Fix it in one place</h2><p>Edit each commit, or rewrite them all from their diffs.</p></div>
       <div class="panel mono" style="font-size:13.5px;line-height:2.1"><div style="color:var(--del);text-decoration:line-through">fix again</div><div>fix(auth): handle expired sessions</div></div></div>
     <div class="sec"><span class="node"></span><div><span class="tag">Push</span><h2 class="serif">Push with a way back</h2><p>Every push saves a restore point. Or download it and push yourself.</p></div>
-      <div class="panel mono" style="font-size:13px;line-height:2.1;color:var(--mute)"><div>refs/backup/main-2026-11-28</div><div style="color:var(--add)">✓ restore available</div></div></div>
+      <div class="panel mono" style="font-size:13px;line-height:2.1;color:var(--mute)"><div>refs/backup/main-2026-11-28</div><div style="color:var(--acc-txt)">✓ restore available</div></div></div>
     <div class="end"><h2 class="serif">Make the log match the work</h2><div class="ctas"><span class="btn p">Clean up a repo →</span></div></div>
   </div>
   <footer><span>GitReady</span><span>Only repos you own · Nothing moves until you confirm</span></footer>
@@ -171,7 +171,7 @@
       <div class="grp">Matches · messiest first</div>
       <div class="it on"><span class="mono">visalan-h/<b>port</b>folio</span><span class="lang">TypeScript</span><span class="sc mono" style="color:var(--del)">12 issues<span class="bar"><b style="width:80%;background:var(--del)"></b></span></span></div>
       <div class="it"><span class="mono">visalan-h/<b>port</b>folio-v1</span><span class="lang">JavaScript</span><span class="sc mono" style="color:var(--warn)">5 issues<span class="bar"><b style="width:40%;background:var(--warn)"></b></span></span></div>
-      <div class="it"><span class="mono">visalan-h/tag-<b>port</b>er</span><span class="lang">Go</span><span class="sc mono" style="color:var(--add)">clean<span class="bar"><b style="width:100%;background:var(--add)"></b></span></span></div>
+      <div class="it"><span class="mono">visalan-h/tag-<b>port</b>er</span><span class="lang">Go</span><span class="sc mono" style="color:var(--mute)">clean<span class="bar"><b style="width:100%;background:var(--faint)"></b></span></span></div>
       <div class="grp">Recent</div>
       <div class="it"><span class="mono">visalan-h/git-ready</span><span class="lang">TypeScript</span><span class="sc mono" style="color:var(--warn)">3 issues<span class="bar"><b style="width:25%;background:var(--warn)"></b></span></span></div>
       <div class="it"><span class="mono">visalan-h/munch</span><span class="lang">TypeScript</span><span class="sc mono" style="color:var(--del)">21 issues<span class="bar"><b style="width:95%;background:var(--del)"></b></span></span></div>
@@ -190,8 +190,8 @@
         <div class="card"><div class="k"><b>2</b><span>AI co-author trailers</span></div><div class="ex mono">Co-authored-by: Claude</div><span class="act">Strip both</span></div>
         <div class="card"><div class="k"><b>3</b><span>unlinked emails</span></div><div class="ex mono">vis@old-laptop.local</div><span class="act">Use my GitHub email</span></div>
       </div>
-      <div class="list mono"><div class="lh"><span>42 commits · newest first</span><span style="color:var(--add)">9 staged</span></div>
-        <div class="cr st"><span style="color:var(--add)">+</span><span class="s">9a1f02c</span><span class="m"><span class="o">asdf</span><span>feat(auth): add password login form</span></span><span class="w">Visalan H</span><span class="t" style="color:var(--add)">staged</span></div>
+      <div class="list mono"><div class="lh"><span>42 commits · newest first</span><span style="color:var(--acc-txt)">9 staged</span></div>
+        <div class="cr st"><span style="color:var(--add)">+</span><span class="s">9a1f02c</span><span class="m"><span class="o">asdf</span><span>feat(auth): add password login form</span></span><span class="w">Visalan H</span><span class="t" style="color:var(--acc-txt)">staged</span></div>
         <div class="cr sel"><span style="color:var(--add)">+</span><span class="s">b7c1e9d</span><span class="m"><span class="o">more stuff</span><span>fix(api): stop leaking tokens in logs</span></span><span class="w">Visalan H</span><span class="t" style="color:var(--acc-txt)">editing</span></div>
         <div class="cr"><span style="color:var(--del)">−</span><span class="s">e5f6a7b</span><span>FINALLY WORKING</span><span class="w">Visalan H</span><span class="t" style="color:var(--del)">vague</span></div>
         <div class="cr"><span style="color:var(--warn)">~</span><span class="s">f6a7b8c</span><span>refactor: split the worker client</span><span class="w">Visalan H</span><span class="t" style="color:var(--warn)">AI trailer</span></div>
@@ -214,7 +214,7 @@
     <p class="lead">This rewrites 9 commits on GitHub. Anyone who pulled main will need to reset.</p>
     <div class="facts mono">
       <div class="fact"><span>commits rewritten</span><span>9 of 42</span></div>
-      <div class="fact"><span>restore point</span><span style="color:var(--add)">refs/backup/main-2026-11-28</span></div>
+      <div class="fact"><span>restore point</span><span style="color:var(--acc-txt)">refs/backup/main-2026-11-28</span></div>
       <div class="fact"><span>contributors list</span><span>rebuilt after push</span></div>
     </div>
     <div class="warn">2 commits lose their Verified badge. Run the signing script after the push to sign them again.</div>
@@ -225,10 +225,10 @@
 
 <script>
   const q = new URLSearchParams(location.search);
-  const t = q.get('t') || 'navy', p = q.get('p') || 'landing';
+  const t = q.get('t') || 'railway', p = q.get('p') || 'landing';
   document.body.classList.add(t);
-  const img = { railway:'img/clouds.jpg', navy:'img/mountains.jpg', paper:'img/dunes.jpg', paint:'img/paintB.jpg' }[t];
-  const pos = { railway:'center 30%', navy:'center 70%', paper:'center 75%', paint:'center 55%' }[t];
+  const img = { railway:'art/dusk.svg', navy:'art/night.svg', paper:'art/wave.svg', paint:'art/desert.svg' }[t];
+  const pos = { railway:'center 60%', navy:'center 55%', paper:'center 70%', paint:'center 62%' }[t];
   document.body.style.setProperty('--imgpos', pos);
   document.querySelectorAll('.frame .img, .band').forEach(e => e.style.backgroundImage = `url(${img})`);
   if (t === 'paint') { document.querySelector('.above').style.display = 'block'; document.querySelector('.frame .hero').style.display = 'none'; document.querySelector('.frame').style.height = '700px'; }
