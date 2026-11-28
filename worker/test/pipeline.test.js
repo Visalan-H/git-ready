@@ -237,3 +237,18 @@ test('download mode packages the rewrite as a bundle and zip, and leaves the rem
     await removeArtifacts(jobId);
     expect(fs.existsSync(artifacts.zip)).toBe(false);
 });
+
+test('a failed packaging leaves no artifact directory behind', async () => {
+    const { remote } = seedRemote([{ message: 'first' }]);
+    const jobId = crypto.randomUUID();
+    const artifactRoot = process.env.GIT_ARTIFACT_ROOT || path.join(os.tmpdir(), 'gitready-artifacts');
+
+    // A well-formed sha that is not in the repo, so update-ref fails after the artifact
+    // directory exists.
+    const packaging = withRepo(target(remote), ({ packageBranch }) =>
+        packageBranch({ newHead: 'f'.repeat(40), jobId }),
+    );
+
+    await expect(packaging).rejects.toThrow('update-ref');
+    expect(fs.existsSync(path.join(artifactRoot, jobId))).toBe(false);
+});

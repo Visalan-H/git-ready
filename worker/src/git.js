@@ -587,28 +587,34 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
     const outDir = path.join(ARTIFACT_ROOT, jobId);
     await fs.mkdir(outDir, { recursive: true });
 
-    // Point the local branch at the rewritten tip, then bundle it. commit-tree left the
-    // ref untouched, so without this the bundle would carry the original history.
-    await run(['update-ref', `refs/heads/${branch}`, newHead], { cwd: dir });
+    try {
+        // Point the local branch at the rewritten tip, then bundle it. commit-tree left
+        // the ref untouched, so without this the bundle would carry the original history.
+        await run(['update-ref', `refs/heads/${branch}`, newHead], { cwd: dir });
 
-    const bundlePath = path.join(outDir, 'rewritten.bundle');
-    await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
+        const bundlePath = path.join(outDir, 'rewritten.bundle');
+        await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
 
-    const readmePath = path.join(outDir, 'README.txt');
-    await fs.writeFile(readmePath, pushReadme(branch));
-    // Line endings are forced to LF: a checkout on Windows can hand this file over
-    // with CRLF, and sh refuses a script that has them.
-    const signScript = await fs.readFile(path.join(__dirname, 'sign.sh'), 'utf8');
-    const signPath = path.join(outDir, 'sign.sh');
-    await fs.writeFile(signPath, signScript.replace(/\r\n/g, '\n'));
+        const readmePath = path.join(outDir, 'README.txt');
+        await fs.writeFile(readmePath, pushReadme(branch));
+        // Line endings are forced to LF: a checkout on Windows can hand this file over
+        // with CRLF, and sh refuses a script that has them.
+        const signScript = await fs.readFile(path.join(__dirname, 'sign.sh'), 'utf8');
+        const signPath = path.join(outDir, 'sign.sh');
+        await fs.writeFile(signPath, signScript.replace(/\r\n/g, '\n'));
 
-    // zip streams from disk, where an in-memory archive would hold the bundle several
-    // times over and OOM a 1 GB box. -0 stores rather than deflates: a bundle is
-    // already compressed.
-    const zipPath = path.join(outDir, 'rewritten.zip');
-    await zipStored(zipPath, [bundlePath, readmePath, signPath]);
+        // zip streams from disk, where an in-memory archive would hold the bundle
+        // several times over and OOM a 1 GB box. -0 stores rather than deflates: a
+        // bundle is already compressed.
+        const zipPath = path.join(outDir, 'rewritten.zip');
+        await zipStored(zipPath, [bundlePath, readmePath, signPath]);
 
-    return { dir: outDir, bundle: bundlePath, zip: zipPath };
+        return { dir: outDir, bundle: bundlePath, zip: zipPath };
+    } catch (err) {
+        // A failed job never gets a cleanup hook, so nothing else would remove this.
+        await removeArtifacts(jobId);
+        throw err;
+    }
 }
 
 /** Remove one job's artifact directory. Called when the job is swept from memory. */
