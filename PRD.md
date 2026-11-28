@@ -450,6 +450,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Missing env var at boot | Throw before `listen` |
 | `git` not on PATH at boot | Throw before `listen` |
 | `state` mismatch or missing on callback | Redirect to frontend with `?error=` |
+| `error` in the callback query (user cancelled) | Redirect to frontend with our own fixed wording. The query string is attacker-controlled, so its text is never shown |
 | GitHub returns `error` on token exchange | Redirect to frontend with GitHub's error description |
 | Token exchange network failure | Redirect to frontend with a generic error; log `err.message` only |
 | No JWT cookie on `/api/auth/me` | 401 `Not authenticated` |

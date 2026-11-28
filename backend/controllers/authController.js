@@ -27,8 +27,12 @@ function githubUrl(req, res) {
 }
 
 async function callback(req, res) {
+    // Anyone can craft this URL, so its text never reaches the page.
     if (req.query.error) {
-        return failLogin(res, req.query.error_description || req.query.error);
+        return failLogin(
+            res,
+            req.query.error === 'access_denied' ? 'GitHub sign-in was cancelled' : 'GitHub sign-in failed',
+        );
     }
 
     const { code, state } = req.query;

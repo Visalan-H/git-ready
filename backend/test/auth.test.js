@@ -86,12 +86,15 @@ test('a callback with no state cookie at all is refused', async () => {
     expect(res.redirectedTo).toContain('error=');
 });
 
-test("GitHub's own error on the callback is shown to the user", async () => {
+test('an error on the callback shows our own wording, never text from the query string', async () => {
     const { callback } = authController();
     const res = fakeRes();
 
-    await callback(callbackReq({ error: 'access_denied', error_description: 'User said no' }, 's'), res);
-    expect(res.redirectedTo).toBe('http://app.test/?error=User%20said%20no');
+    await callback(callbackReq({ error: 'access_denied', error_description: 'Call +1 555 0100' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=GitHub%20sign-in%20was%20cancelled');
+
+    await callback(callbackReq({ error: 'Visit evil.example' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=GitHub%20sign-in%20failed');
 });
 
 test('a rejected code exchange redirects with the error instead of signing in', async () => {
