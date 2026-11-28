@@ -207,3 +207,14 @@ test('a valid session attaches the user and continues', async () => {
     expect(passed).toBe(true);
     expect(request.user).toBe(user);
 });
+
+test('a database failure while loading the user is a server error, not a 401', async () => {
+    const User = { findById: () => ({ select: async () => Promise.reject(new Error('db down')) }) };
+    const requireAuth = load('../middleware/authMiddleware', { '../models/User': User }).requireAuth;
+    const token = jwt.sign({ userId: 'u' }, 'test-jwt-secret');
+    const res = fakeRes();
+
+    // Express 5 hands a rejected middleware to the error handler, which answers 500.
+    await expect(requireAuth({ cookies: { jwt: token } }, res, () => {})).rejects.toThrow('db down');
+    expect(res.body).toBeUndefined();
+});
