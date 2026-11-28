@@ -1,0 +1,239 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @import url('https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-serif/400.css');
+  @import url('https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-serif/500.css');
+  @import url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter/index.css');
+  @import url('https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono/index.css');
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:1440px; }
+  body { background:var(--bg); color:var(--text); font-family:'Inter Variable',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  body.railway { --bg:#13111c; --panel:#1a1726; --panel2:#211d30; --line:rgba(255,255,255,.08); --text:#f2eff7; --mute:#a39cb3; --faint:#655e78; --acc:#7c5cd6; --acc-ink:#fff; --acc-soft:rgba(124,92,214,.16); --acc-line:rgba(157,127,240,.4); --acc-txt:#cbbcff; --del:#ff8a7a; --add:#7ee0a8; --warn:#ffc07a; --hero-ink:#fff; --input:#0f0d16; }
+  body.navy { --bg:#0b0e16; --panel:#121622; --panel2:#181d2b; --line:rgba(255,255,255,.07); --text:#eceef3; --mute:#9aa1b2; --faint:#5c6375; --acc:#f2b24a; --acc-ink:#1d1404; --acc-soft:rgba(242,178,74,.12); --acc-line:rgba(242,178,74,.4); --acc-txt:#f6d08a; --del:#f0846f; --add:#86d9a8; --warn:#e6a06a; --hero-ink:#fff; --input:#090b12; }
+  body.paper { --bg:#f5f0e6; --panel:#fffdf8; --panel2:#f9f4ea; --line:rgba(40,30,10,.1); --text:#1d1a15; --mute:#6f675b; --faint:#a69c8c; --acc:#c4572e; --acc-ink:#fff; --acc-soft:rgba(196,87,46,.08); --acc-line:rgba(196,87,46,.35); --acc-txt:#a8441f; --del:#b42318; --add:#16794a; --warn:#b26b00; --hero-ink:#fff; --input:#fff; }
+  body.paint { --bg:#0f0e0c; --panel:#171512; --panel2:#1e1b17; --line:rgba(255,240,220,.08); --text:#f1ebe0; --mute:#aaa192; --faint:#6b6357; --acc:#efe6d2; --acc-ink:#16130f; --acc-soft:rgba(239,230,210,.08); --acc-line:rgba(239,230,210,.35); --acc-txt:#efe6d2; --del:#ee8a72; --add:#9fd49b; --warn:#e2b26a; --hero-ink:#fff; --input:#0c0b09; }
+  .serif { font-family:'IBM Plex Serif',Georgia,serif; font-weight:500; }
+  .mono { font-family:'JetBrains Mono Variable',monospace; }
+  .page { display:none; } .page.on { display:block; }
+
+  nav { height:64px; width:1100px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; font-size:14px; }
+  .logo { display:flex; gap:9px; align-items:center; font-weight:600; font-size:17px; }
+  .logo .k { fill:var(--acc); } .logo .w { fill:var(--text); } .logo path { stroke:var(--text); }
+  .links { display:flex; gap:30px; color:var(--mute); }
+  .right { display:flex; gap:24px; font-weight:500; }
+  .btn { height:44px; padding:0 20px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; gap:8px; font-size:15px; font-weight:500; }
+  .btn.p { background:var(--acc); color:var(--acc-ink); box-shadow:inset 0 1px 0 rgba(255,255,255,.25); }
+  .btn.s { background:var(--panel); border:1px solid var(--line); color:var(--text); }
+  .btn.sm { height:36px; font-size:13.5px; padding:0 14px; }
+
+  /* hero */
+  .frame { position:relative; margin:0 16px; height:900px; border-radius:16px; overflow:hidden; border:1px solid var(--line); }
+  .frame .img { position:absolute; inset:0; background-size:cover; background-position:var(--imgpos, center); }
+  .frame .shade { position:absolute; inset:0; }
+  .railway .frame .img, .railway .band { filter:grayscale(1) contrast(1.15) brightness(.85); }
+  .railway .frame .shade { background:linear-gradient(180deg, #24185a 0%, #4b2f7d 45%, #a2607f 80%, #d98f86 100%); mix-blend-mode:color; }
+  .railway .frame::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(19,14,40,.45), rgba(19,14,40,.1) 50%, rgba(19,17,28,.35)); }
+  .navy .frame .shade { background:linear-gradient(180deg, rgba(8,12,24,.2), rgba(8,12,24,0) 40%, rgba(11,14,22,.6)); }
+  .paper .frame .shade { background:linear-gradient(180deg, rgba(10,30,45,.5), rgba(10,30,45,.25) 40%, rgba(60,30,10,.25)); }
+  .paint .frame .shade { background:linear-gradient(180deg, rgba(15,14,12,0), rgba(15,14,12,.25)); }
+  .hero { position:absolute; top:120px; left:0; right:0; text-align:center; color:var(--hero-ink); z-index:3; }
+  .hero h1 { font-size:60px; line-height:1.12; letter-spacing:-.01em; text-shadow:0 2px 30px rgba(0,0,0,.25); }
+  .hero .sub { margin-top:18px; font-size:18px; opacity:.88; }
+  .ctas { margin-top:30px; display:flex; gap:12px; justify-content:center; }
+  .hero .btn.s { background:rgba(10,10,14,.55); color:#fff; border-color:rgba(255,255,255,.18); backdrop-filter:blur(8px); }
+  .paint .above { text-align:center; padding:70px 0 56px; }
+  .paint .above h1 { font-size:60px; line-height:1.12; }
+  .paint .above .sub { margin-top:16px; font-size:18px; color:var(--mute); }
+  .win { position:absolute; left:50%; transform:translateX(-50%); top:420px; width:900px; height:520px; border-radius:12px; background:var(--panel); border:1px solid var(--line); box-shadow:0 40px 120px rgba(0,0,0,.45); overflow:hidden; z-index:2; }
+  .paint .win { top:110px; }
+  .wb { height:44px; display:flex; align-items:center; gap:10px; padding:0 16px; border-bottom:1px solid var(--line); font-size:13px; color:var(--mute); }
+  .wb b { color:var(--text); font-weight:500; } .wb .r { margin-left:auto; color:var(--acc-txt); font-size:12px; }
+  .rows { padding:12px 34px; }
+  .row { display:grid; grid-template-columns:28px 90px 1fr 90px; align-items:center; height:56px; border-bottom:1px solid var(--line); font-size:13.5px; }
+  .row .s { color:var(--faint); font-size:12px; } .row .m { display:flex; flex-direction:column; gap:2px; }
+  .row .o { color:var(--del); text-decoration:line-through; font-size:11.5px; opacity:.85; } .row .t { text-align:right; font-size:11.5px; }
+
+  /* sections */
+  .sections { position:relative; width:1100px; margin:0 auto; padding:120px 0 20px; }
+  .rail { position:absolute; left:20px; top:0; bottom:0; width:2px; background:linear-gradient(180deg, transparent, var(--line) 6%, var(--line) 94%, transparent); }
+  .sec { position:relative; display:grid; grid-template-columns:1fr 1fr; gap:80px; align-items:center; padding:0 0 130px 100px; }
+  .node { position:absolute; left:13px; top:8px; width:16px; height:16px; border-radius:50%; background:var(--bg); border:2px solid var(--acc); box-shadow:0 0 0 6px var(--bg); }
+  .tag { display:inline-block; font-size:12.5px; padding:4px 9px; border-radius:6px; background:var(--acc-soft); color:var(--acc-txt); }
+  h2 { margin-top:18px; font-size:40px; line-height:1.15; }
+  .sec p { margin-top:14px; font-size:16.5px; line-height:1.6; color:var(--mute); max-width:420px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px 24px; }
+  .mini { display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--line); font-size:13.5px; } .mini:last-child { border-bottom:0; }
+  .end { text-align:center; padding:30px 0 120px; } .end h2 { font-size:46px; }
+  footer { width:1100px; margin:0 auto; border-top:1px solid var(--line); padding:28px 0 40px; display:flex; justify-content:space-between; font-size:13px; color:var(--faint); }
+
+  /* app shell */
+  .top { height:52px; border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 20px; gap:12px; font-size:13.5px; background:var(--bg); position:relative; z-index:2; }
+  .top .sep { color:var(--faint); } .chip { border:1px solid var(--line); border-radius:7px; padding:3px 9px; font-size:12px; color:var(--mute); }
+  .top .r { margin-left:auto; display:flex; gap:16px; align-items:center; color:var(--mute); font-size:13px; }
+  .av { width:26px; height:26px; border-radius:50%; background:var(--acc); opacity:.85; }
+
+  /* picker */
+  .band { position:absolute; top:52px; left:0; right:0; height:420px; background-size:cover; background-position:var(--imgpos, center); opacity:.55;
+    -webkit-mask-image:linear-gradient(180deg, #000, transparent); }
+  .railway .band { opacity:.35; }
+  .pk { position:relative; text-align:center; padding-top:110px; z-index:1; }
+  .pk h1 { font-size:48px; } .pk p { margin-top:12px; color:var(--mute); font-size:16px; }
+  .paper .pk h1, .paper .pk p { color:#fff; text-shadow:0 1px 20px rgba(0,0,0,.3); }
+  .pal { width:680px; margin:36px auto 0; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.35); }
+  .q { display:flex; align-items:center; gap:12px; height:58px; padding:0 18px; border-bottom:1px solid var(--line); font-size:16px; }
+  .q .c { width:2px; height:20px; background:var(--acc); } .q .k { margin-left:auto; }
+  .kbd { font:500 11px 'JetBrains Mono Variable'; color:var(--mute); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; }
+  .grp { padding:12px 20px 4px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); }
+  .it { display:grid; grid-template-columns:1fr 120px 140px; align-items:center; margin:0 8px; padding:12px; border-radius:9px; font-size:14px; }
+  .it.on { background:var(--acc-soft); box-shadow:inset 0 0 0 1px var(--acc-line); }
+  .it .lang { font-size:12px; color:var(--mute); } .it .sc { text-align:right; font-size:12px; }
+  .bar { display:inline-block; width:54px; height:5px; border-radius:3px; background:var(--line); margin-left:8px; vertical-align:middle; overflow:hidden; } .bar b { display:block; height:100%; }
+  .pf { display:flex; gap:18px; padding:12px 20px; border-top:1px solid var(--line); margin-top:8px; font-size:12px; color:var(--faint); }
+
+  /* workspace */
+  .ws { display:grid; grid-template-columns:1fr 400px; height:848px; }
+  .cv { padding:34px 40px; }
+  .wh { display:flex; align-items:end; justify-content:space-between; } .wh h1 { font-size:36px; }
+  .steps { display:flex; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px; font-size:13px; }
+  .steps span { padding:7px 12px; border-radius:7px; color:var(--mute); } .steps .d { color:var(--add); }
+  .steps .o { background:var(--panel2); color:var(--text); box-shadow:inset 0 0 0 1px var(--acc-line); }
+  .cards { margin-top:26px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .card .k { display:flex; align-items:baseline; gap:10px; } .card .k b { font-size:30px; font-weight:600; letter-spacing:-.03em; } .card .k span { color:var(--mute); font-size:13px; }
+  .card .ex { font-size:12px; color:var(--faint); }
+  .card .act { align-self:flex-start; font-size:12.5px; font-weight:500; padding:6px 11px; border-radius:7px; background:var(--acc-soft); color:var(--acc-txt); border:1px solid var(--acc-line); }
+  .list { margin-top:22px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .lh { display:flex; justify-content:space-between; padding:12px 16px; font-size:12px; color:var(--faint); border-bottom:1px solid var(--line); }
+  .cr { display:grid; grid-template-columns:20px 84px 1fr 120px 70px; align-items:center; min-height:50px; padding:0 16px; border-bottom:1px solid var(--line); font-size:13px; } .cr:last-child { border-bottom:0; }
+  .cr .s { color:var(--faint); font-size:12px; } .cr .m { display:flex; flex-direction:column; gap:2px; } .cr .o { color:var(--del); text-decoration:line-through; font-size:11.5px; opacity:.85; }
+  .cr .w { color:var(--mute); font-size:12px; } .cr .t { text-align:right; font-size:11.5px; }
+  .cr.st { box-shadow:inset 2px 0 0 var(--add); } .cr.sel { background:var(--acc-soft); box-shadow:inset 2px 0 0 var(--acc); }
+  aside { border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; }
+  .ah { padding:22px 22px 14px; display:flex; justify-content:space-between; align-items:center; } .ah h2 { margin:0; font-size:22px; }
+  .f { padding:0 22px; display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+  .lab { font-size:11px; color:var(--faint); letter-spacing:.08em; text-transform:uppercase; }
+  .in { background:var(--input); border:1px solid var(--line); border-radius:8px; padding:11px 12px; font-size:13px; }
+  .in.fo { border-color:var(--acc-line); box-shadow:0 0 0 3px var(--acc-soft); }
+  .sug { margin:0 22px; border:1px dashed var(--acc-line); border-radius:8px; padding:11px 12px; font-size:12.5px; color:var(--mute); line-height:1.5; } .sug b { color:var(--acc-txt); font-weight:500; }
+  .dock { margin-top:auto; padding:18px 22px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:10px; }
+  .dock .sum { display:flex; justify-content:space-between; font-size:13px; color:var(--mute); } .dock .sum b { color:var(--text); }
+
+  /* push modal */
+  .scrim { position:absolute; inset:0; background:rgba(5,5,8,.62); backdrop-filter:blur(3px); z-index:5; }
+  .paper .scrim { background:rgba(40,30,15,.35); }
+  .modal { position:absolute; z-index:6; left:50%; top:150px; transform:translateX(-50%); width:560px; background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow:0 40px 120px rgba(0,0,0,.5); padding:28px; }
+  .modal h2 { margin:0; font-size:28px; } .modal .lead { margin-top:8px; color:var(--mute); font-size:14.5px; line-height:1.55; }
+  .facts { margin-top:20px; border:1px solid var(--line); border-radius:10px; }
+  .fact { display:flex; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13.5px; } .fact:last-child { border-bottom:0; } .fact span:first-child { color:var(--mute); }
+  .warn { margin-top:14px; font-size:13px; color:var(--warn); background:color-mix(in srgb, var(--warn) 10%, transparent); border-radius:8px; padding:10px 12px; }
+  .confirm { margin-top:18px; font-size:13px; color:var(--mute); } .confirm .in { margin-top:8px; }
+  .mact { margin-top:22px; display:flex; gap:10px; justify-content:flex-end; }
+  .danger { background:var(--del); color:#fff; }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="mark" viewBox="0 0 20 20"><circle class="k" cx="5" cy="4.5" r="2.4"/><circle class="w" cx="5" cy="15.5" r="2.4"/><circle class="w" cx="15" cy="10" r="2.4"/><path d="M5 7v6M5 8.5c0 1.6 3.6 1.5 7.6 1.5" stroke-width="1.5" fill="none"/></symbol></svg>
+
+<!-- LANDING -->
+<div class="page" id="landing">
+  <nav><span class="logo"><svg width="20" height="20"><use href="#mark"/></svg>GitReady</span><span class="links"><span>How it works</span><span>Safety</span><span>Download mode</span></span><span class="right"><span>Sign in</span><span>Try a sample</span></span></nav>
+  <div class="above" style="display:none"><h1 class="serif">Ship a git history<br>worth reading</h1><p class="sub">Fix vague commits, wrong authors and AI trailers. Undo anytime.</p><div class="ctas"><span class="btn p">Clean up a repo →</span><span class="btn s">Try a sample</span></div></div>
+  <div class="frame"><div class="img"></div><div class="shade"></div>
+    <div class="hero"><h1 class="serif">Ship a git history<br>worth reading</h1><p class="sub">Fix vague commits, wrong authors and AI trailers. Undo anytime.</p><div class="ctas"><span class="btn p">Clean up a repo →</span><span class="btn s">Try a sample</span></div></div>
+    <div class="win mono"><div class="wb"><span>visalan-h /</span><b>portfolio</b><span style="color:var(--faint)">main</span><span class="r">● 9 fixes staged</span></div>
+      <div class="rows">
+        <div class="row"><span style="color:var(--add)">+</span><span class="s">9a1f02c</span><span class="m"><span class="o">asdf</span><span>feat(auth): add password login form</span></span><span class="t" style="color:var(--add)">fixed</span></div>
+        <div class="row"><span style="color:var(--add)">+</span><span class="s">b7c1e9d</span><span class="m"><span class="o">more stuff</span><span>fix(api): stop leaking tokens in logs</span></span><span class="t" style="color:var(--add)">fixed</span></div>
+        <div class="row"><span style="color:var(--del)">−</span><span class="s">e5f6a7b</span><span>FINALLY WORKING</span><span class="t" style="color:var(--del)">vague</span></div>
+        <div class="row"><span style="color:var(--warn)">~</span><span class="s">f6a7b8c</span><span>refactor: split the worker client</span><span class="t" style="color:var(--warn)">AI trailer</span></div>
+        <div class="row"><span style="color:var(--faint)">·</span><span class="s">0b1c2d3</span><span style="color:var(--mute)">docs: explain the restore flow</span><span class="t" style="color:var(--faint)">clean</span></div>
+        <div class="row"><span style="color:var(--faint)">·</span><span class="s">3e4f5a6</span><span style="color:var(--mute)">test: cover the restore lease</span><span class="t" style="color:var(--faint)">clean</span></div>
+      </div></div>
+  </div>
+  <div class="sections"><div class="rail"></div>
+    <div class="sec"><span class="node"></span><div><span class="tag">Audit</span><h2 class="serif">See what reads badly</h2><p>Vague messages, stray emails and AI trailers, found in seconds.</p></div>
+      <div class="panel mono"><div class="mini"><span>vague messages</span><span style="color:var(--del)">7</span></div><div class="mini"><span>AI co-author trailers</span><span style="color:var(--warn)">2</span></div><div class="mini"><span>unlinked emails</span><span style="color:var(--warn)">1</span></div></div></div>
+    <div class="sec"><span class="node"></span><div><span class="tag">Fix</span><h2 class="serif">Fix it in one place</h2><p>Edit each commit, or rewrite them all from their diffs.</p></div>
+      <div class="panel mono" style="font-size:13.5px;line-height:2.1"><div style="color:var(--del);text-decoration:line-through">fix again</div><div>fix(auth): handle expired sessions</div></div></div>
+    <div class="sec"><span class="node"></span><div><span class="tag">Push</span><h2 class="serif">Push with a way back</h2><p>Every push saves a restore point. Or download it and push yourself.</p></div>
+      <div class="panel mono" style="font-size:13px;line-height:2.1;color:var(--mute)"><div>refs/backup/main-2026-11-28</div><div style="color:var(--add)">✓ restore available</div></div></div>
+    <div class="end"><h2 class="serif">Make the log match the work</h2><div class="ctas"><span class="btn p">Clean up a repo →</span></div></div>
+  </div>
+  <footer><span>GitReady</span><span>Only repos you own · Nothing moves until you confirm</span></footer>
+</div>
+
+<!-- PICKER -->
+<div class="page" id="picker" style="position:relative;height:900px;overflow:hidden">
+  <div class="top"><span class="logo" style="font-size:15px"><svg width="18" height="18"><use href="#mark"/></svg>GitReady</span><span class="r"><span>visalan-h</span><span class="av"></span></span></div>
+  <div class="band"></div>
+  <div class="pk"><h1 class="serif">Pick a repo to clean up</h1><p>Only repos you own. Nothing changes until you push.</p>
+    <div class="pal">
+      <div class="q"><span style="color:var(--faint)">⌕</span><span>port</span><span class="c"></span><span class="k kbd">Esc</span></div>
+      <div class="grp">Matches · messiest first</div>
+      <div class="it on"><span class="mono">visalan-h/<b>port</b>folio</span><span class="lang">TypeScript</span><span class="sc mono" style="color:var(--del)">12 issues<span class="bar"><b style="width:80%;background:var(--del)"></b></span></span></div>
+      <div class="it"><span class="mono">visalan-h/<b>port</b>folio-v1</span><span class="lang">JavaScript</span><span class="sc mono" style="color:var(--warn)">5 issues<span class="bar"><b style="width:40%;background:var(--warn)"></b></span></span></div>
+      <div class="it"><span class="mono">visalan-h/tag-<b>port</b>er</span><span class="lang">Go</span><span class="sc mono" style="color:var(--add)">clean<span class="bar"><b style="width:100%;background:var(--add)"></b></span></span></div>
+      <div class="grp">Recent</div>
+      <div class="it"><span class="mono">visalan-h/git-ready</span><span class="lang">TypeScript</span><span class="sc mono" style="color:var(--warn)">3 issues<span class="bar"><b style="width:25%;background:var(--warn)"></b></span></span></div>
+      <div class="it"><span class="mono">visalan-h/munch</span><span class="lang">TypeScript</span><span class="sc mono" style="color:var(--del)">21 issues<span class="bar"><b style="width:95%;background:var(--del)"></b></span></span></div>
+      <div class="pf"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">Enter</span> open</span><span style="margin-left:auto">42 repos</span></div>
+    </div></div>
+</div>
+
+<!-- WORKSPACE (also base for push) -->
+<div class="page" id="workspace" style="position:relative;height:900px;overflow:hidden">
+  <div class="top"><span class="logo" style="font-size:15px"><svg width="18" height="18"><use href="#mark"/></svg></span><span class="sep">/</span><span>visalan-h</span><span class="sep">/</span><b>portfolio</b><span class="chip mono">main</span><span class="r"><span>Backups 3</span><span class="chip mono">Ctrl K</span><span class="av"></span></span></div>
+  <div class="ws">
+    <div class="cv">
+      <div class="wh"><h1 class="serif">12 things to clean up</h1><div class="steps"><span class="d">✓ Audit</span><span class="o">2 Fix</span><span>3 Review</span><span>4 Push</span></div></div>
+      <div class="cards">
+        <div class="card"><div class="k"><b>7</b><span>vague messages</span></div><div class="ex mono">wip · asdf · more stuff</div><span class="act">Rewrite all 7</span></div>
+        <div class="card"><div class="k"><b>2</b><span>AI co-author trailers</span></div><div class="ex mono">Co-authored-by: Claude</div><span class="act">Strip both</span></div>
+        <div class="card"><div class="k"><b>3</b><span>unlinked emails</span></div><div class="ex mono">vis@old-laptop.local</div><span class="act">Use my GitHub email</span></div>
+      </div>
+      <div class="list mono"><div class="lh"><span>42 commits · newest first</span><span style="color:var(--add)">9 staged</span></div>
+        <div class="cr st"><span style="color:var(--add)">+</span><span class="s">9a1f02c</span><span class="m"><span class="o">asdf</span><span>feat(auth): add password login form</span></span><span class="w">Visalan H</span><span class="t" style="color:var(--add)">staged</span></div>
+        <div class="cr sel"><span style="color:var(--add)">+</span><span class="s">b7c1e9d</span><span class="m"><span class="o">more stuff</span><span>fix(api): stop leaking tokens in logs</span></span><span class="w">Visalan H</span><span class="t" style="color:var(--acc-txt)">editing</span></div>
+        <div class="cr"><span style="color:var(--del)">−</span><span class="s">e5f6a7b</span><span>FINALLY WORKING</span><span class="w">Visalan H</span><span class="t" style="color:var(--del)">vague</span></div>
+        <div class="cr"><span style="color:var(--warn)">~</span><span class="s">f6a7b8c</span><span>refactor: split the worker client</span><span class="w">Visalan H</span><span class="t" style="color:var(--warn)">AI trailer</span></div>
+        <div class="cr"><span style="color:var(--del)">−</span><span class="s">1c2d3e4</span><span>wip</span><span class="w" style="color:var(--warn)">vis@old-laptop</span><span class="t" style="color:var(--del)">vague</span></div>
+        <div class="cr"><span style="color:var(--faint)">·</span><span class="s">0b1c2d3</span><span style="color:var(--mute)">docs: explain the restore flow</span><span class="w">Visalan H</span><span class="t" style="color:var(--faint)">clean</span></div>
+      </div>
+    </div>
+    <aside>
+      <div class="ah"><h2 class="serif">Edit commit</h2><span class="chip mono">b7c1e9d</span></div>
+      <div class="f"><span class="lab">Message</span><div class="in fo mono">fix(api): stop leaking tokens in logs</div></div>
+      <div class="sug"><b>Suggested from the diff</b><br><span class="mono">fix(api): redact tokens before logging errors</span></div>
+      <div class="f" style="margin-top:16px"><span class="lab">Author</span><div class="in">Visalan H &lt;visalan@…&gt;</div></div>
+      <div class="f"><span class="lab">Date</span><div class="in mono">2026-11-25 14:02</div></div>
+      <div class="dock"><div class="sum"><span><b>9 edits</b> staged</span><span>restore point ready</span></div><span class="btn p">Review &amp; push →</span><span class="btn s">Download instead</span></div>
+    </aside>
+  </div>
+  <div class="scrim" style="display:none"></div>
+  <div class="modal" style="display:none">
+    <h2 class="serif">Force-push main?</h2>
+    <p class="lead">This rewrites 9 commits on GitHub. Anyone who pulled main will need to reset.</p>
+    <div class="facts mono">
+      <div class="fact"><span>commits rewritten</span><span>9 of 42</span></div>
+      <div class="fact"><span>restore point</span><span style="color:var(--add)">refs/backup/main-2026-11-28</span></div>
+      <div class="fact"><span>contributors list</span><span>rebuilt after push</span></div>
+    </div>
+    <div class="warn">2 commits lose their Verified badge. Run the signing script after the push to sign them again.</div>
+    <div class="confirm">Type <b class="mono" style="color:var(--text)">main</b> to confirm<div class="in mono fo">mai<span style="display:inline-block;width:2px;height:14px;background:var(--acc);vertical-align:-2px"></span></div></div>
+    <div class="mact"><span class="btn s sm">Cancel</span><span class="btn sm danger">Force-push main</span></div>
+  </div>
+</div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const t = q.get('t') || 'navy', p = q.get('p') || 'landing';
+  document.body.classList.add(t);
+  const img = { railway:'img/clouds.jpg', navy:'img/mountains.jpg', paper:'img/dunes.jpg', paint:'img/paintB.jpg' }[t];
+  const pos = { railway:'center 30%', navy:'center 70%', paper:'center 75%', paint:'center 55%' }[t];
+  document.body.style.setProperty('--imgpos', pos);
+  document.querySelectorAll('.frame .img, .band').forEach(e => e.style.backgroundImage = `url(${img})`);
+  if (t === 'paint') { document.querySelector('.above').style.display = 'block'; document.querySelector('.frame .hero').style.display = 'none'; document.querySelector('.frame').style.height = '700px'; }
+  const id = p === 'push' ? 'workspace' : p;
+  document.getElementById(id).classList.add('on');
+  if (p === 'push') { document.querySelector('.scrim').style.display = 'block'; document.querySelector('.modal').style.display = 'block'; }
+</script>
+</body></html>
