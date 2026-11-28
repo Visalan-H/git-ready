@@ -174,7 +174,7 @@ html {
 .band-art {
   background-image: var(--hero-art);
   background-size: cover;
-  background-position: center 40%;
+  background-position: center 70%;
   opacity: 0.45;
   mask-image: linear-gradient(180deg, #000, transparent);
 }
