@@ -15,6 +15,7 @@ const {
     withRepo,
     listBackups,
     rewriteCommits,
+    run,
     MAX_REPO_KB,
 } = require('../src/git');
 
@@ -74,6 +75,23 @@ test('withRepo refuses an oversized repo before cloning anything', async () => {
     await expect(withRepo({ ...target('/nowhere'), sizeKb: MAX_REPO_KB + 1 }, async () => {})).rejects.toThrow(
         /over the/,
     );
+});
+
+test('a job waiting for a free clone slot reports queued, then cloning once it starts', async () => {
+    const { remote } = seedRemote(['one']);
+    const slots = Number(process.env.GIT_MAX_CONCURRENT_JOBS || 2);
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    const busy = Array.from({ length: slots }, () => withRepo(target(remote), () => held));
+
+    const phases = [];
+    const waiting = withRepo({ ...target(remote), onPhase: (phase) => phases.push(phase) }, async () => {});
+    const queued = [...phases];
+
+    release();
+    await Promise.all([...busy, waiting]);
+    expect(queued).toEqual(['queued']);
+    expect(phases).toEqual(['queued', 'cloning']);
 });
 
 // --- isLeaseRejection -------------------------------------------------------------
@@ -181,4 +199,10 @@ test('a repo with no restore points lists none', async () => {
     const { root, remote } = seedRemote(['one']);
     expect(await listBackups({ token: null, owner: 'test', repo: 'repo', remote })).toEqual([]);
     fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('git exiting before it reads its input does not crash the worker', async () => {
+    // --version never reads stdin, so writing this much hits a closed pipe (EPIPE).
+    const output = await run(['--version'], { input: 'x'.repeat(16 * 1024 * 1024) });
+    expect(output).toStartWith('git version');
 });

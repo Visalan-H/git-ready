@@ -1,5 +1,6 @@
 const { getRepo } = require('../services/github');
 const { dispatchRewrite, streamUrl, artifactUrl } = require('../services/worker');
+const { githubFailure, workerFailure } = require('../utils/upstream');
 
 /**
  * Pre-flight against GitHub, then hand the edits to the worker. Returns 202 with a
@@ -15,11 +16,27 @@ async function startRewrite(req, res) {
     const { branch, edits, output, refreshContributors } = req.body ?? {};
     const download = output === 'download';
 
-    try {
-        const meta = await getRepo(req.user.accessToken, owner, repo);
-        const target = branch || meta.default_branch;
+    let meta;
 
-        const job = await dispatchRewrite(req.user.accessToken, {
+    try {
+        meta = await getRepo(req.user.accessToken, owner, repo);
+    } catch (err) {
+        console.error('Failed to read the repository:', err.message);
+        return githubFailure(err, res);
+    }
+
+    // PRD 4.4: owned repos only. Force-pushing a repo the user only collaborates on
+    // rewrites history other people have already pulled. Ids, not logins: a login can
+    // be renamed while a session is open, and later taken by someone else.
+    if (String(meta.ownerId) !== req.user.githubId) {
+        return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
+    }
+
+    const target = branch || meta.default_branch;
+    let job;
+
+    try {
+        job = await dispatchRewrite(req.user.accessToken, {
             owner,
             repo,
             branch: target,
@@ -31,35 +48,20 @@ async function startRewrite(req, res) {
             refreshContributors:
                 refreshContributors === true && !download && target === meta.default_branch,
         });
-
-        res.status(202).json({
-            jobId: job.jobId,
-            streamUrl: streamUrl(job),
-            // The download links are known up front, but the files only exist once the
-            // job finishes, so the browser waits for the done event before using them.
-            downloads: download
-                ? { zip: artifactUrl(job, 'zip'), bundle: artifactUrl(job, 'bundle') }
-                : undefined,
-        });
     } catch (err) {
         console.error('Failed to start rewrite:', err.message);
-
-        const status = err.response?.status;
-
-        if (status === 401) {
-            return res.status(401).json({ error: 'GitHub token is no longer valid' });
-        }
-
-        if (status === 404) {
-            return res.status(404).json({ error: 'Repository or branch not found' });
-        }
-
-        if (status === 413) {
-            return res.status(413).json({ error: err.response.data?.error });
-        }
-
-        res.status(502).json({ error: 'Could not start the rewrite' });
+        return workerFailure(err, res, 'Could not start the rewrite');
     }
+
+    res.status(202).json({
+        jobId: job.jobId,
+        streamUrl: streamUrl(job),
+        // The download links are known up front, but the files only exist once the
+        // job finishes, so the browser waits for the done event before using them.
+        downloads: download
+            ? { zip: artifactUrl(job, 'zip'), bundle: artifactUrl(job, 'bundle') }
+            : undefined,
+    });
 }
 
 module.exports = { startRewrite };

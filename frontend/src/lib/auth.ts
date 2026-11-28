@@ -1,7 +1,11 @@
 import axios from 'axios';
-import { installMock, mockEnabled } from './mock';
 
 const API_URL = import.meta.env.VITE_API_URL;
+
+// Without it every request goes to the page's own origin and fails in confusing ways.
+if (import.meta.env.PROD && !API_URL) {
+    throw new Error('VITE_API_URL is not set for this build');
+}
 
 export interface User {
     id: string;
@@ -18,22 +22,30 @@ export const api = axios.create({
 });
 
 // Dev-only: `vite dev` + `?mock` in the URL serves canned data so the full workspace
-// renders with no backend. mock.ts is side-effect-free, so it tree-shakes out of
-// production builds where import.meta.env.DEV is false.
-if (import.meta.env.DEV && mockEnabled()) {
-    installMock(api);
-}
+// renders with no backend. Imported on demand behind import.meta.env.DEV, so a
+// production build drops the branch and the fixtures with it.
+const mockReady =
+    import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock')
+        ? import('./mock').then(({ installMock }) => installMock(api))
+        : Promise.resolve();
 
 export function startLogin() {
     window.location.href = `${API_URL}/api/auth/github/url`;
 }
 
 export async function fetchUser(): Promise<User | null> {
+    // The first request of the app, so every later one also finds the mock in place.
+    await mockReady;
+
     try {
         const { data } = await api.get<User>('/api/auth/me');
         return data;
-    } catch {
-        return null;
+    } catch (err) {
+        // 401 is no session, 403 a session whose account is gone. Anything else is an
+        // outage, and the caller shows it as one rather than as a logout.
+        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+        if (status === 401 || status === 403) return null;
+        throw err;
     }
 }
 

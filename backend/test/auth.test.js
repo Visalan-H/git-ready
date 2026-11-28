@@ -1,4 +1,4 @@
-const { load, fakeRes } = require('./helpers');
+const { load, fakeRes, httpError } = require('./helpers');
 const { test, expect } = require('bun:test');
 const jwt = require('jsonwebtoken');
 const { decrypt } = require('../services/crypto');
@@ -24,20 +24,28 @@ test('the requested scope never includes deleting repositories', () => {
 // --- the callback and session ----------------------------------------------------------
 
 /** authController with GitHub and the database swapped for fakes. */
-function authController({ tokenData = { access_token: 'gho_new' }, revoke, saved = [], deleted = [] } = {}) {
+function authController({
+    tokenData = { access_token: 'gho_new' },
+    revoke,
+    saved = [],
+    deleted = [],
+    updated = [],
+    revoked = async () => true,
+} = {}) {
     const User = {
         findOneAndUpdate: async (filter, update) => {
             saved.push({ filter, update });
-            return { _id: 'user-1', ...update };
+            return { _id: 'user-1', sessionVersion: 3, ...update };
         },
         deleteOne: async (filter) => deleted.push(filter),
+        updateOne: async (filter, update) => updated.push({ filter, update }),
     };
     const oauth = {
         buildAuthorizeUrl: (state) => `https://github.test/authorize?state=${state}`,
         exchangeCodeForToken: async () => tokenData,
         fetchGitHubUser: async () => ({ id: 42, login: 'octo', email: 'o@x.com', avatar_url: 'a.png' }),
     };
-    const github = { revokeStoredToken: revoke ?? (async () => {}) };
+    const github = { revokeStoredToken: revoke ?? (async () => {}), tokenIsRevoked: revoked };
 
     return load('../controllers/authController', {
         '../models/User': User,
@@ -79,12 +87,15 @@ test('a callback with no state cookie at all is refused', async () => {
     expect(res.redirectedTo).toContain('error=');
 });
 
-test("GitHub's own error on the callback is shown to the user", async () => {
+test('an error on the callback shows our own wording, never text from the query string', async () => {
     const { callback } = authController();
     const res = fakeRes();
 
-    await callback(callbackReq({ error: 'access_denied', error_description: 'User said no' }, 's'), res);
-    expect(res.redirectedTo).toBe('http://app.test/?error=User%20said%20no');
+    await callback(callbackReq({ error: 'access_denied', error_description: 'Call +1 555 0100' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=GitHub%20sign-in%20was%20cancelled');
+
+    await callback(callbackReq({ error: 'Visit evil.example' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=GitHub%20sign-in%20failed');
 });
 
 test('a rejected code exchange redirects with the error instead of signing in', async () => {
@@ -106,7 +117,9 @@ test('a good callback stores the token encrypted and sets a session cookie', asy
     expect(saved[0].filter).toEqual({ githubId: '42' });
     expect(saved[0].update.accessToken).not.toBe('gho_new');
     expect(decrypt(saved[0].update.accessToken)).toBe('gho_new');
-    expect(jwt.verify(res.cookies.jwt.value, 'test-jwt-secret').userId).toBe('user-1');
+    const session = jwt.verify(res.cookies.jwt.value, 'test-jwt-secret');
+    expect(session.userId).toBe('user-1');
+    expect(session.sessionVersion).toBe(3);
     expect(res.cookies.jwt.options.httpOnly).toBe(true);
 });
 
@@ -114,10 +127,31 @@ test('logout clears the session even when GitHub refuses the revoke', async () =
     const { logout } = authController({ revoke: async () => Promise.reject(new Error('down')) });
     const res = fakeRes();
 
-    await logout({ user: { accessToken: 'stored' } }, res);
+    await logout({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
 
     expect(res.cleared).toContain('jwt');
     expect(res.body).toEqual({ message: 'Logged out' });
+});
+
+test('logout clears the cookie even when the session version cannot be bumped', async () => {
+    const res = fakeRes();
+    const User = { updateOne: async () => Promise.reject(new Error('db down')) };
+    const ctl = load('../controllers/authController', {
+        '../models/User': User,
+        '../services/github': { revokeStoredToken: async () => {}, tokenIsRevoked: async () => true },
+    });
+
+    await expect(ctl.logout({ user: { _id: 'user-1', accessToken: 'stored' } }, res)).rejects.toThrow('db down');
+    expect(res.cleared).toContain('jwt');
+});
+
+test('logout bumps the session version, so every other session for the account ends', async () => {
+    const updated = [];
+    const { logout } = authController({ updated });
+
+    await logout({ user: { _id: 'user-1', accessToken: 'stored' } }, fakeRes());
+
+    expect(updated).toEqual([{ filter: { _id: 'user-1' }, update: { $inc: { sessionVersion: 1 } } }]);
 });
 
 test('disconnect keeps the account when the revoke fails, so it can be retried', async () => {
@@ -141,6 +175,34 @@ test('disconnect deletes the account and the session once the revoke succeeds', 
 
     expect(deleted).toEqual([{ _id: 'user-1' }]);
     expect(res.cleared).toContain('jwt');
+});
+
+test('disconnect still deletes the account when GitHub says the token is already gone', async () => {
+    const deleted = [];
+    const { disconnect } = authController({ revoke: async () => Promise.reject(httpError(404)), deleted });
+    const res = fakeRes();
+
+    await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(deleted).toEqual([{ _id: 'user-1' }]);
+    expect(res.cleared).toContain('jwt');
+});
+
+test('disconnect keeps the account when a revoke 404 comes with a token that still works', async () => {
+    // A 404 can also mean GitHub rejected our client credentials, not the token.
+    const deleted = [];
+    const { disconnect } = authController({
+        revoke: async () => Promise.reject(httpError(404)),
+        revoked: async () => false,
+        deleted,
+    });
+    const res = fakeRes();
+
+    await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(res.statusCode).toBe(502);
+    expect(deleted).toHaveLength(0);
 });
 
 test('me never returns the stored access token', () => {
@@ -184,9 +246,20 @@ test('a valid session for a deleted user is a 403', async () => {
     expect(res.statusCode).toBe(403);
 });
 
+test('a session from before the last logout is a 401', async () => {
+    const token = jwt.sign({ userId: 'u', sessionVersion: 0 }, 'test-jwt-secret');
+    const res = fakeRes();
+    let passed = false;
+
+    await middleware({ _id: 'u', sessionVersion: 1 })({ cookies: { jwt: token } }, res, () => (passed = true));
+
+    expect(res.statusCode).toBe(401);
+    expect(passed).toBe(false);
+});
+
 test('a valid session attaches the user and continues', async () => {
-    const token = jwt.sign({ userId: 'u' }, 'test-jwt-secret');
-    const user = { _id: 'u' };
+    const token = jwt.sign({ userId: 'u', sessionVersion: 2 }, 'test-jwt-secret');
+    const user = { _id: 'u', sessionVersion: 2 };
     const request = { cookies: { jwt: token } };
     let passed = false;
 
@@ -194,4 +267,15 @@ test('a valid session attaches the user and continues', async () => {
 
     expect(passed).toBe(true);
     expect(request.user).toBe(user);
+});
+
+test('a database failure while loading the user is a server error, not a 401', async () => {
+    const User = { findById: () => ({ select: async () => Promise.reject(new Error('db down')) }) };
+    const requireAuth = load('../middleware/authMiddleware', { '../models/User': User }).requireAuth;
+    const token = jwt.sign({ userId: 'u' }, 'test-jwt-secret');
+    const res = fakeRes();
+
+    // Express 5 hands a rejected middleware to the error handler, which answers 500.
+    await expect(requireAuth({ cookies: { jwt: token } }, res, () => {})).rejects.toThrow('db down');
+    expect(res.body).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 /** Worker phases, in the order they are published. */
-export type Phase = 'cloning' | 'rewriting' | 'pushing' | 'packaging' | 'refreshing';
+export type Phase = 'queued' | 'cloning' | 'rewriting' | 'pushing' | 'packaging' | 'refreshing';
 
 /**
  * How the rename round trip that rebuilds GitHub's contributors list went. Only
@@ -96,6 +96,7 @@ export function watchJob(streamUrl: string, onEvent: (event: JobEvent) => void):
 }
 
 const PHASE_TEXT: Record<Phase, string> = {
+    queued: 'Waiting for another job on the worker to finish...',
     cloning: 'Cloning the repository...',
     rewriting: 'Rebuilding commits...',
     pushing: 'Pushing...',

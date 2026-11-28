@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { encrypt } = require('../services/crypto');
-const { revokeStoredToken } = require('../services/github');
+const { revokeStoredToken, tokenIsRevoked } = require('../services/github');
 const {
     buildAuthorizeUrl,
     exchangeCodeForToken,
@@ -27,8 +27,12 @@ function githubUrl(req, res) {
 }
 
 async function callback(req, res) {
+    // Anyone can craft this URL, so its text never reaches the page.
     if (req.query.error) {
-        return failLogin(res, req.query.error_description || req.query.error);
+        return failLogin(
+            res,
+            req.query.error === 'access_denied' ? 'GitHub sign-in was cancelled' : 'GitHub sign-in failed',
+        );
     }
 
     const { code, state } = req.query;
@@ -60,7 +64,11 @@ async function callback(req, res) {
             { upsert: true, new: true },
         );
 
-        const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+        const token = jwt.sign(
+            { userId: user._id, sessionVersion: user.sessionVersion },
+            process.env.JWT_SECRET,
+            { expiresIn: '7d' },
+        );
         setJwtCookie(res, token);
 
         res.redirect(`${process.env.FRONTEND_URL}/dashboard`);
@@ -76,10 +84,10 @@ function me(req, res) {
 }
 
 /**
- * Ends the browser session and kills the credential. Revocation is best-effort:
- * a GitHub-side failure must not trap the user in a session they asked to leave, so
- * we log and still clear the cookie. The account record survives — logging back in
- * just mints a fresh token via the callback's upsert.
+ * Ends every session the account holds and kills the credential. Revocation is
+ * best-effort: a GitHub-side failure must not trap the user in a session they asked
+ * to leave, so we log and still clear the cookie. The account record survives, and
+ * logging back in just mints a fresh token via the callback's upsert.
  */
 async function logout(req, res) {
     try {
@@ -88,7 +96,10 @@ async function logout(req, res) {
         console.error('Failed to revoke token at GitHub during logout:', err.message);
     }
 
+    // Cleared first, so a failed update below still ends the session in this browser.
     clearCookie(res, JWT_COOKIE);
+    await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
+
     res.json({ message: 'Logged out' });
 }
 
@@ -103,8 +114,17 @@ async function disconnect(req, res) {
     try {
         await revokeStoredToken(req.user.accessToken);
     } catch (err) {
-        console.error('Failed to revoke token at GitHub:', err.message);
-        return res.status(502).json({ error: 'Could not revoke access at GitHub' });
+        // A 404 usually means the token is already dead, for example revoked from GitHub
+        // settings, which must not trap the account. GitHub also answers 404 to bad
+        // client credentials, so check that the token really stopped working.
+        const gone =
+            err.response?.status === 404 &&
+            (await tokenIsRevoked(req.user.accessToken).catch(() => false));
+
+        if (!gone) {
+            console.error('Failed to revoke token at GitHub:', err.message);
+            return res.status(502).json({ error: 'Could not revoke access at GitHub' });
+        }
     }
 
     await User.deleteOne({ _id: req.user._id });

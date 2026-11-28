@@ -16,6 +16,12 @@ function loadEnv() {
     if (missing.length) {
         throw new Error(`Missing env vars: ${missing.join(', ')}`);
     }
+
+    // It is the CORS origin for the event stream, and a browser origin never ends in
+    // a slash, so one here would block every progress stream.
+    if (process.env.FRONTEND_URL.endsWith('/')) {
+        throw new Error('FRONTEND_URL must not end with a slash');
+    }
 }
 
 module.exports = loadEnv;

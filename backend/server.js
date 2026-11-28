@@ -14,9 +14,13 @@ const { requireSameOrigin } = require('./middleware/originMiddleware');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+// Before the body parser: a body it rejects skips every later middleware, and an
+// answer without CORS headers reaches the frontend as a bare network error.
 app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
 app.use(cookieParser());
+// The default 100 KB refuses a large edit set; a rewrite of every commit with long
+// messages fits well inside 1 MB.
+app.use(express.json({ limit: '1mb' }));
 app.use(requireSameOrigin);
 
 if (process.env.NODE_ENV === 'production') {
@@ -45,6 +49,10 @@ app.use((err, req, res, next) => {
     console.error('Unhandled error:', err.message);
 
     if (res.headersSent) return next(err);
+
+    if (err.status === 413) {
+        return res.status(413).json({ error: 'Request is too large. Stage fewer edits and try again.' });
+    }
 
     // A body that is not JSON arrives here from express.json marked 400. That is the
     // caller's mistake, so it stays a 400 rather than reading as a server crash.

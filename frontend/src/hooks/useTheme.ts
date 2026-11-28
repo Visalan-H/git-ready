@@ -2,14 +2,33 @@ import { useEffect, useState } from 'react';
 
 export type Theme = 'dark' | 'light' | 'system';
 
-export function useTheme() {
-    const [theme, setTheme] = useState<Theme>(() => {
-        const saved = localStorage.getItem('gitready-theme');
+const KEY = 'gitready-theme';
+
+// Storage access throws when the browser blocks it (Safari private mode, strict
+// cookie settings). The theme is a preference, so it falls back instead of crashing.
+export function readTheme(): Theme {
+    try {
+        const saved = localStorage.getItem(KEY);
         if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
-        return 'dark'; // Default to dark, the signature Linear / Ollama aesthetic
-    });
+    } catch {
+        // fall through to the default
+    }
+    return 'dark'; // Default to dark, the signature Linear / Ollama aesthetic
+}
+
+export function saveTheme(theme: Theme) {
+    try {
+        localStorage.setItem(KEY, theme);
+    } catch {
+        // the choice lasts for this visit only
+    }
+}
+
+export function useTheme() {
+    const [theme, setTheme] = useState<Theme>(readTheme);
 
     useEffect(() => {
+        saveTheme(theme);
         const root = document.documentElement;
 
         function applyTheme(resolved: 'dark' | 'light') {
@@ -32,8 +51,6 @@ export function useTheme() {
         } else {
             applyTheme(theme);
         }
-
-        localStorage.setItem('gitready-theme', theme);
     }, [theme]);
 
     return { theme, setTheme };

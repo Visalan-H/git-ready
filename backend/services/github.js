@@ -88,12 +88,13 @@ async function listEmails(storedToken) {
     return data.filter((entry) => entry.verified).map((entry) => entry.email.toLowerCase());
 }
 
-/** `size` is in KB and gates the clone before it starts (PRD 4.4). */
+/** `size` is in KB and gates the clone before it starts; `ownerId` gates who may write (PRD 4.4). */
 async function getRepo(storedToken, owner, repo) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}`);
 
     return {
         full_name: data.full_name,
+        ownerId: data.owner.id,
         default_branch: data.default_branch,
         private: data.private,
         sizeKb: data.size,
@@ -118,6 +119,17 @@ async function getCommitPatch(storedToken, owner, repo, sha) {
     };
 }
 
+/** Whether GitHub refuses the stored token outright, which is what revoked looks like. */
+async function tokenIsRevoked(storedToken) {
+    try {
+        await client(storedToken).get('/user');
+        return false;
+    } catch (err) {
+        if (err.response?.status === 401) return true;
+        throw err;
+    }
+}
+
 /**
  * Decrypt lives in this module and services/worker.js only, so the plaintext token
  * never spreads to a controller.
@@ -126,4 +138,12 @@ async function revokeStoredToken(storedToken) {
     await revokeToken(decrypt(storedToken));
 }
 
-module.exports = { listRepos, getRepo, listCommits, listEmails, getCommitPatch, revokeStoredToken };
+module.exports = {
+    listRepos,
+    getRepo,
+    listCommits,
+    listEmails,
+    getCommitPatch,
+    revokeStoredToken,
+    tokenIsRevoked,
+};

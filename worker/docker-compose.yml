@@ -2,8 +2,11 @@ name: gitready
 
 services:
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
+    # Oracle only: it needs a public IP with 80 and 443 open. The tunnel below
+    # replaces it on a host without one.
+    profiles: ["oracle"]
     ports:
       # 80 is not optional: Let's Encrypt's HTTP-01 challenge needs it. Both ports
       # must also be open in the VCN security list AND the instance's iptables.
@@ -15,6 +18,20 @@ services:
       # Let's Encrypt rate-limits that per domain per week.
       - caddy_data:/data
       - caddy_config:/config
+    depends_on:
+      worker:
+        condition: service_healthy
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.2
+    restart: unless-stopped
+    # For a host with no public IP, such as the Azure VM. The tunnel dials out to
+    # Cloudflare, which terminates TLS for jobs.visalan.me and forwards to
+    # http://worker:8080, so no inbound port is open. TUNNEL_TOKEN comes from .env.
+    profiles: ["cloudflare"]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
     depends_on:
       worker:
         condition: service_healthy
@@ -42,6 +59,9 @@ services:
     build: .
     image: gitready-worker
     restart: unless-stopped
+    # Oracle only. Any other host has no idle reclamation, and a 1 GB VM would run
+    # out of memory. Start it with `docker compose --profile oracle up -d`.
+    profiles: ["oracle"]
     command: ["bun", "ballast.js"]
     environment:
       BALLAST_MB: 2560

@@ -11,6 +11,7 @@ import {
 } from '../lib/github';
 import { afterPush, describeJob, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
 import { removesAiCoAuthors } from '../lib/trailers';
+import { mergeEdit } from '../lib/edits';
 import { AuditCards } from './AuditCards';
 import { CommitList } from './CommitList';
 import { BulkToolbar } from './BulkToolbar';
@@ -34,6 +35,10 @@ export function Workspace({
     onRunningChange?: (running: boolean) => void;
 }) {
     const [audit, setAudit] = useState<Audit | null>(null);
+    // The history as of now, for async callers. Set together with the state rather
+    // than after the next render, so a suggestion landing in between cannot see the
+    // history a push just replaced.
+    const latestAudit = useRef<Audit | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
     const [edits, setEdits] = useState<Edits>({});
@@ -55,6 +60,9 @@ export function Workspace({
     const close = useRef<(() => void) | null>(null);
 
     const [restoring, setRestoring] = useState(false);
+    // Rewrite vague messages is still landing suggestions. A push or download now would
+    // miss the rest, and they would arrive for shas the push replaced.
+    const [suggesting, setSuggesting] = useState(false);
 
     // Two jobs can move the branch, a push from here and a restore from Backups. Either
     // one locks editing and the other job until it ends.
@@ -77,21 +85,18 @@ export function Workspace({
 
     const load = useCallback(() => {
         setError(null);
-        setAudit(null);
+        const show = (next: Audit | null) => {
+            latestAudit.current = next;
+            setAudit(next);
+        };
+
+        show(null);
         fetchAudit(repo.full_name)
-            .then(setAudit)
+            .then(show)
             .catch((err) => setError(apiError(err)));
     }, [repo.full_name]);
 
     useEffect(load, [load]);
-
-    useEffect(() => {
-        setEdits({});
-        setSelected(null);
-        setEvent(null);
-        setDownloads(null);
-        setStaleContributors(null);
-    }, [repo.full_name]);
 
     useEffect(() => {
         onEditedCountChange?.(editedCount);
@@ -118,25 +123,15 @@ export function Workspace({
     useEffect(() => () => close.current?.(), []);
 
     function update(sha: string, patch: Edit) {
+        // Read through the ref: a suggestion can land after a push or restore replaced
+        // the history its caller saw, and an edit for a vanished sha blocks every push.
+        const history = latestAudit.current?.commits;
+        if (!history?.some((c) => c.sha === sha)) return;
+
         setDownloads(null);
         // A finished job's banner describes the old edits, so a new edit retires it.
         setEvent((current) => (current?.type === 'progress' ? current : null));
-        setEdits((current) => {
-            const commit = audit?.commits.find((c) => c.sha === sha);
-            const merged: Edit = { ...current[sha], ...patch };
-
-            if (merged.message === commit?.commit.message) delete merged.message;
-            if (merged.authorDate === commit?.commit.author.date) delete merged.authorDate;
-            if (merged.authorName === commit?.commit.author.name) delete merged.authorName;
-            if (merged.authorEmail === commit?.commit.author.email) delete merged.authorEmail;
-            if (!merged.squash) delete merged.squash;
-
-            const next = { ...current };
-            if (Object.keys(merged).length === 0) delete next[sha];
-            else next[sha] = merged;
-
-            return next;
-        });
+        setEdits((current) => mergeEdit(current, latestAudit.current?.commits, sha, patch));
     }
 
     const edit = (sha: string, message: string) => update(sha, { message });
@@ -470,17 +465,22 @@ export function Workspace({
                         </p>
                     </div>
 
+                    {/* The files live on the worker's origin, where a browser ignores the
+                        download attribute. A new tab keeps the attempt from navigating
+                        this page, which would fire the unsaved-edits prompt. */}
                     <div className="flex items-center gap-2 shrink-0">
                         <a
                             href={downloads.zip}
-                            download
+                            target="_blank"
+                            rel="noopener"
                             className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
                         >
                             Download .zip
                         </a>
                         <a
                             href={downloads.bundle}
-                            download
+                            target="_blank"
+                            rel="noopener"
                             className={buttonClasses({ variant: 'outline', size: 'sm', className: 'gap-1 text-xs' })}
                         >
                             .bundle
@@ -533,6 +533,7 @@ export function Workspace({
                                     edits={edits}
                                     fullName={repo.full_name}
                                     onEditMessage={edit}
+                                    onRunningChange={setSuggesting}
                                     disabled={running}
                                 />
                             </div>
@@ -615,6 +616,7 @@ export function Workspace({
                                     edits={edits}
                                     fullName={repo.full_name}
                                     onEditMessage={edit}
+                                    onRunningChange={setSuggesting}
                                     disabled={running}
                                 />
                             </div>
@@ -681,7 +683,7 @@ export function Workspace({
 
                         <button
                             type="button"
-                            disabled={running}
+                            disabled={running || suggesting}
                             onClick={download}
                             className="text-xs text-on-dark-mute hover:text-on-primary transition-colors cursor-pointer disabled:opacity-40"
                         >
@@ -691,7 +693,7 @@ export function Workspace({
                         <Button
                             variant="destructive"
                             size="sm"
-                            disabled={running}
+                            disabled={running || suggesting}
                             onClick={() => setConfirming(true)}
                             className="h-7 text-xs font-medium cursor-pointer"
                         >

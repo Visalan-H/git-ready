@@ -25,7 +25,9 @@ const app = express();
 const PORT = process.env.PORT || 8080;
 const HEARTBEAT_MS = 25 * 1000;
 
-app.use(express.json({ limit: '2mb' }));
+// Mounted per route after the secret check, so an anonymous caller cannot make the
+// worker parse a 2 MB body.
+const json = express.json({ limit: '2mb' });
 
 function safeEqual(presented, expected) {
     const a = Buffer.from(String(presented ?? ''));
@@ -133,7 +135,7 @@ app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
 });
 
-app.post('/jobs', requireSharedSecret, (req, res) => {
+app.post('/jobs', requireSharedSecret, json, (req, res) => {
     const parsed = jobSpec.safeParse(req.body);
 
     if (!parsed.success) return badRequest(res, parsed.error);
@@ -142,7 +144,7 @@ app.post('/jobs', requireSharedSecret, (req, res) => {
 });
 
 // Listing needs no clone and no disk, so it answers inline rather than as a job.
-app.post('/backups', requireSharedSecret, async (req, res) => {
+app.post('/backups', requireSharedSecret, json, async (req, res) => {
     const parsed = z
         .object({ owner: z.string(), repo: z.string(), token: z.string().min(1) })
         .safeParse(req.body);
@@ -159,7 +161,7 @@ app.post('/backups', requireSharedSecret, async (req, res) => {
 
 // Rolling a branch back is a force-push like any other, so it runs as a job and
 // streams on the same channel a rewrite does.
-app.post('/restores', requireSharedSecret, (req, res) => {
+app.post('/restores', requireSharedSecret, json, (req, res) => {
     const parsed = restoreSpec.safeParse(req.body);
 
     if (!parsed.success) return badRequest(res, parsed.error);
@@ -265,11 +267,13 @@ async function start() {
 }
 
 // Tests require this file for the app alone, so only a direct run starts the server.
+// A direct run must export nothing: newer Bun passes an entry file's exported object
+// to Bun.serve, which throws on { app } and kills the worker at boot.
 if (require.main === module) {
     start().catch((err) => {
         console.error('Startup failed:', err.message);
         process.exit(1);
     });
+} else {
+    module.exports = { app };
 }
-
-module.exports = { app };

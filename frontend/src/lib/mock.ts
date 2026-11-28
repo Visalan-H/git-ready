@@ -6,10 +6,6 @@ import type { AxiosInstance } from 'axios';
 import type { Audit, Backup, Commit, Repo } from './github';
 import type { User } from './auth';
 
-export function mockEnabled(): boolean {
-    return import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock');
-}
-
 const user: User = {
     id: 'u1',
     githubId: '1',

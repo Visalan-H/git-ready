@@ -8,6 +8,9 @@ const userSchema = new mongoose.Schema(
         email: { type: String },
         avatarUrl: { type: String },
         accessToken: { type: String, required: true, select: false },
+        // Carried in every session JWT. Logout bumps it, which ends every session the
+        // account holds, not just the one in this browser.
+        sessionVersion: { type: Number, default: 0 },
     },
     { timestamps: true },
 );

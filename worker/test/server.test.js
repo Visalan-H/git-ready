@@ -162,3 +162,7 @@ test('a malformed body is a plain 400, never a stack trace', async () => {
     expect(text).not.toContain('at ');
     expect(text).not.toContain('node_modules');
 });
+
+test('a caller without the secret gets a 401 before its body is parsed', async () => {
+    expect((await post('/jobs', 'not json at all', null)).status).toBe(401);
+});

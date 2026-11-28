@@ -41,7 +41,7 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │                                    │  set httpOnly JWT cookie
   │                                    │
   │  GET  /api/auth/me ───────────────►│  JWT ──► User (token stays server-side)
-  │  POST /api/auth/logout ───────────►│  clear cookie only — session ends, token doesn't
+  │  POST /api/auth/logout ───────────►│  revoke at GitHub, end every session, clear cookie
   │  POST /api/auth/disconnect ───────►│  revoke at GitHub, delete User, clear cookie
   │  GET  /api/repos ─────────────────►│
   │  GET  /api/repos/:o/:r/commits ───►│  for the UI only; the rewrite reads its
@@ -116,6 +116,10 @@ Three consequences to design around:
 
 This is an inference from Oracle's documented criteria rather than an Oracle-endorsed technique, so treat it as load-bearing-but-unwarranted: monitor the instance's reported metrics rather than assuming the ballast is working.
 
+The ballast and Caddy run only under the compose `oracle` profile (`docker compose --profile oracle up -d`). Other hosts do not reclaim idle VMs, and a small one would run out of memory under the ballast.
+
+**Azure alternative.** The worker also runs on an Azure for Students B2ats v2 VM (2 vCPU, 1 GB) with a 64 GB P6 disk, both on the 12-month free list. The VM has no public IP, because Azure bills a static IP even while the VM is off. A Cloudflare Tunnel (`docker compose --profile cloudflare up -d`) dials out to Cloudflare, which serves `jobs.visalan.me` and forwards to the worker. Outbound traffic uses the subnet's default outbound access, set explicitly to on. Admin work goes through `az vm run-command`, since there is no SSH path.
+
 **Upgrading to Pay As You Go was considered and rejected.** It is widely reported to exempt an account from idle reclamation entirely, but Oracle's Always Free documentation does not actually say so — the page addresses only billing after upgrade. Adopting it would mean putting a card on file against an undocumented benefit, with real overage-billing exposure if anything ever drifts past the Always Free limits. The ballast achieves the same outcome with no billing relationship. Revisit if the ballast proves unreliable.
 
 Separately, accounts idle 30+ days are eligible for suspension independent of instance reclamation.
@@ -139,7 +143,7 @@ GET  jobs.visalan.me/jobs/:id/events   →  the browser streams from the worker 
 
 **This is what unblocks the split.** The reason a queue was previously deferred was that *"a queue means jobs execute with the user absent, which requires the encryption key to sit on an always-on worker capable of force-pushing to every repo of every user unsupervised."* Both halves of that are answered rather than accepted: the key never leaves Vercel, and jobs still only run with the user present. A queue — jobs executing unattended — remains deferred on exactly the original grounds.
 
-**The clone is still the latency floor**, and it is front-loaded. The worker publishes `cloning` before the clone starts, not after, and the browser replays any events it missed when it attaches — a fast clone must not finish before anyone is listening.
+**The clone is still the latency floor**, and it is front-loaded. The worker publishes `cloning` before the clone starts, not after (or `queued` first when every clone slot is busy), and the browser replays any events it missed when it attaches. A fast clone must not finish before anyone is listening.
 
 ### 2.3 Repository layout
 
@@ -161,7 +165,7 @@ backend/                          → Vercel, zero config. Stateless, no disk, n
   utils/githubOAuth.js            every outbound call to GitHub's OAuth endpoints
   utils/cookies.js                one definition of the cookie flags
 
-worker/                           → Oracle A1, arm64, Docker. Disk and subprocesses.
+worker/                           → a VM under Docker (Oracle A1 or Azure). Disk and subprocesses.
   env.js                          two vars, and the shortness is the invariant
   src/server.js                   POST /jobs, GET /jobs/:id/events (SSE), boot checks
   src/git.js                      every git subprocess: clone, commit-tree, push
@@ -171,7 +175,7 @@ worker/                           → Oracle A1, arm64, Docker. Disk and subproc
   src/sign.sh                     ships in the download zip; signs rewritten commits with the user's key
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
-  docker-compose.yml              caddy + worker + ballast
+  docker-compose.yml              worker; caddy + ballast under oracle, tunnel under cloudflare
 
 frontend/src/
   App.tsx                 session state machine
@@ -218,14 +222,16 @@ The alternative — a GitHub App — grants per-repository access with 8-hour to
      POST github.com/login/oauth/access_token          ← needs client secret
      GET  api.github.com/user                          ← profile
      upsert User { githubId, username, encrypt(access_token) }
-     jwt.sign({ userId }) → httpOnly cookie (7d)
+     jwt.sign({ userId, sessionVersion }) → httpOnly cookie (7d)
      302 → FRONTEND_URL/dashboard
 
 3. GET /api/auth/me
-     JWT → User → public profile fields. Never the token.
+     JWT → User, sessionVersion must match → public profile fields. Never the token.
 
 4. POST /api/auth/logout
-     clear cookie only — ends the browser session, the stored token survives
+     DELETE /applications/{client_id}/token at GitHub   ← best effort
+     bump User.sessionVersion                          ← every session ends
+     clear cookie
 
 5. POST /api/auth/disconnect
      DELETE /applications/{client_id}/token at GitHub   ← first: see §3.2
@@ -243,7 +249,7 @@ The alternative — a GitHub App — grants per-repository access with 8-hour to
 | In transit to git | Via an `http.<url>.extraHeader` config passed through the environment, never in the remote URL and never in `.git/config` (§4.3) |
 | Browser | Holds a JWT session cookie: httpOnly, `SameSite=None; Secure` in production, 7d |
 | Revocation | `disconnect` calls `DELETE /applications/{client_id}/token` at GitHub first, authenticated with **HTTP Basic** (client_id / client_secret); only once that succeeds does it delete the User record. Revoke-then-delete, not the other way: a record whose token failed to revoke can be retried, a deleted record holding a live credential cannot |
-| `logout` vs `disconnect` | `logout` ends the browser session only — clears the JWT cookie, leaves the stored token untouched, because a session ending is not a statement that GitHub access should end. `disconnect` is the deliberate version: revoke, then delete |
+| `logout` vs `disconnect` | `logout` revokes the token at GitHub, bumps `sessionVersion` so every session on the account ends, and clears the cookie. The revoke is best effort: a GitHub failure must not trap the user in a session they asked to leave. The account record survives, and signing in again mints a fresh token. Revoking here costs nothing, because the next sign-in replaces the token anyway, and it means a stolen database row from a logged-out user is a dead credential. `disconnect` is the deliberate version: revoke, then delete the account. Deleting the record also ends every session, because each one then finds no user and gets a 403 |
 
 The token is deliberately never put in the redirect URL — it would land in browser history, the Referer header, and any proxy log along the way.
 
@@ -383,7 +389,7 @@ The residue is honest rather than zero: the token is in the subprocess's environ
 
 The 50-commit cap this replaced existed for a reason that no longer applies: the REST rewrite spent one content-creating request per commit against a 500/hour ceiling (§1.6). `commit-tree` writes local objects, the worker is always on, and jobs queue behind a concurrency cap — so the only remaining cost of a deep edit is the worker's own time, which nothing is waiting on but the user who asked for it.
 
-Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1.
+Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1. The picker lists owned repos only, and the API enforces it too: a rewrite or restore whose repo `owner.id` is not the signed-in user's GitHub id is refused with 403 before anything reaches the worker.
 
 Gating the apply button: branch protection status, signed commits in the window, open PRs targeting the branch, fork/collaborator count, and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
 
@@ -444,6 +450,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Missing env var at boot | Throw before `listen` |
 | `git` not on PATH at boot | Throw before `listen` |
 | `state` mismatch or missing on callback | Redirect to frontend with `?error=` |
+| `error` in the callback query (user cancelled) | Redirect to frontend with our own fixed wording. The query string is attacker-controlled, so its text is never shown |
 | GitHub returns `error` on token exchange | Redirect to frontend with GitHub's error description |
 | Token exchange network failure | Redirect to frontend with a generic error; log `err.message` only |
 | No JWT cookie on `/api/auth/me` | 401 `Not authenticated` |
@@ -451,16 +458,18 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Stored token rejected by GitHub (401) | 401; force re-auth. The user revoked us at GitHub |
 | Token fails to decrypt | 500, and fail loudly. **Never** pass a malformed value through as a bearer token |
 | Revoke fails during disconnect | 502, nothing cleared — cookie and User record both survive so the user can retry. Revoke runs before either is touched, precisely so a failure here costs nothing |
+| Revoke during disconnect returns 404 | Usually the token is already revoked. GitHub also answers 404 to bad client credentials, so disconnect checks that the token now gets a 401 from `GET /user`, then deletes the account. If the token still works, 502 and nothing is cleared |
 | Worker unreachable from the API | 502 before any job exists. Nothing was dispatched, nothing to clean up |
 | Worker rejects the shared secret | 502. A misconfiguration, not a user error — never surface it as an auth failure to the user |
 | Worker rejects the payload (400) | 502. A 400 means the API built the job wrong; that is a bug here, not something the user can act on |
+| Rewrite or restore on a repo the user does not own | 403 before anything is dispatched (§4.4) |
 | Repo larger than the disk budget | Refuse before cloning, with the real number. The worker owns the limit and answers 413; the API relays it |
 | Nothing actually changed | No push at all. Rewriting with no edits maps every commit to itself, and pushing that would cut a backup ref and force-move a branch to where it already is |
 | SSE stream drops mid-job | The job continues; it does not depend on a listener. `EventSource` reconnects and the worker replays the events it missed |
 | Browser attaches after the job finished | Replay the buffered events, then close. Jobs are retained ~10 minutes past completion for exactly this |
 | Clone fails or is interrupted | Nothing was pushed. Delete the temp directory, report, offer retry |
 | Disk full mid-clone | Same as above; the startup sweep catches anything a hard kill leaves |
-| Concurrency cap reached | Queue the request behind the cap or refuse with a retry hint — never clone anyway |
+| Concurrency cap reached | Queue the job behind the cap and publish a `queued` phase, so the wait does not read as a hung clone. Never clone anyway |
 | Branch protected | Block. Explain. Never offer to disable the rule. |
 | Restore point list is stale | The restore leases against the tip read from the clone, so a rollback built on a stale list is rejected. Re-list and retry |
 | Restore target is already the branch tip | No push. Nothing to move, and no reason to cut another restore point |

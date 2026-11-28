@@ -8,7 +8,6 @@ const { test, expect, beforeAll, afterAll } = require('bun:test');
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
-const AdmZip = require('adm-zip');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -201,7 +200,18 @@ test('a stale lease is rejected, nothing moves', async () => {
     expect(remoteHead(remote)).toBe(shas[1]); // untouched
 });
 
-test('download mode packages the rewrite as a bundle and zip, and leaves the remote alone', async () => {
+// The image installs zip and zipinfo. A dev box without them skips this test.
+function hasZip() {
+    try {
+        execFileSync('zip', ['-v'], { stdio: 'ignore' });
+        execFileSync('zipinfo', ['-v'], { stdio: 'ignore' });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+test.skipIf(!hasZip())('download mode packages the rewrite as a bundle and zip, and leaves the remote alone', async () => {
     const { remote, shas } = seedRemote([{ message: 'first' }, { message: 'second' }]);
     const oldHead = shas[1];
     const jobId = crypto.randomUUID();
@@ -227,12 +237,29 @@ test('download mode packages the rewrite as a bundle and zip, and leaves the rem
     expect(git(restored, ['rev-parse', 'HEAD']).trim()).toBe(artifacts.newHead);
     expect(git(restored, ['log', '-1', '--format=%B', 'HEAD'])).toBe('second, edited\n');
 
-    // The zip carries the bundle plus the human-readable push instructions.
-    const entries = new AdmZip(artifacts.zip).getEntries().map((e) => e.entryName);
-    expect(entries).toContain('rewritten.bundle');
-    expect(entries).toContain('README.txt');
-    expect(entries).toContain('sign.sh');
+    // The zip carries the bundle plus the human-readable push instructions, flat. The
+    // bundle is stored as is: it is already compressed, and deflating it again costs
+    // memory and time for nothing.
+    const listing = execFileSync('zipinfo', [artifacts.zip], { encoding: 'utf8' });
+    const entries = execFileSync('zipinfo', ['-1', artifacts.zip], { encoding: 'utf8' }).trim().split('\n');
+    expect(entries.sort()).toEqual(['README.txt', 'rewritten.bundle', 'sign.sh']);
+    expect(listing).toMatch(/ stor .*rewritten\.bundle/);
 
     await removeArtifacts(jobId);
     expect(fs.existsSync(artifacts.zip)).toBe(false);
+});
+
+test('a failed packaging leaves no artifact directory behind', async () => {
+    const { remote } = seedRemote([{ message: 'first' }]);
+    const jobId = crypto.randomUUID();
+    const artifactRoot = process.env.GIT_ARTIFACT_ROOT || path.join(os.tmpdir(), 'gitready-artifacts');
+
+    // A well-formed sha that is not in the repo, so update-ref fails after the artifact
+    // directory exists.
+    const packaging = withRepo(target(remote), ({ packageBranch }) =>
+        packageBranch({ newHead: 'f'.repeat(40), jobId }),
+    );
+
+    await expect(packaging).rejects.toThrow('update-ref');
+    expect(fs.existsSync(path.join(artifactRoot, jobId))).toBe(false);
 });

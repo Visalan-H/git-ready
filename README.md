@@ -57,7 +57,7 @@ Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 - **Head-moved detection.** If you pushed from your laptop while the tab sat open, the rewrite is rejected — Git-Ready pushes with `--force-with-lease`, so GitHub itself verifies your branch hasn't moved. It isn't a hopeful re-read that a race could slip through.
 - **Your file contents are never touched.** Only messages, authors, and dates are rebuilt; every commit keeps its original tree, so a rewrite provably cannot change a single line of your code.
 - **Protected branches are respected.** It'll tell you the branch is protected. It will never offer to turn the rule off.
-- **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends the session. **Disconnect GitHub** goes further — it revokes the token at GitHub and deletes your account, so Git-Ready keeps no way to act on your behalf.
+- **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends every session on your account and revokes the token at GitHub; signing in again mints a new one. **Disconnect GitHub** goes further: it also deletes your account, so Git-Ready keeps no way to act on your behalf.
 - **Restore points live in your repo, not ours.** The only thing Git-Ready stores about you is your GitHub account record and the encrypted token needed to act on your behalf. No commit content, no history, no analytics.
 
 ## What it won't do
@@ -107,6 +107,7 @@ Requires [Bun](https://bun.sh) and a [GitHub OAuth App](https://github.com/setti
 Also requires:
 
 - **`git` 2.32 or newer on the worker's PATH.** Rewrites run as real git commands against a temporary clone, and the worker checks for it at boot and refuses to start without it. The API never shells out to git at all.
+- **`zip` on the worker's PATH** for download mode. The Docker image installs it.
 - A MongoDB connection string (Atlas free tier is fine) — needed by the API only.
 
 Three services. The API and the worker share no configuration — the only thing that
@@ -120,7 +121,8 @@ cp .env.example .env    # client id + secret, MONGODB_URI, JWT_SECRET, ENCRYPTIO
                         # and GROQ_API_KEY (optional; without it suggestions are off)
 bun run dev
 
-# worker — runs on the Oracle box under Docker; plain bun is fine locally
+# worker — runs on a VM under Docker: `docker compose --profile cloudflare up -d`
+# on Azure, `--profile oracle` on Oracle; plain bun is fine locally
 cd worker && bun install
 cp .env.example .env    # WORKER_SHARED_SECRET (same value as the API's), FRONTEND_URL
 bun run dev
