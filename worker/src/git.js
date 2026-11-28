@@ -125,6 +125,10 @@ function run(args, { cwd, token, input, env } = {}) {
             resolve(stdout);
         });
 
+        // git can exit before reading its input. The write then fails with EPIPE, and
+        // an unhandled error on the pipe would take the whole worker down. The exit
+        // code above already reports the outcome.
+        child.stdin.on('error', () => {});
         child.stdin.end(input ?? '');
     });
 }
@@ -681,5 +685,6 @@ module.exports = {
     applyRewrite,
     fetchRef,
     packageBranch,
+    run,
     MAX_REPO_KB,
 };

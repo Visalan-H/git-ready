@@ -15,6 +15,7 @@ const {
     withRepo,
     listBackups,
     rewriteCommits,
+    run,
     MAX_REPO_KB,
 } = require('../src/git');
 
@@ -181,4 +182,10 @@ test('a repo with no restore points lists none', async () => {
     const { root, remote } = seedRemote(['one']);
     expect(await listBackups({ token: null, owner: 'test', repo: 'repo', remote })).toEqual([]);
     fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('git exiting before it reads its input does not crash the worker', async () => {
+    // --version never reads stdin, so writing this much hits a closed pipe (EPIPE).
+    const output = await run(['--version'], { input: 'x'.repeat(16 * 1024 * 1024) });
+    expect(output).toStartWith('git version');
 });
