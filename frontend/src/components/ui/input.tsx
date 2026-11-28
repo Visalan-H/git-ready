@@ -13,7 +13,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 type={type}
                 className={cn(
                     // text-input: rounded.sm (6px) per DESIGN.md
-                    'h-9 w-full rounded-md border border-line bg-surface px-3 py-1 text-sm text-fg placeholder:text-faint transition-colors focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-text disabled:cursor-not-allowed disabled:opacity-50',
+                    'h-9 w-full rounded-md border border-line bg-sunken px-3 py-1 text-sm text-fg placeholder:text-faint transition-colors focus-visible:border-accent-line focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50',
                     isMono && 'font-mono text-xs',
                     className,
                 )}
@@ -34,7 +34,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             <textarea
                 ref={ref}
                 className={cn(
-                    'w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-faint transition-colors focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-text disabled:cursor-not-allowed disabled:opacity-50 resize-y',
+                    'w-full rounded-md border border-line bg-sunken px-3 py-2 text-sm text-fg placeholder:text-faint transition-colors focus-visible:border-accent-line focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50 resize-y',
                     isMono && 'font-mono text-xs leading-relaxed',
                     className,
                 )}

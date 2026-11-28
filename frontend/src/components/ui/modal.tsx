@@ -33,7 +33,7 @@ export function Modal({
         if (!open) return;
         const previous = document.activeElement as HTMLElement | null;
         const dialog = dialogRef.current;
-        (dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus();
+        (dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus();
         return () => previous?.focus();
     }, [open]);
 

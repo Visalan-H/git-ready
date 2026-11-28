@@ -22,6 +22,9 @@ import { RestorePanel } from './RestorePanel';
 import { Button } from './ui/button';
 import { buttonClasses } from './ui/button-classes';
 import { Modal } from './ui/modal';
+import { Input } from './ui/input';
+
+const STEPS = ['Audit', 'Fix', 'Review', 'Push'];
 
 type Tab = 'commits' | 'restore';
 
@@ -44,6 +47,7 @@ export function Workspace({
     const [edits, setEdits] = useState<Edits>({});
     const [event, setEvent] = useState<JobEvent | null>(null);
     const [confirming, setConfirming] = useState(false);
+    const [confirmText, setConfirmText] = useState('');
     const [downloads, setDownloads] = useState<Downloads | null>(null);
     const [restoreKey, setRestoreKey] = useState(0);
     const [activeTab, setActiveTab] = useState<Tab>('commits');
@@ -75,11 +79,17 @@ export function Workspace({
     // Every commit from the oldest edited one up to the tip gets a new sha, edited or
     // not, and a new commit has no signature. Count the Verified badges that costs.
     const oldestEdited = commits.findLastIndex((commit) => commit.sha in edits);
+    const rewritten = oldestEdited + 1;
     const losingVerified = commits.slice(0, oldestEdited + 1).filter((commit) => commit.verified).length;
     // GitHub builds the contributors list from the default branch only, so that is the
     // one branch the post-push rename round trip runs on.
     const refreshesContributors =
         audit?.branch === repo.default_branch && removesAiCoAuthors(commits, edits);
+
+    const issueCount = audit?.findings.reduce((sum, f) => sum + f.count, 0) ?? 0;
+    // The step indicator follows the work: fixing until something is staged, then
+    // reviewing, then pushing once the confirm dialog is open or a push is running.
+    const step = confirming || pushing ? 3 : editedCount > 0 ? 2 : 1;
 
     const shown = finding ? commits.filter((commit) => finding.shas.includes(commit.sha)) : commits;
 
@@ -258,7 +268,7 @@ export function Workspace({
     }
 
     return (
-        <div className="w-full max-w-6xl mx-auto flex flex-col gap-5 pb-28">
+        <div className="w-full max-w-[1240px] mx-auto flex flex-col gap-5 pb-32">
             {/* Modal for full review diff */}
             <Modal
                 open={showDiffModal}
@@ -270,84 +280,127 @@ export function Workspace({
                 <ReviewPane commits={audit.commits} edits={edits} />
             </Modal>
 
-            {/* Confirmation Modal */}
             <Modal
                 open={confirming}
                 onClose={() => setConfirming(false)}
-                maxWidth="md"
-                title={
-                    <div className="flex items-center gap-2 text-danger font-mono text-sm font-bold">
-                        <span>[!]</span>
-                        <span>Force-Push Confirmation</span>
-                    </div>
-                }
+                maxWidth="lg"
+                title={`Force-push ${audit.branch}?`}
+                description={`This rewrites ${rewritten} ${rewritten === 1 ? 'commit' : 'commits'} on GitHub. Anyone who pulled ${audit.branch} will need to reset.`}
             >
                 <div className="flex flex-col gap-4">
-                    <p className="text-xs text-mute leading-relaxed">
-                        This force-pushes branch <span className="font-semibold text-fg font-mono">{audit.branch}</span> to GitHub with {editedCount} staged edits.
-                    </p>
-                    {losingVerified > 0 && (
-                        <div className="p-3 rounded-lg border border-warn/30 bg-warn/5 text-xs text-fg">
-                            <p className="font-semibold font-mono text-warn">
-                                ! {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} will be lost
-                            </p>
-                            <p className="mt-0.5 text-mute leading-relaxed">
-                                A rewritten commit is a new commit, and only your own key can sign it. To keep the badges, download the rewrite instead, sign it on your machine, and push it yourself.
-                            </p>
+                    <dl className="rounded-[10px] border border-line font-mono text-[13px]">
+                        <div className="flex justify-between gap-4 border-b border-line px-3.5 py-3">
+                            <dt className="text-mute">staged edits</dt>
+                            <dd>{editedCount}</dd>
                         </div>
-                    )}
+                        <div className="flex justify-between gap-4 border-b border-line px-3.5 py-3">
+                            <dt className="text-mute">commits rewritten</dt>
+                            <dd>
+                                {rewritten} of {audit.commits.length}
+                            </dd>
+                        </div>
+                        <div className="flex justify-between gap-4 px-3.5 py-3">
+                            <dt className="text-mute">restore point</dt>
+                            <dd className="text-accent-text">saved in the same push</dd>
+                        </div>
+                        {refreshesContributors && (
+                            <div className="flex justify-between gap-4 border-t border-line px-3.5 py-3">
+                                <dt className="text-mute">contributors list</dt>
+                                <dd>rebuilt after push</dd>
+                            </div>
+                        )}
+                    </dl>
                     {refreshesContributors && (
-                        <div className="p-3 rounded-lg border border-line bg-surface-2 text-xs text-fg">
-                            <p className="font-semibold font-mono">
-                                Renames <span className="font-mono">{audit.branch}</span> and back
-                            </p>
-                            <p className="mt-0.5 text-mute leading-relaxed">
-                                GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames the branch and straight back, so the AI co-authors drop off the list. Open pull requests and branch rules follow the branch both ways.
-                            </p>
-                        </div>
+                        <p className="text-[13px] leading-relaxed text-mute">
+                            GitHub only rebuilds the contributors list when the default branch is renamed. After the
+                            push, GitReady renames <span className="font-mono text-fg">{audit.branch}</span> and
+                            straight back, so the AI co-authors drop off. Open pull requests and branch rules follow
+                            the branch both ways.
+                        </p>
                     )}
-                    <div className="p-3 rounded-lg border border-accent-text/30 bg-accent-text/5 text-xs text-fg">
-                        <p className="font-semibold font-mono text-accent-text">
-                            ✓ Safety net enabled
+                    {losingVerified > 0 && (
+                        <p className="rounded-lg bg-warn/10 px-3 py-2.5 text-[13px] leading-relaxed text-warn">
+                            {losingVerified} {losingVerified === 1 ? 'commit loses its' : 'commits lose their'} Verified
+                            badge. Only your own key can sign a rewritten commit, so download the rewrite instead if
+                            you want to sign it and push it yourself.
                         </p>
-                        <p className="mt-0.5 text-mute leading-relaxed">
-                            A restore point is cut in the exact same push, so you can roll back anytime with 1-click.
-                        </p>
-                    </div>
-                    <div className="flex items-center justify-end gap-2 pt-2">
-                        <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                    )}
+                    <label className="flex flex-col gap-2 text-[13px] text-mute">
+                        <span>
+                            Type <b className="font-mono font-medium text-fg">{audit.branch}</b> to confirm
+                        </span>
+                        <Input
+                            isMono
+                            value={confirmText}
+                            onChange={(e) => setConfirmText(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && confirmText === audit.branch) apply();
+                            }}
+                            autoComplete="off"
+                            spellCheck={false}
+                            data-autofocus
+                            aria-label={`Type ${audit.branch} to confirm`}
+                        />
+                    </label>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                        <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
                             Cancel
                         </Button>
-                        <Button variant="destructive" size="sm" onClick={apply}>
-                            Rewrite & Force-Push
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={apply}
+                            disabled={confirmText !== audit.branch}
+                        >
+                            Force-push {audit.branch}
                         </Button>
                     </div>
                 </div>
             </Modal>
 
-            {/* Sub-header status strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-                <div className="flex items-center gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1 font-mono text-xs font-semibold text-fg">
-                        <span className="text-faint text-[10px]">branch:</span>
-                        <span>{audit.branch}</span>
-                    </span>
-                    <span className="text-mute text-xs">
-                        {audit.commits.length} commits
-                    </span>
+            <div className="flex flex-col gap-5 pt-6 sm:pt-8 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex min-w-0 flex-col gap-2">
+                    <h1 className="font-display-heading text-[30px] sm:text-[36px]">
+                        {issueCount > 0
+                            ? `${issueCount} ${issueCount === 1 ? 'thing' : 'things'} to clean up`
+                            : 'This history reads well'}
+                    </h1>
+                    <p className="flex items-center gap-2 text-[13px] text-mute">
+                        <span className="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs">{audit.branch}</span>
+                        <span>{audit.commits.length} commits</span>
+                    </p>
                 </div>
-
-                {/* Segmented view tabs. Horizontal scroll on mobile instead of letting
-                    the labels wrap onto two lines inside their pills — four full-length
-                    labels don't fit a 390px screen any other way without truncating. */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <ol aria-label="Progress" className="flex gap-1 rounded-[10px] border border-line bg-surface p-1 text-[13px]">
+                        {STEPS.map((label, i) => {
+                            const done = i < step;
+                            const current = i === step;
+                            return (
+                                <li
+                                    key={label}
+                                    aria-current={current ? 'step' : undefined}
+                                    className={`rounded-[7px] px-3 py-1.5 ${
+                                        current
+                                            ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--accent-line)]'
+                                            : done
+                                              ? 'text-accent-text'
+                                              : 'text-mute'
+                                    }`}
+                                >
+                                    {done ? '✓' : i + 1} {label}
+                                </li>
+                            );
+                        })}
+                    </ol>
                 <div className="max-w-full overflow-x-auto no-scrollbar">
-                    <div className="inline-flex rounded-lg p-1 bg-surface-2 border border-line text-xs font-medium">
+                    <div className="inline-flex rounded-[10px] p-1 bg-surface border border-line text-[13px] font-medium" role="group" aria-label="View">
                         <button
                             type="button"
                             onClick={() => setActiveTab('commits')}
-                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
+                            aria-pressed={activeTab === 'commits'}
+                            className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[7px] transition-all cursor-pointer ${
                                 activeTab === 'commits'
-                                    ? 'bg-fg text-surface font-semibold'
+                                    ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]'
                                     : 'text-mute hover:text-fg'
                             }`}
                         >
@@ -357,9 +410,10 @@ export function Workspace({
                         <button
                             type="button"
                             onClick={() => setActiveTab('restore')}
-                            className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-md transition-all cursor-pointer ${
+                            aria-pressed={activeTab === 'restore'}
+                            className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[7px] transition-all cursor-pointer ${
                                 activeTab === 'restore'
-                                    ? 'bg-fg text-surface font-semibold'
+                                    ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]'
                                     : 'text-mute hover:text-fg'
                             }`}
                         >
@@ -367,6 +421,7 @@ export function Workspace({
                         </button>
                     </div>
                 </div>
+            </div>
             </div>
 
             {/* Active Job Progress Banner */}
@@ -596,7 +651,7 @@ export function Workspace({
                             />
                         </div>
 
-                        <div className="hidden lg:flex lg:flex-col gap-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
+                        <aside aria-label="Findings and quick fixes" className="hidden lg:flex lg:flex-col gap-6 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto rounded-xl border border-line bg-surface p-5">
                             <AuditCards
                                 findings={audit.findings}
                                 window={audit.window}
@@ -620,7 +675,7 @@ export function Workspace({
                                     disabled={running}
                                 />
                             </div>
-                        </div>
+                        </aside>
                     </div>
 
                     {/* Contribution graph is a wide, occasional-use preview — full width and
@@ -663,42 +718,37 @@ export function Workspace({
                 />
             </div>
 
-            {/* Bottom Sticky Action Dock */}
             {editedCount > 0 && (
-                <div className="fixed bottom-6 inset-x-0 z-40 flex justify-center px-4 animate-in slide-in-from-bottom-4 duration-200">
-                    <div className="flex items-center gap-3 px-4 py-2 rounded-xl bg-surface text-fg border border-line-strong/60 shadow-lg backdrop-blur-md">
-                        <div className="flex items-center gap-2 pr-3 border-r border-white/15">
-                            <span className="font-mono text-xs font-semibold text-warn tabular-nums">
-                                {editedCount} staged {editedCount === 1 ? 'change' : 'changes'}
-                            </span>
+                <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-3 sm:bottom-6">
+                    <div
+                        role="region"
+                        aria-label="Staged edits"
+                        className="flex w-full max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line-strong bg-surface px-4 py-3 shadow-[var(--shadow)]"
+                    >
+                        <span className="text-[13px] text-mute">
+                            <b className="font-semibold text-fg tabular-nums">
+                                {editedCount} {editedCount === 1 ? 'edit' : 'edits'}
+                            </b>{' '}
+                            staged
+                        </span>
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <Button variant="ghost" size="sm" onClick={() => setShowDiffModal(true)}>
+                                Review diff
+                            </Button>
+                            <Button variant="secondary" size="sm" disabled={running || suggesting} onClick={download}>
+                                Download instead
+                            </Button>
+                            <Button
+                                size="sm"
+                                disabled={running || suggesting}
+                                onClick={() => {
+                                    setConfirmText('');
+                                    setConfirming(true);
+                                }}
+                            >
+                                Push to GitHub →
+                            </Button>
                         </div>
-
-                        <button
-                            type="button"
-                            onClick={() => setShowDiffModal(true)}
-                            className="text-xs text-mute hover:text-fg underline decoration-white/30 underline-offset-2 transition-colors cursor-pointer"
-                        >
-                            Review diff
-                        </button>
-
-                        <button
-                            type="button"
-                            disabled={running || suggesting}
-                            onClick={download}
-                            className="text-xs text-mute hover:text-fg transition-colors cursor-pointer disabled:opacity-40"
-                        >
-                            Download zip
-                        </button>
-
-                        <Button
-                            variant="destructive"
-                            size="sm"
-                            disabled={running || suggesting}
-                            onClick={() => setConfirming(true)}
-                            className="h-7 text-xs font-medium cursor-pointer"
-                        >
-                            Apply & Force-Push
-                        </Button>
                     </div>
                 </div>
             )}
