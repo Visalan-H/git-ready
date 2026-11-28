@@ -86,7 +86,7 @@ function me(req, res) {
 /**
  * Ends every session the account holds and kills the credential. Revocation is
  * best-effort: a GitHub-side failure must not trap the user in a session they asked
- * to leave, so we log and still clear the cookie. The account record survives —
+ * to leave, so we log and still clear the cookie. The account record survives, and
  * logging back in just mints a fresh token via the callback's upsert.
  */
 async function logout(req, res) {
