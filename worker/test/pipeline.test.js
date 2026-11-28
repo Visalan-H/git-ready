@@ -200,7 +200,18 @@ test('a stale lease is rejected, nothing moves', async () => {
     expect(remoteHead(remote)).toBe(shas[1]); // untouched
 });
 
-test('download mode packages the rewrite as a bundle and zip, and leaves the remote alone', async () => {
+// The image installs zip and zipinfo. A dev box without them skips this test.
+function hasZip() {
+    try {
+        execFileSync('zip', ['-v'], { stdio: 'ignore' });
+        execFileSync('zipinfo', ['-v'], { stdio: 'ignore' });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+test.skipIf(!hasZip())('download mode packages the rewrite as a bundle and zip, and leaves the remote alone', async () => {
     const { remote, shas } = seedRemote([{ message: 'first' }, { message: 'second' }]);
     const oldHead = shas[1];
     const jobId = crypto.randomUUID();
