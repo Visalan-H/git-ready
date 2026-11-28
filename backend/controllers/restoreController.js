@@ -44,8 +44,9 @@ async function startRestore(req, res) {
     }
 
     // PRD 4.4: owned repos only. Force-pushing a repo the user only collaborates on
-    // rewrites history other people have already pulled.
-    if (meta.owner.toLowerCase() !== req.user.username.toLowerCase()) {
+    // rewrites history other people have already pulled. Ids, not logins: a login can
+    // be renamed while a session is open, and later taken by someone else.
+    if (String(meta.ownerId) !== req.user.githubId) {
         return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
     }
 

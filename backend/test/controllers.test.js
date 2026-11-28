@@ -1,13 +1,13 @@
 const { load, fakeRes, httpError } = require('./helpers');
 const { test, expect } = require('bun:test');
 
-const META = { full_name: 'me/app', owner: 'Me', default_branch: 'trunk', private: false, sizeKb: 42 };
+const META = { full_name: 'me/app', ownerId: 7, default_branch: 'trunk', private: false, sizeKb: 42 };
 const JOB = { jobId: 'j1', jobToken: 't1' };
 
 /** The repo-scoped request every route under /api/repos/:owner/:repo receives. */
 function req({ body, query = {}, params = {} } = {}) {
     return {
-        user: { accessToken: 'stored-token', username: 'me' },
+        user: { accessToken: 'stored-token', githubId: '7' },
         params: { owner: 'me', repo: 'app', ...params },
         query,
         body,
@@ -130,7 +130,7 @@ test.each([
 ])('a %s on a repo the user does not own is a 403 and reaches no worker', async (_, controller, handler, dispatch, body) => {
     let dispatched = false;
     const ctl = controller()(
-        github({ getRepo: async () => ({ ...META, owner: 'someone-else' }) }),
+        github({ getRepo: async () => ({ ...META, ownerId: 8 }) }),
         worker({ [dispatch]: async () => ((dispatched = true), JOB) }),
     );
     const res = fakeRes();

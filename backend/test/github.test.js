@@ -34,7 +34,7 @@ const repo = (n) => ({
 });
 
 test('requests carry the decrypted token, never the stored ciphertext', async () => {
-    const { service, calls } = github({ '/repos/me/app': { size: 1, default_branch: 'main', owner: { login: 'me' } } });
+    const { service, calls } = github({ '/repos/me/app': { size: 1, default_branch: 'main', owner: { id: 1 } } });
     await service.getRepo(stored, 'me', 'app');
     expect(calls[0].headers.Authorization).toBe('Bearer gho_plain_token');
 });
@@ -76,7 +76,7 @@ test('getRepo reports size in KB under the name the size gate reads', async () =
     const { service } = github({
         '/repos/me/app': {
             full_name: 'me/app',
-            owner: { login: 'Me' },
+            owner: { id: 7, login: 'Me' },
             default_branch: 'trunk',
             private: true,
             size: 2048,
@@ -85,7 +85,7 @@ test('getRepo reports size in KB under the name the size gate reads', async () =
 
     expect(await service.getRepo(stored, 'me', 'app')).toEqual({
         full_name: 'me/app',
-        owner: 'Me',
+        ownerId: 7,
         default_branch: 'trunk',
         private: true,
         sizeKb: 2048,

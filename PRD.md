@@ -389,7 +389,7 @@ The residue is honest rather than zero: the token is in the subprocess's environ
 
 The 50-commit cap this replaced existed for a reason that no longer applies: the REST rewrite spent one content-creating request per commit against a 500/hour ceiling (§1.6). `commit-tree` writes local objects, the worker is always on, and jobs queue behind a concurrency cap — so the only remaining cost of a deep edit is the worker's own time, which nothing is waiting on but the user who asked for it.
 
-Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1. The picker lists owned repos only, and the API enforces it too: a rewrite or restore whose repo `owner.login` is not the signed-in user is refused with 403 before anything reaches the worker.
+Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1. The picker lists owned repos only, and the API enforces it too: a rewrite or restore whose repo `owner.id` is not the signed-in user's GitHub id is refused with 403 before anything reaches the worker.
 
 Gating the apply button: branch protection status, signed commits in the window, open PRs targeting the branch, fork/collaborator count, and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
 
