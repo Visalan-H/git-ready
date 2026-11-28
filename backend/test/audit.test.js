@@ -76,6 +76,21 @@ test('vague subjects fire, precise ones do not', () => {
     expect(finding.count).toBe(2);
 });
 
+test('subjects made only of filler words are vague, whatever the case or punctuation', () => {
+    const vague = [
+        'bugfix', 'tweak', 'tweak again', 'more stuff', 'FINALLY WORKING', 'small fix',
+        'fixed bug', 'typo', 'oops', 'minor changes', 'fix again!!!', 'wip...', '.',
+    ];
+    const precise = [
+        'fix: handle empty input', 'fix login redirect loop', 'add tests', 'tweak retry backoff',
+        'Update README.md', 'bump axios to 1.19',
+    ];
+    const commits = [...vague, ...precise].map((m, i) => commit(String(i), m));
+
+    const flagged = byId(audit(commits), 'vague-message').shas.map((sha) => commits[+sha].commit.message);
+    expect(flagged).toEqual(vague);
+});
+
 test('a vague subject on its first line is caught even with a body', () => {
     const commits = [commit('a', 'wip\n\nactually did quite a lot here')];
 
