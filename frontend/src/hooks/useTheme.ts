@@ -28,6 +28,7 @@ export function useTheme() {
     const [theme, setTheme] = useState<Theme>(readTheme);
 
     useEffect(() => {
+        saveTheme(theme);
         const root = document.documentElement;
 
         function applyTheme(resolved: 'dark' | 'light') {
@@ -50,8 +51,6 @@ export function useTheme() {
         } else {
             applyTheme(theme);
         }
-
-        saveTheme(theme);
     }, [theme]);
 
     return { theme, setTheme };
