@@ -25,6 +25,11 @@
   --add: #1a7f45;
   --del: #b42318;
   --hero-ink: #ffffff;
+  --on-danger: #ffffff;
+  --scrim: rgb(5 5 8 / 0.62);
+  --glass: rgb(10 10 14 / 0.55);
+  --glass-strong: rgb(10 10 14 / 0.72);
+  --glass-line: rgb(255 255 255 / 0.2);
   --hero-shade: rgb(19 14 40 / 0.4);
   --hero-art: url('./assets/dusk.svg');
   --shadow: 0 30px 80px rgb(40 20 90 / 0.18);
@@ -40,7 +45,7 @@
   --fg: #f2eff7;
   --mute: #a39cb3;
   --faint: #8a83a0;
-  --accent: #6e4fd0;
+  --accent: #7c5cd6;
   --on-accent: #ffffff;
   --accent-soft: rgb(124 92 214 / 0.16);
   --accent-line: rgb(157 127 240 / 0.4);
@@ -74,6 +79,12 @@
   --color-accent-text: var(--accent-text);
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
+  --color-on-danger: var(--on-danger);
+  --color-hero-ink: var(--hero-ink);
+  --color-scrim: var(--scrim);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-glass-line: var(--glass-line);
   --color-warn: var(--warn);
   --color-add: var(--add);
   --color-del: var(--del);

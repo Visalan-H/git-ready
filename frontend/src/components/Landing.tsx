@@ -122,7 +122,7 @@ export function Landing({ error }: { error: string | null }) {
         <div className="w-full">
             <section className="px-3 sm:px-4" aria-labelledby="hero-title">
                 <div className="hero-art relative overflow-hidden rounded-2xl border border-line">
-                    <div className="relative z-10 px-5 pb-10 pt-16 text-center text-[var(--hero-ink)] sm:pt-28 lg:pt-32">
+                    <div className="relative z-10 px-5 pb-10 pt-16 text-center text-hero-ink sm:pt-28 lg:pt-32">
                         <h1
                             id="hero-title"
                             className="font-display-heading text-balance text-[40px] sm:text-[52px] lg:text-[62px] [text-shadow:0_2px_30px_rgb(0_0_0/0.25)]"
@@ -145,14 +145,14 @@ export function Landing({ error }: { error: string | null }) {
                                     variant: 'secondary',
                                     size: 'lg',
                                     className:
-                                        'border-white/20 bg-[rgb(10_10_14/0.55)] text-white backdrop-blur-md hover:bg-[rgb(10_10_14/0.7)]',
+                                        'border-glass-line bg-glass text-hero-ink backdrop-blur-md hover:bg-glass-strong',
                                 })}
                             >
                                 How it works
                             </a>
                         </div>
                         {error && (
-                            <p role="alert" className="mx-auto mt-4 w-fit rounded-md bg-[rgb(10_10_14/0.7)] px-3 py-1.5 text-sm text-white">
+                            <p role="alert" className="mx-auto mt-4 w-fit rounded-md bg-glass-strong px-3 py-1.5 text-sm text-hero-ink">
                                 Login failed: {error}
                             </p>
                         )}

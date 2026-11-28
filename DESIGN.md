@@ -38,14 +38,15 @@ Every color is a CSS variable in `frontend/src/index.css`. `:root` holds the lig
 | `fg` | `#f2eff7` | `#1a1625` | text |
 | `mute` | `#a39cb3` | `#5d566e` | secondary text |
 | `faint` | `#8a83a0` | `#6b6480` | labels, hints |
-| `accent` | `#6e4fd0` | `#6e4fd0` | primary buttons |
+| `accent` | `#7c5cd6` | `#6e4fd0` | primary buttons |
 | `accent-text` | `#cbbcff` | `#5b3fc0` | accent text, focus ring |
 | `accent-soft` / `accent-line` | violet 16% / 40% | violet 10% / 35% | selected rows, staged work |
 | `danger` / `danger-solid` | `#ff8a7a` / `#d92d20` | `#b42318` | errors, force-push |
 | `warn` | `#ffc07a` | `#8f5400` | warnings |
+| `scrim`, `glass`, `on-danger` | dialog backdrop, hero glass button, text on danger | | |
 | `add` / `del` | `#7ee0a8` / `#ff8a7a` | `#1a7f45` / `#b42318` | diff lines only |
 
-Checked contrast, lowest cases: `faint` on `surface` 4.9:1 (dark) and 4.8:1 on `surface-2` (light); white on `accent` 5.7:1; white on `danger-solid` 4.8:1.
+Checked contrast, lowest cases: `faint` on `surface` 4.9:1 (dark) and 4.8:1 on `surface-2` (light); white on `accent` 4.8:1 (dark) and 5.7:1 (light); white on `danger-solid` 4.8:1.
 
 ### Adding a theme
 

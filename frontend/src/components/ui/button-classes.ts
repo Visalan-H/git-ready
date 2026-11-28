@@ -8,7 +8,7 @@ const variants: Record<Variant, string> = {
     secondary: 'bg-surface text-fg border border-line hover:bg-surface-2 hover:border-line-strong',
     outline: 'border border-line-strong bg-transparent text-fg hover:bg-surface-2',
     ghost: 'bg-transparent text-mute hover:bg-surface-2 hover:text-fg',
-    destructive: 'bg-danger-solid text-white hover:brightness-110',
+    destructive: 'bg-danger-solid text-on-danger hover:brightness-110',
     accent: 'bg-accent-soft text-accent-text border border-accent-line hover:bg-accent/25',
 };
 
