@@ -14,11 +14,13 @@ const { requireSameOrigin } = require('./middleware/originMiddleware');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Before the body parser: a body it rejects skips every later middleware, and an
+// answer without CORS headers reaches the frontend as a bare network error.
+app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
+app.use(cookieParser());
 // The default 100 KB refuses a large edit set; a rewrite of every commit with long
 // messages fits well inside 1 MB.
 app.use(express.json({ limit: '1mb' }));
-app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
-app.use(cookieParser());
 app.use(requireSameOrigin);
 
 if (process.env.NODE_ENV === 'production') {
