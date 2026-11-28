@@ -24,6 +24,18 @@ function loadEnv() {
     if (missing.length) {
         throw new Error(`Missing env vars: ${missing.join(', ')}`);
     }
+
+    if (process.env.NODE_ENV === 'production') {
+        // The job payload carries the user's decrypted GitHub token.
+        if (!process.env.WORKER_URL.startsWith('https://')) {
+            throw new Error('WORKER_URL must use https in production');
+        }
+
+        // CORS compares origins exactly, and a browser origin never ends in a slash.
+        if (process.env.FRONTEND_URL.endsWith('/')) {
+            throw new Error('FRONTEND_URL must not end with a slash');
+        }
+    }
 }
 
 module.exports = loadEnv;
