@@ -143,7 +143,7 @@ GET  jobs.visalan.me/jobs/:id/events   →  the browser streams from the worker 
 
 **This is what unblocks the split.** The reason a queue was previously deferred was that *"a queue means jobs execute with the user absent, which requires the encryption key to sit on an always-on worker capable of force-pushing to every repo of every user unsupervised."* Both halves of that are answered rather than accepted: the key never leaves Vercel, and jobs still only run with the user present. A queue — jobs executing unattended — remains deferred on exactly the original grounds.
 
-**The clone is still the latency floor**, and it is front-loaded. The worker publishes `cloning` before the clone starts, not after, and the browser replays any events it missed when it attaches — a fast clone must not finish before anyone is listening.
+**The clone is still the latency floor**, and it is front-loaded. The worker publishes `cloning` before the clone starts, not after (or `queued` first when every clone slot is busy), and the browser replays any events it missed when it attaches — a fast clone must not finish before anyone is listening.
 
 ### 2.3 Repository layout
 
@@ -464,7 +464,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Browser attaches after the job finished | Replay the buffered events, then close. Jobs are retained ~10 minutes past completion for exactly this |
 | Clone fails or is interrupted | Nothing was pushed. Delete the temp directory, report, offer retry |
 | Disk full mid-clone | Same as above; the startup sweep catches anything a hard kill leaves |
-| Concurrency cap reached | Queue the request behind the cap or refuse with a retry hint — never clone anyway |
+| Concurrency cap reached | Queue the job behind the cap and publish a `queued` phase, so the wait does not read as a hung clone. Never clone anyway |
 | Branch protected | Block. Explain. Never offer to disable the rule. |
 | Restore point list is stale | The restore leases against the tip read from the clone, so a rollback built on a stale list is rejected. Re-list and retry |
 | Restore target is already the branch tip | No push. Nothing to move, and no reason to cut another restore point |

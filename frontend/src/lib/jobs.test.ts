@@ -29,7 +29,7 @@ test('progress is not terminal, and every ending is', () => {
 });
 
 test('each phase has its own line', () => {
-    const phases = ['cloning', 'rewriting', 'pushing', 'packaging', 'refreshing'] as const;
+    const phases = ['queued', 'cloning', 'rewriting', 'pushing', 'packaging', 'refreshing'] as const;
     const lines = phases.map((phase) => describeJob({ type: 'progress', phase }));
 
     expect(new Set(lines).size).toBe(phases.length);

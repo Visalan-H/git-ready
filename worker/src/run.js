@@ -2,22 +2,23 @@ const { withRepo, isLeaseRejection, removeArtifacts } = require('./git');
 const { publish, finish } = require('./jobs');
 const { refreshContributors } = require('./contributors');
 
+const progress = (job) => (phase) => publish(job, 'progress', { phase });
+
 /**
  * Drive one rewrite, publishing phase events as it goes. Never rejects: every
  * outcome including failure is reported through the job's event stream.
  *
  * `cloning` is published before the clone starts, not after — the clone dominates
- * the wall time and a stream silent for twenty seconds reads as a hang.
+ * the wall time and a stream silent for twenty seconds reads as a hang. A job that
+ * waits for a free clone slot publishes `queued` first.
  */
 async function runRewrite(job, spec) {
     const { token, owner, repo, branch, sizeKb, edits, output } = spec;
     const download = output === 'download';
 
     try {
-        publish(job, 'progress', { phase: 'cloning' });
-
         const result = await withRepo(
-            { token, owner, repo, branch, sizeKb },
+            { token, owner, repo, branch, sizeKb, onPhase: progress(job) },
             async ({ readCommits, rewriteCommits, applyRewrite, packageBranch }) => {
                 // Read from the clone, not from the payload: it is the same data
                 // and it cannot have gone stale between the fetch and the clone.
@@ -98,10 +99,8 @@ async function runRestore(job, spec) {
     const { token, owner, repo, branch, sizeKb, backupRef } = spec;
 
     try {
-        publish(job, 'progress', { phase: 'cloning' });
-
         const result = await withRepo(
-            { token, owner, repo, branch, sizeKb },
+            { token, owner, repo, branch, sizeKb, onPhase: progress(job) },
             async ({ readCommits, fetchRef, applyRewrite }) => {
                 // No edits, so this walks rev-list and stops: all it is after is the
                 // tip to lease against.

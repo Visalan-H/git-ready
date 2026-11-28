@@ -216,14 +216,19 @@ function remoteUrl({ owner, repo, remote }) {
  * Clone into a scratch directory, hand it to `fn`, and delete it — whatever happens.
  * Nothing reaches the remote until applyRewrite, so an abort here costs a directory.
  */
-async function withRepo({ token, owner, repo, branch, sizeKb, remote }, fn) {
+async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase }, fn) {
     validateTarget({ owner, repo, branch });
 
     const tooLarge = overSizeBudget(sizeKb);
 
     if (tooLarge) throw new Error(tooLarge);
 
+    // Every slot is taken, so this job waits. Without saying so, the wait reads as a
+    // clone that hangs.
+    if (limit.activeCount + limit.pendingCount >= limit.concurrency) onPhase?.('queued');
+
     return limit(async () => {
+        onPhase?.('cloning');
         const dir = path.join(WORK_ROOT, crypto.randomUUID());
 
         try {

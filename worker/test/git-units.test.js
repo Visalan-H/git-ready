@@ -77,6 +77,23 @@ test('withRepo refuses an oversized repo before cloning anything', async () => {
     );
 });
 
+test('a job waiting for a free clone slot reports queued, then cloning once it starts', async () => {
+    const { remote } = seedRemote(['one']);
+    const slots = Number(process.env.GIT_MAX_CONCURRENT_JOBS || 2);
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    const busy = Array.from({ length: slots }, () => withRepo(target(remote), () => held));
+
+    const phases = [];
+    const waiting = withRepo({ ...target(remote), onPhase: (phase) => phases.push(phase) }, async () => {});
+    const queued = [...phases];
+
+    release();
+    await Promise.all([...busy, waiting]);
+    expect(queued).toEqual(['queued']);
+    expect(phases).toEqual(['queued', 'cloning']);
+});
+
 // --- isLeaseRejection -------------------------------------------------------------
 
 test.each([
