@@ -41,7 +41,7 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │                                    │  set httpOnly JWT cookie
   │                                    │
   │  GET  /api/auth/me ───────────────►│  JWT ──► User (token stays server-side)
-  │  POST /api/auth/logout ───────────►│  clear cookie only — session ends, token doesn't
+  │  POST /api/auth/logout ───────────►│  revoke at GitHub, end every session, clear cookie
   │  POST /api/auth/disconnect ───────►│  revoke at GitHub, delete User, clear cookie
   │  GET  /api/repos ─────────────────►│
   │  GET  /api/repos/:o/:r/commits ───►│  for the UI only; the rewrite reads its
