@@ -47,8 +47,9 @@ function App() {
     const error = loginError();
 
     return (
-        <div className="min-h-screen flex flex-col bg-bg text-fg">
+        <div className="min-h-screen flex flex-col overflow-x-clip bg-bg text-fg">
             <Navbar
+                signedOut={status === 'loggedOut'}
                 user={user}
                 repo={repo}
                 editedCount={editedCount}

@@ -15,19 +15,21 @@ export function Logo({ size = 20 }: { size?: number }) {
 }
 
 export function Navbar({
+    signedOut,
     user,
     repo,
     editedCount,
     onSwitchRepo,
     onLogout,
 }: {
+    signedOut: boolean;
     user: User | null;
     repo: Repo | null;
     editedCount: number;
     onSwitchRepo: () => void;
     onLogout: () => void;
 }) {
-    if (!user) {
+    if (!user && signedOut) {
         return (
             <header className="mx-auto flex h-16 w-full max-w-[1100px] items-center justify-between gap-4 px-5 text-sm sm:px-8">
                 <span className="flex items-center gap-2.5 text-[17px] font-semibold">
@@ -49,6 +51,18 @@ export function Navbar({
                         Sign in
                     </button>
                 </div>
+            </header>
+        );
+    }
+
+    if (!user) {
+        return (
+            <header className="mx-auto flex h-16 w-full max-w-[1100px] items-center justify-between px-5 text-sm sm:px-8">
+                <span className="flex items-center gap-2.5 text-[17px] font-semibold">
+                    <Logo />
+                    GitReady
+                </span>
+                <ThemeToggle />
             </header>
         );
     }
