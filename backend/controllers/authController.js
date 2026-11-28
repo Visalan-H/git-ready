@@ -103,8 +103,12 @@ async function disconnect(req, res) {
     try {
         await revokeStoredToken(req.user.accessToken);
     } catch (err) {
-        console.error('Failed to revoke token at GitHub:', err.message);
-        return res.status(502).json({ error: 'Could not revoke access at GitHub' });
+        // 404: the token is already dead, for example revoked from GitHub settings.
+        // That is the outcome we wanted, so it must not trap the account.
+        if (err.response?.status !== 404) {
+            console.error('Failed to revoke token at GitHub:', err.message);
+            return res.status(502).json({ error: 'Could not revoke access at GitHub' });
+        }
     }
 
     await User.deleteOne({ _id: req.user._id });

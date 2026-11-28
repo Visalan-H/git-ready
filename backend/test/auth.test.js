@@ -1,4 +1,4 @@
-const { load, fakeRes } = require('./helpers');
+const { load, fakeRes, httpError } = require('./helpers');
 const { test, expect } = require('bun:test');
 const jwt = require('jsonwebtoken');
 const { decrypt } = require('../services/crypto');
@@ -139,6 +139,18 @@ test('disconnect deletes the account and the session once the revoke succeeds', 
 
     await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
 
+    expect(deleted).toEqual([{ _id: 'user-1' }]);
+    expect(res.cleared).toContain('jwt');
+});
+
+test('disconnect still deletes the account when GitHub says the token is already gone', async () => {
+    const deleted = [];
+    const { disconnect } = authController({ revoke: async () => Promise.reject(httpError(404)), deleted });
+    const res = fakeRes();
+
+    await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(res.statusCode).toBe(200);
     expect(deleted).toEqual([{ _id: 'user-1' }]);
     expect(res.cleared).toContain('jwt');
 });
