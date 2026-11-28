@@ -8,7 +8,7 @@ import { ArrowRight, Loader2, Check } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Modal } from './components/ui/modal';
 
-type Status = 'loading' | 'loggedIn' | 'loggedOut';
+type Status = 'loading' | 'loggedIn' | 'loggedOut' | 'error';
 
 // The product's whole thesis in one frame: a messy log on the left, the same
 // history cleaned on the right. Static, decorative, and marked as an example.
@@ -82,12 +82,16 @@ function App() {
         else leave();
     }
 
-    useEffect(() => {
-        fetchUser().then((found) => {
-            setUser(found);
-            setStatus(found ? 'loggedIn' : 'loggedOut');
-        });
-    }, []);
+    function checkSession() {
+        fetchUser()
+            .then((found) => {
+                setUser(found);
+                setStatus(found ? 'loggedIn' : 'loggedOut');
+            })
+            .catch(() => setStatus('error'));
+    }
+
+    useEffect(checkSession, []);
 
     async function handleLogout() {
         await logout();
@@ -155,6 +159,24 @@ function App() {
                     <div className="py-32 flex flex-col items-center justify-center gap-3 text-ink-faint dark:text-on-dark-faint text-xs">
                         <Loader2 className="w-6 h-6 animate-spin text-teal-mid dark:text-teal-bright" />
                         <span>Initializing GitReady...</span>
+                    </div>
+                )}
+
+                {status === 'error' && (
+                    <div className="py-32 flex flex-col items-center justify-center gap-3 text-xs">
+                        <p className="text-rose-600 dark:text-rose-400 font-medium">
+                            Could not reach GitReady. Your session may still be fine.
+                        </p>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setStatus('loading');
+                                checkSession();
+                            }}
+                        >
+                            Try again
+                        </Button>
                     </div>
                 )}
 
