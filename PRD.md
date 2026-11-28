@@ -177,6 +177,8 @@ worker/                           → a VM under Docker (Oracle A1 or Azure). Di
   Caddyfile                       TLS termination; flush_interval -1 for SSE
   docker-compose.yml              worker; caddy + ballast under oracle, tunnel under cloudflare
 
+frontend/                 → Vercel, static. vercel.json serves index.html on every path,
+                            so the OAuth redirect to /dashboard loads the app, not a 404
 frontend/src/
   App.tsx                 session state machine
   components/             UI
