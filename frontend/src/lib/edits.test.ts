@@ -1,0 +1,33 @@
+// How one change to a commit folds into the staged edits.
+
+import { test, expect } from 'bun:test';
+import { mergeEdit } from './edits';
+import type { Commit } from './github';
+
+const commit: Commit = {
+    sha: 'a1',
+    parents: [],
+    commit: {
+        tree: { sha: 't1' },
+        message: 'wip',
+        author: { name: 'Me', email: 'me@x.com', date: '2024-01-01T00:00:00Z' },
+        committer: { name: 'Me', email: 'me@x.com', date: '2024-01-01T00:00:00Z' },
+    },
+};
+
+test('a change is staged against the commit it names', () => {
+    expect(mergeEdit({}, [commit], 'a1', { message: 'feat: x' })).toEqual({ a1: { message: 'feat: x' } });
+});
+
+test('setting a field back to the original drops it, and an empty edit drops the commit', () => {
+    const staged = { a1: { message: 'feat: x' } };
+    expect(mergeEdit(staged, [commit], 'a1', { message: 'wip' })).toEqual({});
+});
+
+test('a change for a commit no longer in the history is dropped', () => {
+    // A suggestion that lands after a push names a sha the push replaced. Staging it
+    // would leave an edit no later push can apply.
+    const staged = { a1: { message: 'feat: x' } };
+    expect(mergeEdit(staged, [commit], 'gone', { message: 'late' })).toBe(staged);
+    expect(mergeEdit(staged, undefined, 'a1', { message: 'late' })).toBe(staged);
+});

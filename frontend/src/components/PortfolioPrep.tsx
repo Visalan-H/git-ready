@@ -21,12 +21,14 @@ export function PortfolioPrep({
     edits,
     fullName,
     onEditMessage,
+    onRunningChange,
     disabled,
 }: {
     audit: Audit;
     edits: Edits;
     fullName: string;
     onEditMessage: (sha: string, message: string) => void;
+    onRunningChange: (running: boolean) => void;
     disabled: boolean;
 }) {
     const [rewriteRunning, setRewriteRunning] = useState(false);
@@ -68,6 +70,9 @@ export function PortfolioPrep({
         if (disabled || rewriteRunning || messageTargets.length === 0) return;
 
         setRewriteRunning(true);
+        // Called directly rather than from an effect, so the finally below still
+        // reports the end when this panel unmounted mid-run.
+        onRunningChange(true);
         setRunTotal(messageTargets.length);
         setRewriteProgress(0);
         setFailure(null);
@@ -99,6 +104,7 @@ export function PortfolioPrep({
         } finally {
             setFailure(failed ? { count: failed, reason } : null);
             setRewriteRunning(false);
+            onRunningChange(false);
         }
     }
 
