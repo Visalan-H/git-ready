@@ -96,9 +96,10 @@ async function logout(req, res) {
         console.error('Failed to revoke token at GitHub during logout:', err.message);
     }
 
+    // Cleared first, so a failed update below still ends the session in this browser.
+    clearCookie(res, JWT_COOKIE);
     await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
 
-    clearCookie(res, JWT_COOKIE);
     res.json({ message: 'Logged out' });
 }
 

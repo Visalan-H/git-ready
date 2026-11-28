@@ -133,6 +133,18 @@ test('logout clears the session even when GitHub refuses the revoke', async () =
     expect(res.body).toEqual({ message: 'Logged out' });
 });
 
+test('logout clears the cookie even when the session version cannot be bumped', async () => {
+    const res = fakeRes();
+    const User = { updateOne: async () => Promise.reject(new Error('db down')) };
+    const ctl = load('../controllers/authController', {
+        '../models/User': User,
+        '../services/github': { revokeStoredToken: async () => {}, tokenIsRevoked: async () => true },
+    });
+
+    await expect(ctl.logout({ user: { _id: 'user-1', accessToken: 'stored' } }, res)).rejects.toThrow('db down');
+    expect(res.cleared).toContain('jwt');
+});
+
 test('logout bumps the session version, so every other session for the account ends', async () => {
     const updated = [];
     const { logout } = authController({ updated });
