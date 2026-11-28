@@ -458,17 +458,22 @@ export function Workspace({
                         </p>
                     </div>
 
+                    {/* The files live on the worker's origin, where a browser ignores the
+                        download attribute. A new tab keeps the attempt from navigating
+                        this page, which would fire the unsaved-edits prompt. */}
                     <div className="flex items-center gap-2 shrink-0">
                         <a
                             href={downloads.zip}
-                            download
+                            target="_blank"
+                            rel="noopener"
                             className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
                         >
                             Download .zip
                         </a>
                         <a
                             href={downloads.bundle}
-                            download
+                            target="_blank"
+                            rel="noopener"
                             className={buttonClasses({ variant: 'outline', size: 'sm', className: 'gap-1 text-xs' })}
                         >
                             .bundle
