@@ -1,13 +1,13 @@
 const { load, fakeRes, httpError } = require('./helpers');
 const { test, expect } = require('bun:test');
 
-const META = { full_name: 'me/app', default_branch: 'trunk', private: false, sizeKb: 42 };
+const META = { full_name: 'me/app', owner: 'Me', default_branch: 'trunk', private: false, sizeKb: 42 };
 const JOB = { jobId: 'j1', jobToken: 't1' };
 
 /** The repo-scoped request every route under /api/repos/:owner/:repo receives. */
 function req({ body, query = {}, params = {} } = {}) {
     return {
-        user: { accessToken: 'stored-token' },
+        user: { accessToken: 'stored-token', username: 'me' },
         params: { owner: 'me', repo: 'app', ...params },
         query,
         body,
@@ -122,6 +122,23 @@ test("the worker's size refusal reaches the user with its own wording", async ()
 
     expect(res.statusCode).toBe(413);
     expect(res.body.error).toBe('Repository is 900 MB');
+});
+
+test.each([
+    ['rewrite', () => rewriteController, 'startRewrite', 'dispatchRewrite', { edits: {} }],
+    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/x-1' }],
+])('a %s on a repo the user does not own is a 403 and reaches no worker', async (_, controller, handler, dispatch, body) => {
+    let dispatched = false;
+    const ctl = controller()(
+        github({ getRepo: async () => ({ ...META, owner: 'someone-else' }) }),
+        worker({ [dispatch]: async () => ((dispatched = true), JOB) }),
+    );
+    const res = fakeRes();
+
+    await ctl[handler](req({ body }), res);
+
+    expect(res.statusCode).toBe(403);
+    expect(dispatched).toBe(false);
 });
 
 // --- restore ------------------------------------------------------------------

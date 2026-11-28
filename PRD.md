@@ -387,7 +387,7 @@ The residue is honest rather than zero: the token is in the subprocess's environ
 
 The 50-commit cap this replaced existed for a reason that no longer applies: the REST rewrite spent one content-creating request per commit against a 500/hour ceiling (§1.6). `commit-tree` writes local objects, the worker is always on, and jobs queue behind a concurrency cap — so the only remaining cost of a deep edit is the worker's own time, which nothing is waiting on but the user who asked for it.
 
-Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1.
+Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1. The picker lists owned repos only, and the API enforces it too: a rewrite or restore whose repo `owner.login` is not the signed-in user is refused with 403 before anything reaches the worker.
 
 Gating the apply button: branch protection status, signed commits in the window, open PRs targeting the branch, fork/collaborator count, and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
 
@@ -458,6 +458,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Worker unreachable from the API | 502 before any job exists. Nothing was dispatched, nothing to clean up |
 | Worker rejects the shared secret | 502. A misconfiguration, not a user error — never surface it as an auth failure to the user |
 | Worker rejects the payload (400) | 502. A 400 means the API built the job wrong; that is a bug here, not something the user can act on |
+| Rewrite or restore on a repo the user does not own | 403 before anything is dispatched (§4.4) |
 | Repo larger than the disk budget | Refuse before cloning, with the real number. The worker owns the limit and answers 413; the API relays it |
 | Nothing actually changed | No push at all. Rewriting with no edits maps every commit to itself, and pushing that would cut a backup ref and force-move a branch to where it already is |
 | SSE stream drops mid-job | The job continues; it does not depend on a listener. `EventSource` reconnects and the worker replays the events it missed |

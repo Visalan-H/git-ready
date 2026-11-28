@@ -88,12 +88,13 @@ async function listEmails(storedToken) {
     return data.filter((entry) => entry.verified).map((entry) => entry.email.toLowerCase());
 }
 
-/** `size` is in KB and gates the clone before it starts (PRD 4.4). */
+/** `size` is in KB and gates the clone before it starts; `owner` gates who may write (PRD 4.4). */
 async function getRepo(storedToken, owner, repo) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}`);
 
     return {
         full_name: data.full_name,
+        owner: data.owner.login,
         default_branch: data.default_branch,
         private: data.private,
         sizeKb: data.size,

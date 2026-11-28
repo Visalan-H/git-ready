@@ -34,7 +34,7 @@ const repo = (n) => ({
 });
 
 test('requests carry the decrypted token, never the stored ciphertext', async () => {
-    const { service, calls } = github({ '/repos/me/app': { size: 1, default_branch: 'main' } });
+    const { service, calls } = github({ '/repos/me/app': { size: 1, default_branch: 'main', owner: { login: 'me' } } });
     await service.getRepo(stored, 'me', 'app');
     expect(calls[0].headers.Authorization).toBe('Bearer gho_plain_token');
 });
@@ -74,11 +74,18 @@ test('listEmails keeps verified addresses only, lowercased', async () => {
 
 test('getRepo reports size in KB under the name the size gate reads', async () => {
     const { service } = github({
-        '/repos/me/app': { full_name: 'me/app', default_branch: 'trunk', private: true, size: 2048 },
+        '/repos/me/app': {
+            full_name: 'me/app',
+            owner: { login: 'Me' },
+            default_branch: 'trunk',
+            private: true,
+            size: 2048,
+        },
     });
 
     expect(await service.getRepo(stored, 'me', 'app')).toEqual({
         full_name: 'me/app',
+        owner: 'Me',
         default_branch: 'trunk',
         private: true,
         sizeKb: 2048,

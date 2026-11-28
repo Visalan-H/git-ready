@@ -36,6 +36,12 @@ async function startRestore(req, res) {
     try {
         const meta = await getRepo(req.user.accessToken, owner, repo);
 
+        // PRD 4.4: owned repos only. Force-pushing a repo the user only collaborates on
+        // rewrites history other people have already pulled.
+        if (meta.owner.toLowerCase() !== req.user.username.toLowerCase()) {
+            return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
+        }
+
         const job = await dispatchRestore(req.user.accessToken, {
             owner,
             repo,
