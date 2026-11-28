@@ -155,3 +155,22 @@ test('revokeStoredToken revokes the plaintext token at GitHub', async () => {
     await service.revokeStoredToken(stored);
     expect(revoked).toEqual(['gho_plain_token']);
 });
+
+test('tokenIsRevoked is true only when GitHub answers 401 for the token', async () => {
+    const statuses = [401, 200];
+    const axios = {
+        create: () => ({
+            get: async () => {
+                const status = statuses.shift();
+                if (status === 200) return { data: {} };
+                const err = new Error('failed');
+                err.response = { status };
+                throw err;
+            },
+        }),
+    };
+    const service = load('../services/github', { axios, '../utils/githubOAuth': {} });
+
+    expect(await service.tokenIsRevoked(stored)).toBe(true);
+    expect(await service.tokenIsRevoked(stored)).toBe(false);
+});

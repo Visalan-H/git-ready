@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { encrypt } = require('../services/crypto');
-const { revokeStoredToken } = require('../services/github');
+const { revokeStoredToken, tokenIsRevoked } = require('../services/github');
 const {
     buildAuthorizeUrl,
     exchangeCodeForToken,
@@ -113,9 +113,14 @@ async function disconnect(req, res) {
     try {
         await revokeStoredToken(req.user.accessToken);
     } catch (err) {
-        // 404: the token is already dead, for example revoked from GitHub settings.
-        // That is the outcome we wanted, so it must not trap the account.
-        if (err.response?.status !== 404) {
+        // A 404 usually means the token is already dead, for example revoked from GitHub
+        // settings, which must not trap the account. GitHub also answers 404 to bad
+        // client credentials, so check that the token really stopped working.
+        const gone =
+            err.response?.status === 404 &&
+            (await tokenIsRevoked(req.user.accessToken).catch(() => false));
+
+        if (!gone) {
             console.error('Failed to revoke token at GitHub:', err.message);
             return res.status(502).json({ error: 'Could not revoke access at GitHub' });
         }

@@ -458,7 +458,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Stored token rejected by GitHub (401) | 401; force re-auth. The user revoked us at GitHub |
 | Token fails to decrypt | 500, and fail loudly. **Never** pass a malformed value through as a bearer token |
 | Revoke fails during disconnect | 502, nothing cleared — cookie and User record both survive so the user can retry. Revoke runs before either is touched, precisely so a failure here costs nothing |
-| Revoke during disconnect returns 404 | The token is already revoked, so disconnect carries on and deletes the account |
+| Revoke during disconnect returns 404 | Usually the token is already revoked. GitHub also answers 404 to bad client credentials, so disconnect checks that the token now gets a 401 from `GET /user`, then deletes the account. If the token still works, 502 and nothing is cleared |
 | Worker unreachable from the API | 502 before any job exists. Nothing was dispatched, nothing to clean up |
 | Worker rejects the shared secret | 502. A misconfiguration, not a user error — never surface it as an auth failure to the user |
 | Worker rejects the payload (400) | 502. A 400 means the API built the job wrong; that is a bug here, not something the user can act on |

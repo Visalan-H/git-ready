@@ -30,6 +30,7 @@ function authController({
     saved = [],
     deleted = [],
     updated = [],
+    revoked = async () => true,
 } = {}) {
     const User = {
         findOneAndUpdate: async (filter, update) => {
@@ -44,7 +45,7 @@ function authController({
         exchangeCodeForToken: async () => tokenData,
         fetchGitHubUser: async () => ({ id: 42, login: 'octo', email: 'o@x.com', avatar_url: 'a.png' }),
     };
-    const github = { revokeStoredToken: revoke ?? (async () => {}) };
+    const github = { revokeStoredToken: revoke ?? (async () => {}), tokenIsRevoked: revoked };
 
     return load('../controllers/authController', {
         '../models/User': User,
@@ -174,6 +175,22 @@ test('disconnect still deletes the account when GitHub says the token is already
     expect(res.statusCode).toBe(200);
     expect(deleted).toEqual([{ _id: 'user-1' }]);
     expect(res.cleared).toContain('jwt');
+});
+
+test('disconnect keeps the account when a revoke 404 comes with a token that still works', async () => {
+    // A 404 can also mean GitHub rejected our client credentials, not the token.
+    const deleted = [];
+    const { disconnect } = authController({
+        revoke: async () => Promise.reject(httpError(404)),
+        revoked: async () => false,
+        deleted,
+    });
+    const res = fakeRes();
+
+    await disconnect({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(res.statusCode).toBe(502);
+    expect(deleted).toHaveLength(0);
 });
 
 test('me never returns the stored access token', () => {

@@ -119,6 +119,17 @@ async function getCommitPatch(storedToken, owner, repo, sha) {
     };
 }
 
+/** Whether GitHub refuses the stored token outright, which is what revoked looks like. */
+async function tokenIsRevoked(storedToken) {
+    try {
+        await client(storedToken).get('/user');
+        return false;
+    } catch (err) {
+        if (err.response?.status === 401) return true;
+        throw err;
+    }
+}
+
 /**
  * Decrypt lives in this module and services/worker.js only, so the plaintext token
  * never spreads to a controller.
@@ -127,4 +138,12 @@ async function revokeStoredToken(storedToken) {
     await revokeToken(decrypt(storedToken));
 }
 
-module.exports = { listRepos, getRepo, listCommits, listEmails, getCommitPatch, revokeStoredToken };
+module.exports = {
+    listRepos,
+    getRepo,
+    listCommits,
+    listEmails,
+    getCommitPatch,
+    revokeStoredToken,
+    tokenIsRevoked,
+};
