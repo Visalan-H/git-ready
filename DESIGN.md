@@ -43,7 +43,7 @@ Every color is a CSS variable in `frontend/src/index.css`. `:root` holds the lig
 | `accent-soft` / `accent-line` | violet 16% / 40% | violet 10% / 35% | selected rows, staged work |
 | `danger` / `danger-solid` | `#ff8a7a` / `#d92d20` | `#b42318` | errors, force-push |
 | `warn` | `#ffc07a` | `#8f5400` | warnings |
-| `scrim`, `glass`, `on-danger` | dialog backdrop, hero glass button, text on danger | | |
+| `scrim`, `glass`, `on-danger` | dark tints, white | same | dialog backdrop, hero glass button, text on danger |
 | `add` / `del` | `#7ee0a8` / `#ff8a7a` | `#1a7f45` / `#b42318` | diff lines only |
 
 Checked contrast, lowest cases: `faint` on `surface` 4.9:1 (dark) and 4.8:1 on `surface-2` (light); white on `accent` 4.8:1 (dark) and 5.7:1 (light); white on `danger-solid` 4.8:1.
