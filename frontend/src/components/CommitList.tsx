@@ -204,7 +204,7 @@ export function CommitList({
                                 squashed
                                     ? 'border-line/60 bg-surface-2/40 opacity-70'
                                     : changed
-                                    ? 'border-warn/50 bg-warn/[0.02]'
+                                    ? 'border-accent-line bg-accent-soft/40'
                                     : 'border-line bg-surface'
                             }`}
                         >

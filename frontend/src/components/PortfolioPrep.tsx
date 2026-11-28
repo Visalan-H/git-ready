@@ -128,7 +128,7 @@ export function PortfolioPrep({
                             Rewrite vague messages
                         </p>
                         <Button
-                            variant="default"
+                            variant="accent"
                             size="sm"
                             onClick={runRewrite}
                             disabled={disabled || rewriteRunning}
@@ -164,7 +164,7 @@ export function PortfolioPrep({
                     <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-medium text-fg">Remove AI co-authors</p>
                         <Button
-                            variant="default"
+                            variant="accent"
                             size="sm"
                             onClick={removeAiCoAuthors}
                             disabled={disabled || rewriteRunning}
