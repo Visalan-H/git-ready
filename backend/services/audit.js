@@ -24,7 +24,8 @@ const FILLER = new Set(
 );
 
 function isVague(text) {
-    return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).every((w) => FILLER.has(w));
+    // Letters of any script, so a subject in Chinese or French is not read as empty.
+    return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((w) => FILLER.has(w));
 }
 
 // What GitHub's web editor writes when you edit a file in the browser.

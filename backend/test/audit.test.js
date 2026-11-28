@@ -91,6 +91,12 @@ test('subjects made only of filler words are vague, whatever the case or punctua
     expect(flagged).toEqual(vague);
 });
 
+test('subjects in other scripts are judged by their words, not dropped as empty', () => {
+    const commits = [commit('a', '修复登录问题'), commit('b', 'corrigé le délai'), commit('c', 'wip')];
+
+    expect(byId(audit(commits), 'vague-message').shas).toEqual(['c']);
+});
+
 test('a vague subject on its first line is caught even with a body', () => {
     const commits = [commit('a', 'wip\n\nactually did quite a lot here')];
 
