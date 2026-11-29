@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { decrypt } = require('./crypto');
 const { revokeToken } = require('../utils/githubOAuth');
+const { WINDOW } = require('./audit');
 
 const PER_PAGE = 100;
 const MAX_PAGES = 10; // 1000 repos; past that the picker needs search, not a longer list.
@@ -49,11 +50,14 @@ async function listRepos(storedToken) {
  */
 async function listCommits(storedToken, owner, repo, branch, page = 1) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}/commits`, {
-        params: { sha: branch, per_page: PER_PAGE, page },
+        params: { sha: branch, per_page: WINDOW, page },
     });
 
     return data.map((entry) => ({
         sha: entry.sha,
+        // The linked GitHub account, null when the commit's email matches none. The audit
+        // uses it to tell the user's commits from a collaborator's.
+        author: entry.author ? { id: entry.author.id, login: entry.author.login } : null,
         parents: entry.parents.map((parent) => ({ sha: parent.sha })),
         // Whether GitHub shows the "Verified" badge. A rewritten commit is a new object
         // with no signature, so the UI warns before a push that would drop one.
@@ -103,6 +107,38 @@ async function getRepo(storedToken, owner, repo) {
 }
 
 /**
+ * Whether GitHub would refuse a force-push to the branch, which fails only after the
+ * clone and rewrite have run. Classic protection blocks unless "Allow force pushes" is
+ * on. A ruleset blocks through its non_fast_forward rule. Each endpoint answers 404
+ * when the branch has none of its kind.
+ */
+async function blocksForcePush(storedToken, owner, repo, branch) {
+    const api = client(storedToken);
+    const path = `/repos/${owner}/${repo}`;
+    const name = encodeURIComponent(branch);
+    const orNone = (none) => (err) => {
+        if (err.response?.status === 404) return none;
+        throw err;
+    };
+
+    const [protection, rules] = await Promise.all([
+        api.get(`${path}/branches/${name}/protection`).then(({ data }) => data, orNone(null)),
+        api.get(`${path}/rules/branches/${name}`).then(({ data }) => data, orNone([])),
+    ]);
+
+    if (rules.some((rule) => rule.type === 'non_fast_forward')) return true;
+
+    return protection != null && protection.allow_force_pushes?.enabled !== true;
+}
+
+/** Delete one restore point. `backupRef` is the full `refs/backup/...` name. */
+async function deleteBackupRef(storedToken, owner, repo, backupRef) {
+    const rest = backupRef.slice('refs/'.length);
+
+    await client(storedToken).delete(`/repos/${owner}/${repo}/git/refs/${rest}`);
+}
+
+/**
  * One commit's patch, ready for the suggestion prompt. Fetched lazily, only when a
  * user asks for a suggestion on that commit, per the spec: opening the audit should
  * not pull a patch for every commit up front.
@@ -145,6 +181,8 @@ module.exports = {
     listCommits,
     listEmails,
     getCommitPatch,
+    blocksForcePush,
+    deleteBackupRef,
     revokeStoredToken,
     tokenIsRevoked,
 };

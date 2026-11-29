@@ -32,6 +32,8 @@ export interface JobViewProps {
     onDismissStale: () => void;
     onBack: () => void;
     onRetry: () => void;
+    /** Reloads the commit history. The action for a job whose outcome is unknown. */
+    onReload: () => void;
     /** Restores the backup the finished push made. */
     onUndoPush: () => void;
 }
@@ -102,6 +104,7 @@ export function JobView({
     onDismissStale,
     onBack,
     onRetry,
+    onReload,
     onUndoPush,
 }: JobViewProps) {
     const now = useNow(running);
@@ -111,14 +114,17 @@ export function JobView({
     const titles = TITLES[kind];
 
     const finished = event?.type === 'done';
-    const failed = event?.type === 'failed' || event?.type === 'lease-rejected';
+    const lost = event?.type === 'lost';
+    const failed = event?.type === 'failed' || event?.type === 'lease-rejected' || lost;
     const title = running || !event
         ? `${titles.running}${kind === 'push' ? ` ${branch}` : kind === 'restore' ? ` ${branch}` : ''}`
         : finished
           ? titles.done
-          : failed
-            ? titles.failed
-            : 'Nothing to push';
+          : lost
+            ? 'Lost track of this job'
+            : failed
+              ? titles.failed
+              : 'Nothing to push';
     const backupRef = event?.type === 'done' && kind === 'push' ? event.backupRef : undefined;
     const showTable = job && kind !== 'restore' && edited > 0;
 
@@ -227,11 +233,16 @@ export function JobView({
                         </div>
                     )}
 
-                    {!running && (showTable ? event?.type === 'failed' : true) && (
+                    {!running && (showTable ? event?.type === 'failed' || lost : true) && (
                         <div className="flex items-center gap-2">
                             {event?.type === 'failed' && (
                                 <Button variant="primary" size="sm" onClick={onRetry}>
                                     Retry
+                                </Button>
+                            )}
+                            {lost && (
+                                <Button variant="primary" size="sm" onClick={onReload}>
+                                    Reload history
                                 </Button>
                             )}
                             {!showTable && (

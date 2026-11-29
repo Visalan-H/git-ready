@@ -138,7 +138,7 @@ export function jobSteps({ kind, refreshes, commits, event, timeline, now }: Ste
         if (current < 0) current = 0;
     }
 
-    const failedAt = event?.type === 'failed' || event?.type === 'lease-rejected';
+    const failedAt = event?.type === 'failed' || event?.type === 'lease-rejected' || event?.type === 'lost';
     const refreshMissed =
         event?.type === 'done' && kind === 'push' && refreshes && event.contributors?.status !== 'refreshed';
 

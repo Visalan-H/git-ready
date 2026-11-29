@@ -42,12 +42,12 @@ export function formatOffset(minutes: number): string {
 }
 
 /** An instant, written as the wall clock a viewer in `offsetMinutes` would read. */
-function isoAt(ms: number, offsetMinutes: number): string {
+function isoAt(ms: number, offsetMinutes: number, explicitZero = false): string {
     const wall = new Date(ms + offsetMinutes * 60_000);
 
     const date = `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}`;
     const time = `${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}:${pad(wall.getUTCSeconds())}`;
-    return `${date}T${time}${formatOffset(offsetMinutes)}`;
+    return `${date}T${time}${explicitZero && offsetMinutes === 0 ? '+00:00' : formatOffset(offsetMinutes)}`;
 }
 
 /** Move the instant by `minutes`, keeping whatever offset the date already carries. */
@@ -59,9 +59,12 @@ export function shiftIso(iso: string, minutes: number): string {
  * Re-express the same instant in a new offset. The wall clock changes, the moment does
  * not: `02:00Z` at +330 becomes `07:30+05:30`. This is the IST fix — the commit was
  * always made at that instant; it was only ever labelled in the wrong zone.
+ *
+ * UTC comes out as `+00:00`, not `Z`. The worker reads a trailing `Z` as "keep the
+ * commit's own zone" and an explicit offset as a choice, and picking UTC is a choice.
  */
 export function applyZone(iso: string, offsetMinutes: number): string {
-    return isoAt(Date.parse(iso), offsetMinutes);
+    return isoAt(Date.parse(iso), offsetMinutes, true);
 }
 
 /** The calendar day the contribution graph files this date under, as `YYYY-MM-DD`. */

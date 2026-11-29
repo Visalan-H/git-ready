@@ -115,7 +115,7 @@ async function runRestore(job, spec) {
                 publish(job, 'progress', { phase: 'pushing' });
 
                 return {
-                    backupRef: await applyRewrite({ oldHead: head, newHead: target }),
+                    backupRef: await applyRewrite({ oldHead: head, newHead: target, kind: 'restore' }),
                     newHead: target,
                     restoredFrom: backupRef,
                 };

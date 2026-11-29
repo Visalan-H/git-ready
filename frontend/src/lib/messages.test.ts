@@ -3,7 +3,7 @@
 
 import { test, expect } from 'bun:test';
 import type { Commit, Edits } from './github';
-import { body, childrenOf, foldNotes, runMembers, squashBlock, subject, survivorMap, withSubject } from './messages';
+import { body, childrenOf, foldNotes, isVague, isWebEditorDefault, runMembers, squashBlock, subject, survivorMap, withSubject } from './messages';
 
 function commit(sha: string, ...parents: string[]): Commit {
     const who = { name: 'Me', email: 'me@x.com', date: '2024-01-01T00:00:00Z' };
@@ -178,4 +178,19 @@ test('a last paragraph of prose is not mistaken for trailers', () => {
     expect(foldNotes('feat: x\n\nNote: this also\nfixes the build', ['- tweak'], [])).toBe(
         'feat: x\n\nNote: this also\nfixes the build\n\n- tweak',
     );
+});
+
+test('isVague matches the audit rule: only filler words, in any case or script', () => {
+    expect(isVague('wip')).toBe(true);
+    expect(isVague('Fixed bug again')).toBe(true);
+    expect(isVague('more stuff!!')).toBe(true);
+    expect(isVague('')).toBe(true);
+    expect(isVague('fix: handle empty input')).toBe(false);
+    expect(isVague('Update README.md')).toBe(false);
+    expect(isVague('修复')).toBe(false);
+});
+
+test('isWebEditorDefault matches the one-word-and-a-file messages GitHub writes', () => {
+    expect(isWebEditorDefault('Update README.md')).toBe(true);
+    expect(isWebEditorDefault('Update the readme')).toBe(false);
 });

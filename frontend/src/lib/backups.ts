@@ -1,5 +1,28 @@
-export function backupTitle(ref: string): string {
-    return /restore/i.test(ref) ? 'Before a restore' : 'Before your push';
+import type { Backup } from './github';
+
+/** The server's kind decides. An older response without one falls back to the ref name. */
+export function backupTitle(backup: Pick<Backup, 'ref'> & { kind?: Backup['kind'] }): string {
+    const restore = backup.kind ? backup.kind === 'restore' : backup.ref.endsWith('-restore');
+    return restore ? 'Before a restore' : 'Before your push';
+}
+
+export interface BackupGroup {
+    branch: string;
+    backups: Backup[];
+}
+
+/** One group per branch, the current branch first and the rest in the order they first appear. */
+export function groupBackups(backups: Backup[], currentBranch: string): BackupGroup[] {
+    const groups = new Map<string, Backup[]>();
+    for (const backup of backups) {
+        const list = groups.get(backup.branch);
+        if (list) list.push(backup);
+        else groups.set(backup.branch, [backup]);
+    }
+    const current = groups.get(currentBranch);
+    groups.delete(currentBranch);
+    const rest = [...groups].map(([branch, list]) => ({ branch, backups: list }));
+    return current ? [{ branch: currentBranch, backups: current }, ...rest] : rest;
 }
 
 /** Commits newer than the backup tip in the live history (newest first), or null when the tip is not in it. */

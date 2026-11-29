@@ -219,6 +219,8 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
                         <span key={lvl} className={`h-2.5 w-2.5 rounded-[2px] ${SHADES[lvl]}`} />
                     ))}
                     <span>More</span>
+                    <span aria-hidden>·</span>
+                    <span>Days in UTC</span>
                 </div>
 
                 <ViewTabs view={view} onChange={setView} />

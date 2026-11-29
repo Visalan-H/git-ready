@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { HOLD_MS, holdProgress, holdShown } from '../../lib/hold';
+import { useLatest } from '../../hooks/useLatest';
 import { cn } from '../../lib/utils';
 import { buttonClasses, type Size, type Variant } from './button-classes';
 
@@ -35,6 +36,7 @@ export function HoldButton({
     const nudgeTimer = React.useRef(0);
     const [nudge, setNudge] = React.useState(false);
     const hintId = React.useId();
+    const disabledRef = useLatest(disabled);
 
     React.useEffect(() => {
         onConfirmRef.current = onConfirm;
@@ -62,13 +64,20 @@ export function HoldButton({
                 startRef.current = null;
                 window.clearTimeout(nudgeTimer.current);
                 setNudge(false);
-                onConfirmRef.current();
+                if (!disabledRef.current) onConfirmRef.current();
                 return;
             }
             frameRef.current = requestAnimationFrame(tick);
         };
         frameRef.current = requestAnimationFrame(tick);
-    }, [durationMs]);
+    }, [durationMs, disabledRef]);
+
+    // A hold in progress when the button turns off must not finish.
+    React.useEffect(() => {
+        if (!disabled) return;
+        startRef.current = null;
+        cancelAnimationFrame(frameRef.current);
+    }, [disabled]);
 
     React.useEffect(
         () => () => {
@@ -78,7 +87,7 @@ export function HoldButton({
         [],
     );
 
-    const shown = holdShown(progress, prefersReducedMotion());
+    const shown = disabled ? 0 : holdShown(progress, prefersReducedMotion());
 
     return (
         <>

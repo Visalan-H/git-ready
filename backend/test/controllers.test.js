@@ -29,6 +29,8 @@ const github = (overrides = {}) => ({
     listEmails: async () => [],
     listRepos: async () => [],
     getCommitPatch: async () => ({ patch: '+x', filenames: ['a.js'], currentMessage: 'wip' }),
+    blocksForcePush: async () => false,
+    deleteBackupRef: async () => {},
     ...overrides,
 });
 
@@ -159,6 +161,48 @@ test.each([
     }
 });
 
+const PROTECTED = 'This branch blocks force pushes on GitHub. Allow force pushes in its protection rules, or download the rewrite instead.';
+
+test('a push to a protected branch is a 409 and reaches no worker', async () => {
+    let dispatched = false;
+    const asked = [];
+    const { startRewrite } = rewriteController(
+        github({ blocksForcePush: async (...args) => (asked.push(args), true) }),
+        worker({ dispatchRewrite: async () => ((dispatched = true), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {}, branch: 'release/1' } }), res);
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe(PROTECTED);
+    expect(dispatched).toBe(false);
+    expect(asked[0]).toEqual(['stored-token', 'me', 'app', 'release/1']);
+});
+
+test('a download never asks about branch protection', async () => {
+    let asked = false;
+    const { startRewrite } = rewriteController(
+        github({ blocksForcePush: async () => ((asked = true), true) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {}, output: 'download' } }), res);
+
+    expect(res.statusCode).toBe(202);
+    expect(asked).toBe(false);
+});
+
+test('a failed protection check does not block a rewrite', async () => {
+    const { startRewrite } = rewriteController(
+        github({ blocksForcePush: async () => Promise.reject(httpError(404)) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {} } }), res);
+    expect(res.statusCode).toBe(202);
+});
+
 // --- restore ------------------------------------------------------------------
 
 function restoreController(gh = github(), wk = worker()) {
@@ -194,6 +238,40 @@ test('a restore answers 202 against the default branch', async () => {
     expect(sent[0]).toMatchObject({ branch: 'trunk', backupRef: 'refs/backup/trunk-1', sizeKb: 42 });
 });
 
+test('a restore onto a protected branch is a 409 and reaches no worker', async () => {
+    let dispatched = false;
+    const { startRestore } = restoreController(
+        github({ blocksForcePush: async () => true }),
+        worker({ dispatchRestore: async () => ((dispatched = true), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRestore(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe(PROTECTED);
+    expect(dispatched).toBe(false);
+});
+
+test('a failed protection check does not block a restore', async () => {
+    const { startRestore } = restoreController(
+        github({ blocksForcePush: async () => Promise.reject(new Error('down')) }),
+    );
+    const res = fakeRes();
+
+    await startRestore(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
+    expect(res.statusCode).toBe(202);
+});
+
+test('listing restore points passes the worker kind through untouched', async () => {
+    const backups = [{ ref: 'refs/backup/trunk-1', kind: 'push' }, { ref: 'refs/backup/trunk-2', kind: 'restore' }];
+    const { getBackups } = restoreController(github(), worker({ listBackups: async () => backups }));
+    const res = fakeRes();
+
+    await getBackups(req(), res);
+    expect(res.body.map((b) => b.kind)).toEqual(['push', 'restore']);
+});
+
 test('listing restore points returns what the worker found', async () => {
     const backups = [{ ref: 'refs/backup/trunk-1' }];
     const { getBackups } = restoreController(github(), worker({ listBackups: async () => backups }));
@@ -223,6 +301,83 @@ test('an unreachable worker on listing is a 502', async () => {
 
     await getBackups(req(), res);
     expect(res.statusCode).toBe(502);
+});
+
+// --- delete a backup ------------------------------------------------------------
+
+test('deleting a backup answers 204 and names the ref to GitHub', async () => {
+    const deleted = [];
+    const { deleteBackup } = restoreController(
+        github({ deleteBackupRef: async (...args) => deleted.push(args) }),
+    );
+    const res = fakeRes();
+
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/trunk-20260101' } }), res);
+
+    expect(res.statusCode).toBe(204);
+    expect(res.ended).toBe(true);
+    expect(deleted).toEqual([['stored-token', 'me', 'app', 'refs/backup/trunk-20260101']]);
+});
+
+test.each([
+    [undefined],
+    [42],
+    ['refs/heads/main'],
+    ['refs/backup/'],
+    ['refs/backup/../heads/main'],
+    ['refs/backup/a/../../heads/main'],
+    ['refs/backup/-x'],
+    ['refs/backup/a b'],
+    ['refs/backup/a?b'],
+])('a backup ref of %p is a 400 and reaches nothing', async (backupRef) => {
+    let called = false;
+    const { deleteBackup } = restoreController(github({ getRepo: async () => ((called = true), META) }));
+    const res = fakeRes();
+
+    await deleteBackup(req({ body: { backupRef } }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(called).toBe(false);
+});
+
+test('deleting a backup on a repo the user does not own is a 403', async () => {
+    let deleted = false;
+    const { deleteBackup } = restoreController(
+        github({ getRepo: async () => ({ ...META, ownerId: 8 }), deleteBackupRef: async () => (deleted = true) }),
+    );
+    const res = fakeRes();
+
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+
+    expect(res.statusCode).toBe(403);
+    expect(deleted).toBe(false);
+});
+
+test.each([404, 422])('GitHub %i on a delete means the backup is already gone', async (upstream) => {
+    const { deleteBackup } = restoreController(
+        github({ deleteBackupRef: async () => Promise.reject(httpError(upstream)) }),
+    );
+    const res = fakeRes();
+
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ error: 'That backup no longer exists' });
+});
+
+test.each([
+    [401, 401, 'GitHub token is no longer valid'],
+    [500, 502, 'Could not reach GitHub'],
+])('GitHub %i on a delete becomes %i', async (upstream, status, error) => {
+    const { deleteBackup } = restoreController(
+        github({ deleteBackupRef: async () => Promise.reject(httpError(upstream)) }),
+    );
+    const res = fakeRes();
+
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+
+    expect(res.statusCode).toBe(status);
+    expect(res.body.error).toBe(error);
 });
 
 // --- suggest --------------------------------------------------------------------
@@ -365,6 +520,27 @@ test('an audit returns the branch, the commits, and findings over them', async (
     expect(res.body.branch).toBe('trunk');
     expect(res.body.commits).toBe(commits);
     expect(res.body.findings.map((f) => f.id)).toContain('vague-message');
+});
+
+test('the audit tells the audit who is signed in', async () => {
+    const commits = [
+        { ...commit('a', 'feat: mine', 'me@x.com'), author: { id: 7, login: 'octo' } },
+        {
+            ...commit('b', 'feat: theirs', 'sam@x.com'),
+            author: { id: 99, login: 'sam' },
+            commit: { ...commit('b', 'feat: theirs', 'sam@x.com').commit, author: { name: 'Sam', email: 'sam@x.com', date: 'd' } },
+        },
+    ];
+    const { getAudit } = auditController(
+        github({ listCommits: async () => commits, listEmails: async () => ['me@x.com'] }),
+    );
+    const res = fakeRes();
+
+    await getAudit({ ...req(), user: { accessToken: 't', githubId: '7', username: 'octo' } }, res);
+
+    const ids = res.body.findings.map((f) => f.id);
+    expect(ids).not.toContain('unlinked-email');
+    expect(ids).not.toContain('inconsistent-name');
 });
 
 test('an explicit branch in the query wins over the default', async () => {

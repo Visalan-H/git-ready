@@ -75,8 +75,15 @@ describe('push', () => {
         expect(states(list)).toEqual(['done', 'done', 'failed', 'pending', 'pending']);
     });
 
+    test('a lost stream marks the running step failed', () => {
+        const lost: JobEvent = { type: 'lost' };
+        const list = steps('push', run([...live, [7000, lost]]), lost, 8000, true);
+
+        expect(states(list)).toEqual(['done', 'done', 'failed', 'pending', 'pending']);
+    });
+
     test('fails the first step when no phase arrived', () => {
-        const failed: JobEvent = { type: 'failed', message: 'Lost the connection to the worker' };
+        const failed: JobEvent = { type: 'failed', message: 'clone timed out' };
         const list = steps('push', run([[0, failed]]), failed, 1000);
 
         expect(states(list)[0]).toBe('failed');

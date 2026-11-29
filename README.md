@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/brand/gitready-logo-dark.png">
+  <img alt="GitReady" src="frontend/public/brand/gitready-logo-light.png" width="480">
+</picture>
+
 # Git-Ready
 
 **Clean up your commit history before a recruiter reads it.**
@@ -26,7 +31,7 @@ Git makes the two most-regretted parts of a commit — its **message** and its *
 
 ## What Git-Ready does
 
-**It audits first.** You don't have to know what's wrong. Connect a repo and Git-Ready scans your last 50 commits and ranks the problems:
+**It audits first.** You don't have to know what's wrong. Connect a repo and Git-Ready scans your last 100 commits and ranks the problems. The email and name checks skip every commit GitHub links to another account, so a collaborator's or a bot's linked commits are never flagged as yours:
 
 | It finds | It tells you |
 |---|---|
@@ -57,7 +62,7 @@ Keys stay quiet while you type in a field.
 - **Change the author on any commit.** Click the name on a row to pick an identity already in the history, type a GitHub username to fill in that account's name and noreply email, or type a name and email by hand. Select several rows to set one author on all of them, which is also how you merge `visalan`, `Visalan H`, and `vh` into one. The committer follows the author, so an old work email doesn't survive as the committer.
 - **Fix dates in place or in bulk.** Each row has its own date picker. Select a set of commits to shift them by an hour or a day, or re-tag them into another timezone to fix the classic IST misconfiguration in one move. A contribution preview shows the graph before and after.
 - **Fold `fix`, `fix`, `fix again` into one commit.** Squash folds a commit into its child and notes what it absorbed.
-- **Fix all for me.** One button rewrites every vague message and strips AI co-author trailers like `Co-authored-by: Claude` while keeping the human ones. GitHub caches the contributors list until the default branch is renamed, so after any push that changes an author, squashes a commit, or strips an AI co-author, Git-Ready renames the branch, waits 10 seconds, and renames it back. The review page says so before it happens.
+- **Fix all for me.** One button rewrites every vague message and strips AI co-author trailers like `Co-authored-by: Claude <noreply@anthropic.com>` while keeping the human ones. A trailer counts as AI only by its bot email address, so a person named Devin or Cursor keeps their credit. GitHub caches the contributors list until the default branch is renamed, so after any push that changes an author, squashes a commit, or strips an AI co-author, Git-Ready renames the branch, waits 10 seconds, and renames it back. The review page says so before it happens.
 - **Undo any change.** Every staged change is one step on an undo stack. Press Ctrl+Z or use the Undo button on the toast that appears after each change. Pushing, restoring or switching repo clears the stack.
 - **Review on a full page.** "Before and after" shows your history now beside your history after the push. Changed rows are tinted, unchanged rows are faint, and squashed rows say so. A side card lists up to four short facts about the push, each with a "?" for the detail, and a Verified-badge count when the push would drop any.
 - **Hold to push.** A force-push needs a deliberate hold: keep the button pressed, or hold Space or Enter, for one second. Once it starts, the card turns into a live list of steps (backup saved, cloned, rewriting, push, refresh contributors) with the time each took, and it tells you it is safe to leave the page. When it finishes, **Undo push** opens that push's backup, ready to restore.
@@ -67,12 +72,13 @@ Keys stay quiet while you type in a field.
 
 Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 
-- **The restore point lands in the same push as the rewrite** — `refs/backup/<branch>-<timestamp>`, in your repo. The push is atomic: both refs move or neither does, so there is no moment where your history has changed and the backup doesn't exist yet. Rolling back is one click.
+- **The restore point lands in the same push as the rewrite** — `refs/backup/<branch>-<timestamp>`, in your repo, or `<branch>-<timestamp>-restore` when a restore cut it. The push is atomic: both refs move or neither does, so there is no moment where your history has changed and the backup doesn't exist yet. Rolling back is one click.
 - **Rolling back is itself undoable.** The Backups view is a timeline: "Live on GitHub" on top, then one node per restore point. Pick one and hold "Hold to restore" for a second. A restore saves the state it replaced as a new restore point before it moves anything, so changing your mind twice costs nothing.
+- **Backups on a public repo are public.** Anyone can list and download a backup ref, and it keeps your old messages and emails reachable. The review page warns about this, and the Backups view has a Delete button on each backup.
 - **Nothing applies until the last step.** The rewrite happens in a throwaway clone on the server; a failure or a closed tab leaves nothing half-applied and nothing to undo.
 - **Head-moved detection.** If you pushed from your laptop while the tab sat open, the rewrite is rejected — Git-Ready pushes with `--force-with-lease`, so GitHub itself verifies your branch hasn't moved. It isn't a hopeful re-read that a race could slip through.
 - **Your file contents are never touched.** Only messages, authors, and dates are rebuilt; every commit keeps its original tree, so a rewrite provably cannot change a single line of your code.
-- **Protected branches are respected.** It'll tell you the branch is protected. It will never offer to turn the rule off.
+- **Protected branches are respected.** Before a push or a restore, Git-Ready asks GitHub whether the branch blocks force pushes, through classic protection or a ruleset, and stops with a plain message if it does. It will never offer to turn the rule off.
 - **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends every session on your account and revokes the token at GitHub; signing in again mints a new one. **Disconnect GitHub** goes further: it also deletes your account, so Git-Ready keeps no way to act on your behalf.
 - **Restore points live in your repo, not ours.** The only thing Git-Ready stores about you is your GitHub account record and the encrypted token needed to act on your behalf. No commit content, no history, no analytics.
 
@@ -95,7 +101,7 @@ Copy throughout says *fix*, *correct*, *clean up*. Never *boost* or *improve you
 ## Status
 
 The v1 feature set is in. Connect a repo and Git-Ready audits the
-last 50 commits, ranks what's wrong, and lets you rewrite a message with the diff in
+last 100 commits, ranks what's wrong, and lets you rewrite a message with the diff in
 mind, apply it as a leased force-push, and roll it back from the restore point cut in
 that same push. Login, audit, edit, apply, and undo all run from the browser with a
 live progress stream. Dates edit per commit or in bulk with a before/after

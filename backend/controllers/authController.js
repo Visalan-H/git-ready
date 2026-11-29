@@ -16,8 +16,10 @@ const {
     clearCookie,
 } = require('../utils/cookies');
 
-function failLogin(res, message) {
-    res.redirect(`${process.env.FRONTEND_URL}/?error=${encodeURIComponent(message)}`);
+// A fixed code, never text: the frontend maps it to wording. Codes are cancelled, state,
+// github and server.
+function failLogin(res, code) {
+    res.redirect(`${process.env.FRONTEND_URL}/?error=${code}`);
 }
 
 function githubUrl(req, res) {
@@ -29,25 +31,24 @@ function githubUrl(req, res) {
 async function callback(req, res) {
     // Anyone can craft this URL, so its text never reaches the page.
     if (req.query.error) {
-        return failLogin(
-            res,
-            req.query.error === 'access_denied' ? 'GitHub sign-in was cancelled' : 'GitHub sign-in failed',
-        );
+        return failLogin(res, req.query.error === 'access_denied' ? 'cancelled' : 'github');
     }
 
     const { code, state } = req.query;
     const savedState = req.cookies[STATE_COOKIE];
     clearCookie(res, STATE_COOKIE);
 
-    if (!code || !state || !savedState || state !== savedState) {
-        return failLogin(res, 'Invalid state or code parameter');
+    if (!code) return failLogin(res, 'cancelled');
+
+    if (!state || !savedState || state !== savedState) {
+        return failLogin(res, 'state');
     }
 
     try {
         const tokenData = await exchangeCodeForToken(code);
 
         if (tokenData.error) {
-            return failLogin(res, tokenData.error_description || tokenData.error);
+            return failLogin(res, 'github');
         }
 
         const profile = await fetchGitHubUser(tokenData.access_token);
@@ -74,7 +75,7 @@ async function callback(req, res) {
         res.redirect(`${process.env.FRONTEND_URL}/dashboard`);
     } catch (err) {
         console.error('GitHub sign-in failed:', err.message);
-        failLogin(res, 'Internal server error during GitHub sign-in');
+        failLogin(res, err.response ? 'github' : 'server');
     }
 }
 

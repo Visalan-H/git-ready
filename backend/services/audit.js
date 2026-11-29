@@ -1,8 +1,8 @@
 /**
  * The audit: what is wrong with a commit history, ranked by impact.
  *
- * Every check here is a pure function of the commit list plus the account's verified
- * emails, so this module does no I/O and is the one part of the rewrite path that can
+ * Every check here is a pure function of the commit list plus the signed-in account's
+ * identity, so this module does no I/O and is the one part of the rewrite path that can
  * be reasoned about without a network or a clone.
  *
  * Two checks from the design are missing on purpose. Off-hours clustering and the
@@ -11,7 +11,8 @@
  * with a deep scan rather than here, where they would silently measure nothing.
  */
 
-const WINDOW = 50;
+// The audit and the commit list the screen renders cover the same commits.
+const WINDOW = 100;
 
 // Words that say nothing about what changed. A subject is vague when every word in it
 // is one of these, so "more stuff" and "fixed bug" are caught while "fix: handle empty
@@ -50,12 +51,47 @@ function finding(id, title, detail, shas, severity) {
     return { id, title, detail, severity, shas, count: shas.length };
 }
 
-function unlinkedEmails(commits, verifiedEmails) {
-    if (!verifiedEmails.length) return null;
+const NOREPLY = '@users.noreply.github.com';
 
-    const verified = new Set(verifiedEmails);
+function authorEmail(commit) {
+    return commit.commit.author.email.toLowerCase();
+}
+
+/** GitHub's private address: `<login>@` or `<id>+<login>@users.noreply.github.com`. */
+function isMyNoreply(email, login) {
+    if (!email.endsWith(NOREPLY) || !login) return false;
+
+    const local = email.slice(0, -NOREPLY.length);
+    const name = login.toLowerCase();
+
+    return local.replace(/^\d+\+/, '') === name;
+}
+
+/**
+ * The commits that belong to the signed-in user, so a collaborator's or a bot's commits
+ * are never flagged as the user's own mistakes.
+ *
+ * GitHub's link between commit and account decides when it exists. An unlinked commit
+ * is the user's unless it carries another account's noreply address. An unlinked email
+ * is the very mistake the audit looks for, so the author name cannot decide either.
+ */
+function mine(commits, { githubId, login }) {
+    const id = githubId == null ? null : String(githubId);
+
+    return commits.filter((commit) => {
+        if (commit.author?.id != null) return String(commit.author.id) === id;
+
+        const email = authorEmail(commit);
+        return !email.endsWith(NOREPLY) || isMyNoreply(email, login);
+    });
+}
+
+function unlinkedEmails(commits, { emails = [], login }) {
+    if (!emails.length) return null;
+
+    const verified = new Set(emails);
     const offenders = commits.filter(
-        (commit) => !verified.has(commit.commit.author.email.toLowerCase()),
+        (commit) => !verified.has(authorEmail(commit)) && !isMyNoreply(authorEmail(commit), login),
     );
 
     if (!offenders.length) return null;
@@ -104,15 +140,23 @@ function webEditorDefaults(commits) {
 }
 
 function inconsistentNames(commits) {
-    const names = [...new Set(commits.map((commit) => commit.commit.author.name))];
+    const tally = new Map();
+    for (const commit of commits) {
+        const name = commit.commit.author.name;
+        tally.set(name, (tally.get(name) ?? 0) + 1);
+    }
 
-    if (names.length < 2) return null;
+    if (tally.size < 2) return null;
+
+    // Ties go to the newest commit's name, since a Map keeps first-seen order.
+    const [usual] = [...tally].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
+    const offenders = commits.filter((commit) => commit.commit.author.name !== usual);
 
     return finding(
         'inconsistent-name',
-        `You appear as ${names.map((n) => '"' + n + '"').join(', ')}`,
+        `You appear as ${[...tally.keys()].map((n) => '"' + n + '"').join(', ')}`,
         'Same person, several names. It reads as several contributors, both in the log and in the contributor list.',
-        commits.map((c) => c.sha),
+        offenders.map((c) => c.sha),
         4,
     );
 }
@@ -170,19 +214,22 @@ function noConvention(commits) {
 
 /**
  * @param commits        REST commit objects, newest first, as listCommits returns them.
- * @param verifiedEmails Lowercased verified addresses on the account.
+ * @param me             { githubId, login, emails } of the signed-in user, emails being
+ *                       the lowercased verified addresses on the account.
  * @returns { window, findings } with findings ranked by impact, not by count.
  */
-function audit(commits, verifiedEmails = []) {
+function audit(commits, me = {}) {
     const window = commits.slice(0, WINDOW);
 
     if (!window.length) return { window: 0, findings: [] };
 
+    const own = mine(window, me);
+
     const findings = [
-        unlinkedEmails(window, verifiedEmails),
+        unlinkedEmails(own, me),
         vagueMessages(window),
         webEditorDefaults(window),
-        inconsistentNames(window),
+        inconsistentNames(own),
         repeatedChains(window),
         noConvention(window),
     ]

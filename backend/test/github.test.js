@@ -12,6 +12,10 @@ function github(routes, revoked = []) {
     const calls = [];
     const axios = {
         create: (config) => ({
+            delete: async (url) => {
+                calls.push({ url, method: 'delete' });
+                return { data: {} };
+            },
             get: async (url, options = {}) => {
                 calls.push({ url, params: options.params, headers: config.headers });
                 const route = routes[url];
@@ -123,10 +127,61 @@ test('listCommits reshapes REST commits into what the UI and audit read', async 
     expect(calls[0].params).toEqual({ sha: 'main', per_page: 100, page: 2 });
     expect(commit).toEqual({
         sha: 'a1',
+        author: null,
         parents: [{ sha: 'p1' }],
         verified: true,
         commit: { tree: { sha: 't1' }, message: 'msg', author: person('au'), committer: person('co') },
     });
+});
+
+test('listCommits keeps the linked account and fetches the audit window', async () => {
+    const person = { name: 'n', email: 'n@x.com', date: '2024-01-01T00:00:00Z' };
+    const entry = (sha, author) => ({
+        sha,
+        author,
+        parents: [],
+        commit: { tree: { sha: 't' }, message: 'm', author: person, committer: person },
+    });
+    const { service, calls } = github({
+        '/repos/me/app/commits': [entry('a', { id: 7, login: 'me', type: 'User' }), entry('b', null)],
+    });
+
+    const commits = await service.listCommits(stored, 'me', 'app', 'main');
+
+    expect(calls[0].params.per_page).toBe(require('../services/audit').WINDOW);
+    expect(commits.map((c) => c.author)).toEqual([{ id: 7, login: 'me' }, null]);
+});
+
+const notFound = () => {
+    throw Object.assign(new Error('Not Found'), { response: { status: 404 } });
+};
+
+// [classic protection, ruleset rules, blocks]. notFound means none of that kind.
+test.each([
+    ['no protection at all', notFound, notFound, false],
+    ['classic protection', { allow_force_pushes: { enabled: false } }, [], true],
+    ['classic protection that allows force pushes', { allow_force_pushes: { enabled: true } }, [], false],
+    ['a ruleset that blocks force pushes', notFound, [{ type: 'non_fast_forward' }], true],
+    ['a ruleset with other rules only', notFound, [{ type: 'deletion' }], false],
+])('blocksForcePush with %s', async (_, protection, rules, blocks) => {
+    const { service, calls } = github({
+        '/repos/me/app/branches/release%2F1/protection': protection,
+        '/repos/me/app/rules/branches/release%2F1': rules,
+    });
+
+    expect(await service.blocksForcePush(stored, 'me', 'app', 'release/1')).toBe(blocks);
+    expect(calls.map((c) => c.url)).toEqual([
+        '/repos/me/app/branches/release%2F1/protection',
+        '/repos/me/app/rules/branches/release%2F1',
+    ]);
+});
+
+test('deleteBackupRef deletes git/refs/backup/<rest>', async () => {
+    const { service, calls } = github({});
+
+    await service.deleteBackupRef(stored, 'me', 'app', 'refs/backup/main/20260101');
+
+    expect(calls[0]).toEqual({ url: '/repos/me/app/git/refs/backup/main/20260101', method: 'delete' });
 });
 
 test('getCommitPatch joins readable patches and still names binary files', async () => {

@@ -14,7 +14,7 @@ These are properties of git and GitHub, not choices. Every one of them shows up 
 1. **Commits are immutable.** A SHA hashes `tree + parents + message + author + committer + both dates`. Change any field and you get a new commit — and every descendant's SHA changes too. Every edit therefore ends in a force-push.
 2. **Signatures cannot survive a rewrite.** Re-signing needs a private key this app will never hold. Verified commits become unverified when the app pushes. The download path is the way to keep the badge: the zip ships `sign.sh`, which signs the rewritten commits on the user's machine with the user's own key before they push. The review page counts the badges a push would drop.
 3. **Protected branches reject force-pushes.** Detect and explain; never offer to disable the rule.
-4. **Old commits persist** in existing clones and forks, reachable by direct SHA URL until GitHub garbage-collects. This is not a deletion tool.
+4. **Old commits persist** in existing clones and forks, reachable by direct SHA URL until GitHub garbage-collects. A backup ref keeps them reachable for as long as it exists, and on a public repo anyone can read it. The Backups view deletes a backup through `DELETE /repos/:o/:r/git/refs/backup/...`. This is not a deletion tool.
 5. **The contribution graph is cached.** Updates take minutes, sometimes up to 24 hours.
 6. **GitHub caps content-creating requests at 80/minute and 500/hour**, separate from the 5000/hr quota. `POST /git/commits` counts against it, so a REST-based rewrite could never exceed ~500 commits/hour. **This is why the rewrite is not built on the Git Data API** (§4). It still binds the read path, which is why Octokit throttling is not optional (§3.4).
 7. **`git push` from a partial clone faults in the blobs the filter skipped.** A `--filter=blob:none` clone does contain every commit and tree and no blobs, and a metadata rewrite genuinely never reads one — but push performs a connectivity check that pulls them all back. Measured: a test repo cloned blobless at 71 KB against 670 KB full, then **grew to 686 KB during the push**. Partial clone is a pessimization here — larger than a full clone, over two round trips. The clone is therefore a plain full one (§4.1).
@@ -26,7 +26,7 @@ These are properties of git and GitHub, not choices. Every one of them shows up 
 
 The rewrite runs **server-side, against a local clone**. The GitHub access token never reaches the browser: it is encrypted at rest in MongoDB, and the browser holds only a JWT session cookie that references the user record.
 
-**The server is two services.** A stateless API on Vercel owns everything that needs the database — OAuth, sessions, REST reads — and a single always-on worker on Oracle owns everything that needs a disk and a subprocess. They share no configuration and no database; the API dispatches a job over HTTPS and the browser watches its progress on a stream from the worker directly. See §2.2 for why the boundary is where it is.
+**The server is two services.** A stateless API on Vercel owns everything that needs the database — OAuth, sessions, REST reads — and a single always-on worker on an Azure VM owns everything that needs a disk and a subprocess. They share no configuration and no database; the API dispatches a job over HTTPS and the browser watches its progress on a stream from the worker directly. See §2.2 for why the boundary is where it is.
 
 **Decision: server-side over browser-side.** The browser-side alternative — hand the token to JS and drive Octokit from the tab — needs no database and spends the user's own rate limit, but an OAuth App token never expires (§3), so anything that leaks one grants permanent force-push on every repo the user owns, with no way to revoke short of the user noticing. A session pointer into the database is revocable: delete the record and the session dies. That single property decides it. The cost is accepted deliberately: the database becomes the highest-value asset in the system, and §3.2 hardens accordingly. A local-git rewrite also *requires* a server — there is no clone in a browser tab — so this decision and §4 now reinforce each other.
 
@@ -58,7 +58,7 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │                                    │     GET /repos/:o/:r              (size pre-flight)
   │                                    │     GET /repos/:o/:r/commits      (the window)
   │                                    │     GET /repos/:o/:r/commits/:sha (patch, for suggestions)
-  │                                    │     GET /repos/:o/:r/branches/:b  (protection pre-flight)
+  │                                    │     GET /repos/:o/:r/branches/:b/protection + /rules/branches/:b  (force-push pre-flight)
   │                                    │     GET /user/emails              (the email audit check)
   │                                    │
   │                                    ├── POST /jobs ───────────► the worker, below
@@ -85,6 +85,8 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
 **Reads go over REST, writes go over git.** REST is the better read API — it returns parsed commit metadata, patches, branch protection, and verified-email lists that git does not expose. Git is the better write path, for the reasons in §4.
 
 ### 2.1 Hosting
+
+**Production runs the worker on an Azure VM behind a Cloudflare Tunnel**, at `jobs.visalan.me`. The Oracle analysis below is why the worker is built to run on one small always-on box. It stays because the compose `oracle` profile still works.
 
 **Oracle Cloud Always Free** — Ampere A1, **2 OCPU / 12 GB**, 200 GB block storage, 10 TB/month outbound. Inbound is unmetered, which is the direction clones travel.
 
@@ -221,7 +223,9 @@ The frontend is a static single page. It keeps no state on the server beyond the
 
 **Leave guard.** Switching repo or signing out with staged edits or a running job opens a one-line modal, and `beforeunload` warns on reload.
 
-**Themes and type.** Two themes share one set of CSS variables, mapped to Tailwind colors, so a component uses one class set with no `dark:` pairs. Paper (light) is the default in `:root`, and Railway (dark) is the `.dark` class on `html`. The toggle is a plain icon button and the choice lives in `localStorage`. The landing and picker art is one scene in two times of day, `public/day.webp` and `public/night.webp`, with the sun and the moon at the same spot. Both are rendered from the SVG sources in `frontend/art/` at 3200x2000. A phone redraws the SVG grain filter on every frame of the theme wipe, so the page serves the images, not the SVGs. Headings are IBM Plex Serif 500, text is Inter and code is JetBrains Mono, all self-hosted through fontsource. No theme color is green.
+**Themes and type.** Two themes share one set of CSS variables, mapped to Tailwind colors, so a component uses one class set with no `dark:` pairs. Railway (dark) is the default: `index.html` sets the `.dark` class on `html` before first paint unless the visitor chose Paper (light), which lives in `:root`. The toggle is a plain icon button and the choice lives in `localStorage`. The landing and picker art is one scene in two times of day, `public/day.webp` and `public/night.webp`, with the sun and the moon at the same spot. Both are rendered from the SVG sources in `frontend/art/` at 3200x2000. A phone redraws the SVG grain filter on every frame of the theme wipe, so the page serves the images, not the SVGs. Headings are IBM Plex Serif 500, text is Inter, code is JetBrains Mono and the GitReady wordmark is Inter Tight 600, all self-hosted through fontsource. No theme color is green.
+
+**Brand and sharing.** The mark is a solid circle with three lines cut out of it that merge into a commit ring. It has one color, `currentColor`, so it follows the text color in both themes. The source is `public/brand/gitready-mark.svg`, and the lockup PNGs there are for the README. The favicon switches between dark and white with the OS theme. `index.html` carries the description, canonical URL, Open Graph and Twitter tags and WebApplication JSON-LD. Links shared anywhere show `public/og.png`, a 1200x630 card. `robots.txt` hides the static design preview from crawlers, and `sitemap.xml` lists the one public page.
 
 The rules:
 
@@ -231,7 +235,7 @@ The rules:
 - **No `git` subprocess outside `worker/src/git.js`**, and every one of them spawned with an argument array — never a shell string (§4.3). `backend/` requires `child_process` nowhere at all, which is the check worth running.
 - **Nothing under `worker/` may require mongoose, jsonwebtoken, or `crypto.js`**, or read `MONGODB_URI` / `ENCRYPTION_KEY`. The worker's `env.js` is the enforcement point: if either name ever appears in its `REQUIRED`, §2.2's argument has quietly stopped holding.
 - **Never log the axios error object in `services/worker.js`.** Its `config.data` is the job payload, and the job payload holds a decrypted token. Same rule as `githubOAuth.js` (§3.3), same reason.
-- **The frontend never talks to `api.github.com`.** If it needs GitHub data, the backend proxies it.
+- **The frontend never sends the token to `api.github.com`.** The one direct call is the author picker's anonymous lookup of a public profile. Everything else goes through the backend.
 
 ---
 
@@ -302,6 +306,11 @@ The token is deliberately never put in the redirect URL — it would land in bro
 - **CORS** is pinned to `FRONTEND_URL` with `credentials: true`. Verified to fail closed: if the env var is missing, Express emits no `Access-Control-Allow-Origin` header at all rather than falling back to `*`.
 - **Same-origin check on writes.** The production cookie is `SameSite=None`, so the browser sends it on any cross-site request, and CORS only stops the other site reading the answer. A plain form POST needs no preflight. `requireSameOrigin` refuses any write whose `Origin` header names a site other than `FRONTEND_URL`. A request with no `Origin` did not come from a page, so it carries no victim's cookie and falls through to the normal auth check.
 - **Per-account rate limits.** Rewrites are capped at 20 an hour. Suggestions are capped at 300 an hour and 1,000 a day, which bounds the LLM bill. The counts live in MongoDB, because each serverless instance would keep its own tally in memory. The limiter fails closed: if MongoDB is down, the request errors instead of passing.
+- **Repo names are checked** in the routes against `^[A-Za-z0-9][A-Za-z0-9._-]*$`, because Express decodes `%2F` into a param and the name lands in a GitHub URL.
+- **The login page shows only fixed messages.** The OAuth callback redirects with a code (`cancelled`, `state`, `github`, `server`), never with free text a link could forge.
+- **Every call to GitHub has a timeout**: 15 seconds for the OAuth calls and for the worker's contributors rename.
+- **The website cannot be framed.** `frontend/vercel.json` sends `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`, so another site cannot trick a user into holding the push button.
+- **The worker refuses a blank message and a malformed email**, and ignores backup refs dated more than 5 minutes in the future.
 - **Boot-time env validation** in `server.js` throws on any missing var. Added after a stale-env process silently built a `/auth/github/undefined` redirect.
 - **Never log an axios error object** from `githubOAuth.js`. `err.config` carries both the Basic-auth credentials and the request body. Log `err.message` only.
 - **Never log a git subprocess's argv or environment** for the same reason.
@@ -429,14 +438,14 @@ The 50-commit cap this replaced existed for a reason that no longer applies: the
 
 Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1. The picker lists owned repos only, and the API enforces it too: a rewrite or restore whose repo `owner.id` is not the signed-in user's GitHub id is refused with 403 before anything reaches the worker.
 
-Gating the apply button: branch protection status, signed commits in the window, open PRs targeting the branch, fork/collaborator count, and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
+Before a push the API checks ownership, **branch protection** (`GET /repos/:o/:r/branches/:b/protection` and `GET /repos/:o/:r/rules/branches/:b`; a branch whose classic protection does not allow force pushes, or whose ruleset blocks them, gets a 409 with a plain reason), and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
 
 
 ### 4.5 Restoring
 
 Rolling a branch back is the same push in the other direction, so it reuses the same code rather than growing a second write path.
 
-**Listing costs one round trip and no clone.** `git ls-remote <url> 'refs/backup/*'` reads the restore points straight off the remote, which is why `POST /backups` on the worker answers inline instead of becoming a job. The ref name carries everything the panel shows: `refs/backup/<branch>-<ms>`, parsed back by taking the last dash as the split so a branch containing dashes or slashes survives the round trip.
+**Listing costs one round trip and no clone.** `git ls-remote <url> 'refs/backup/*'` reads the restore points straight off the remote, which is why `POST /backups` on the worker answers inline instead of becoming a job. The ref name carries everything the panel shows: `refs/backup/<branch>-<ms>`, or `<branch>-<ms>-restore` when a restore cut it. A trailing `-restore` marks the kind, because a push ref always ends in digits. The rest is parsed back by taking the last dash as the split, so a branch containing dashes or slashes survives the round trip.
 
 **Restoring runs as a job**, on the same stream a rewrite uses. The worker clones the branch, reads the tip to lease against, fetches the chosen backup ref, and hands the pair to the same `applyRewrite` from §4.2. Three properties fall out of that reuse:
 
@@ -460,7 +469,7 @@ The artifacts live under a dedicated root, not the temp clone, so they outlive t
 
 ## 5. Audit engine
 
-Runs on load over the last 50 commits of the default branch. Findings are ranked by impact, not count; the email check sits first whenever it fires, because it's the highest-value and least-known problem.
+Runs on load over the last 100 commits of the default branch, the same commits the list shows. The email and name checks cover only the signed-in user's commits: those GitHub links to their account, and every unlinked one except those under another account's noreply address. An unlinked email is the mistake the audit looks for, so its author name cannot decide. The name check flags only the commits under a minority name. Findings are ranked by impact, not count; the email check sits first whenever it fires, because it's the highest-value and least-known problem.
 
 | Check | Data source |
 |---|---|
@@ -514,7 +523,7 @@ Two known-flaky behaviors to surface, not hide: GitHub doesn't reliably backfill
 | Head moved since the plan was built | The `--force-with-lease` is rejected by the server; nothing moved. Re-fetch, rebuild the plan |
 | Push rejected for any other reason | Nothing moved — the push is atomic. Report GitHub's message verbatim |
 | 401 mid-job | Nothing was pushed. Re-auth and re-run; the job is cheap to repeat |
-| 403 secondary rate limit on reads | Back off per `Retry-After`, resume (§1.6 — the read path still has a cap) |
+| 403 secondary rate limit on reads | Not handled yet. The read fails and the user retries |
 | Diff too large for a suggestion | Fall back to changed filenames |
 | LLM unavailable | Degrade to a plain text field; the app still works |
 | Merge commit in window | Allow (multiple parents are fine), flag in UI |

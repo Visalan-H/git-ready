@@ -17,6 +17,8 @@ export interface ReviewViewProps {
     refreshesContributors: boolean;
     /** A job is running, or suggestions are still landing. */
     busy: boolean;
+    /** The repo is public, so the backup the push cuts is readable by anyone. */
+    publicRepo?: boolean;
     onPush: () => void;
     onDownload: () => void;
     onBack: () => void;
@@ -96,6 +98,7 @@ export function ReviewView({
     losingVerified,
     refreshesContributors,
     busy,
+    publicRepo = false,
     onPush,
     onDownload,
     onBack,
@@ -171,6 +174,11 @@ export function ReviewView({
                         Download instead
                     </button>
                 </div>
+                {publicRepo && (
+                    <p className="text-[12.5px] text-mute">
+                        A backup of the old history is saved on GitHub and stays public until you delete it.
+                    </p>
+                )}
             </aside>
         </div>
     );

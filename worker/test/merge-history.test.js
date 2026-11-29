@@ -4,7 +4,11 @@
 // Each case seeds a small branching repo, runs readCommits and rewriteCommits against a
 // clone of it, and checks the rewritten graph with git itself.
 
-const { test, expect } = require('bun:test');
+const { test, expect, setDefaultTimeout } = require('bun:test');
+
+// Real clones and pushes run past bun's 5 second default under plain `bun test`.
+setDefaultTimeout(30000);
+
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');

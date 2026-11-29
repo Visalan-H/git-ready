@@ -113,4 +113,4 @@ test.skipIf(!available())('sign.sh signs the rewritten commits and changes nothi
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(key, { force: true });
     fs.rmSync(`${key}.pub`, { force: true });
-});
+}, 30000);

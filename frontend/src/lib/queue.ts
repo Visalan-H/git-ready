@@ -1,4 +1,5 @@
 import type { Audit, Commit, Edits } from './github';
+import { isVague, isWebEditorDefault, subject } from './messages';
 import { aiCoAuthors, hasAiTrailer } from './trailers';
 
 export const AI_PROBLEM = 'ai-coauthors';
@@ -31,7 +32,12 @@ function isFixed(id: string, commit: Commit | undefined, edits: Edits): boolean 
     const edit = commit ? edits[commit.sha] : undefined;
     if (!edit) return false;
     if (id === AI_PROBLEM) return edit.message !== undefined && !hasAiTrailer(edit.message);
-    if (MESSAGE_PROBLEMS.has(id)) return edit.message !== undefined;
+    if (MESSAGE_PROBLEMS.has(id)) {
+        if (edit.message === undefined) return false;
+        const line = subject(edit.message).trim();
+        return !isVague(line) && !(id === 'web-editor-default' && isWebEditorDefault(line));
+    }
+    if (id === 'unlinked-email') return edit.authorEmail !== undefined;
     return edit.authorName !== undefined || edit.authorEmail !== undefined;
 }
 

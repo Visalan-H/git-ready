@@ -6,6 +6,7 @@ import type { AxiosInstance } from 'axios';
 import type { Audit, Backup, Commit, Repo } from './github';
 import type { User } from './auth';
 import { stripAiTrailers } from './trailers';
+import { applyEdits } from './mockEdits';
 
 const user: User = {
     id: 'u1',
@@ -86,8 +87,8 @@ const findings: Audit['findings'] = [
         title: 'You appear as "octocat", "C. Octo"',
         detail: 'Same person, several names. It reads as several contributors, both in the log and in the contributor list.',
         severity: 4,
-        shas: commits.map((c) => c.sha),
-        count: commits.length,
+        shas: ['f6a7b8c'],
+        count: 1,
     },
 ];
 
@@ -103,12 +104,11 @@ const audit: Audit = {
 };
 
 // Counts vary by repo so the picker shows a spread of meters. Other repos are clean.
-function auditFor(url: string): Audit {
+function baseAudit(name: string): Audit {
     const withoutAi: Audit = {
         ...audit,
         commits: audit.commits.map((c) => ({ ...c, commit: { ...c.commit, message: stripAiTrailers(c.commit.message) } })),
     };
-    const name = url.split('/')[4];
     if (name === 'gitready') return audit;
     if (name === 'portfolio-site') {
         const keep = findings
@@ -122,9 +122,17 @@ function auditFor(url: string): Audit {
     return { ...withoutAi, findings: [] };
 }
 
+// What each repo's history looks like right now. A push edits it and a restore puts a
+// backup's version back. In memory only, so a page reload starts over.
+const live = new Map<string, Audit>();
+const snapshots = new Map<string, Audit>();
+
+const repoName = (url: string) => url.split('/')[4];
+const auditFor = (url: string): Audit => live.get(repoName(url)) ?? baseAudit(repoName(url));
+
 const backups: Backup[] = [
-    { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
-    { ref: 'refs/backup/main-1717400000000', sha: 'cc33dd44', branch: 'main', createdAt: 1717400000000 },
+    { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', kind: 'push', createdAt: 1717500000000 },
+    { ref: 'refs/backup/main-1717400000000', sha: 'cc33dd44', branch: 'main', kind: 'push', createdAt: 1717400000000 },
 ];
 
 function reply(data: unknown, config: unknown) {
@@ -167,6 +175,16 @@ export function installMock(api: AxiosInstance) {
         if (url === '/api/repos') return reply(repos, config);
         if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);
+        if (method === 'post' && url.endsWith('/backups/delete')) {
+            const { backupRef } = JSON.parse(String(config.data ?? '{}')) as { backupRef?: string };
+            const at = backups.findIndex((b) => b.ref === backupRef);
+            if (at === -1) {
+                const response = { status: 404, data: { error: 'That backup is already gone.' } };
+                return Promise.reject(Object.assign(new Error('mock: gone'), { response }));
+            }
+            backups.splice(at, 1);
+            return reply(null, config);
+        }
 
         if (url.endsWith('/suggest')) {
             let sha = '';
@@ -200,14 +218,27 @@ export function installMock(api: AxiosInstance) {
                     : { status: 'refreshed' };
 
             const createdAt = Date.now();
-            backups.unshift({ ref: `refs/backup/main-${createdAt}`, sha: 'ee55ff66', branch: 'main', createdAt });
+            const ref = `refs/backup/main-${createdAt}`;
+            backups.unshift({ ref, sha: 'ee55ff66', branch: 'main', kind: 'push', createdAt });
+            if (body.output !== 'download') {
+                snapshots.set(ref, auditFor(url));
+                live.set(repoName(url), applyEdits(auditFor(url), body.edits ?? {}));
+            }
             return reply(
                 { jobId: 'job1', streamUrl: stream({ type: 'done', backupRef: backups[0].ref, contributors }) },
                 config,
             );
         }
         if (method === 'post' && url.endsWith('/restore')) {
-            return reply({ jobId: 'job1', streamUrl: stream({ type: 'done', restoredFrom: backups[0].ref }) }, config);
+            const body = JSON.parse(String(config.data ?? '{}'));
+            const createdAt = Date.now();
+            const restoreRef = `refs/backup/main-${createdAt}-restore`;
+            backups.unshift({ ref: restoreRef, sha: 'ee55ff66', branch: body.branch ?? 'main', kind: 'restore', createdAt });
+            // A backup this session cut brings back its own history. The seeded ones bring back the original.
+            const back = snapshots.get(body.backupRef) ?? baseAudit(repoName(url));
+            snapshots.set(restoreRef, auditFor(url));
+            live.set(repoName(url), back);
+            return reply({ jobId: 'job1', streamUrl: stream({ type: 'done', restoredFrom: body.backupRef }) }, config);
         }
 
         return Promise.reject(new Error(`mock: unhandled ${method} ${url}`));

@@ -2,7 +2,11 @@
 // push on: target validation, the size gate, lease detection, and how readCommits and
 // listBackups behave at their edges. Everything runs against local repos.
 
-const { test, expect } = require('bun:test');
+const { test, expect, setDefaultTimeout } = require('bun:test');
+
+// Real clones and pushes run past bun's 5 second default under plain `bun test`.
+setDefaultTimeout(30000);
+
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -51,12 +55,15 @@ const target = (remote) => ({ token: null, owner: 'test', repo: 'repo', branch: 
 
 test('ordinary owners, repos and branches pass', () => {
     expect(() => validateTarget({ owner: 'Visalan-H', repo: 'git.ready_2', branch: 'feature/x-1' })).not.toThrow();
+    expect(() => validateTarget({ owner: 'o', repo: '.github', branch: 'main' })).not.toThrow();
 });
 
 test.each([
     ['owner', { owner: '-flag', repo: 'r', branch: 'main' }],
     ['owner', { owner: 'a b', repo: 'r', branch: 'main' }],
     ['repo', { owner: 'o', repo: '../etc', branch: 'main' }],
+    ['repo', { owner: 'o', repo: '..', branch: 'main' }],
+    ['repo', { owner: 'o', repo: '.', branch: 'main' }],
     ['branch', { owner: 'o', repo: 'r', branch: '--upload-pack=x' }],
     ['branch', { owner: 'o', repo: 'r', branch: 'main;rm' }],
     ['owner', { owner: undefined, repo: 'r', branch: 'main' }],
@@ -191,7 +198,7 @@ test('restore points list newest first, and dashed branch names survive the pars
     const backups = await listBackups({ token: null, owner: 'test', repo: 'repo', remote });
 
     expect(backups.map((b) => b.createdAt)).toEqual([3000, 2000, 1000]);
-    expect(backups[0]).toEqual({ ref: 'refs/backup/feature-x-3000', sha: shas[1], branch: 'feature-x', createdAt: 3000 });
+    expect(backups[0]).toEqual({ ref: 'refs/backup/feature-x-3000', sha: shas[1], branch: 'feature-x', createdAt: 3000, kind: 'push' });
     fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -205,4 +212,48 @@ test('git exiting before it reads its input does not crash the worker', async ()
     // --version never reads stdin, so writing this much hits a closed pipe (EPIPE).
     const output = await run(['--version'], { input: 'x'.repeat(16 * 1024 * 1024) });
     expect(output).toStartWith('git version');
+});
+
+test('a restore backup parses its branch and kind, and a future-dated ref is dropped', async () => {
+    const { root, work, remote, shas } = seedRemote(['one']);
+    const future = Date.now() + 60 * 60 * 1000;
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/feature-x-5000-restore`]);
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/x-restore-4500`]);
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/main-4000`]);
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/main-${future}`]);
+
+    const backups = await listBackups({ token: null, owner: 'test', repo: 'repo', remote });
+
+    expect(backups).toEqual([
+        { ref: 'refs/backup/feature-x-5000-restore', sha: shas[0], branch: 'feature-x', createdAt: 5000, kind: 'restore' },
+        { ref: 'refs/backup/x-restore-4500', sha: shas[0], branch: 'x-restore', createdAt: 4500, kind: 'push' },
+        { ref: 'refs/backup/main-4000', sha: shas[0], branch: 'main', createdAt: 4000, kind: 'push' },
+    ]);
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
+async function datesAfter(edit) {
+    const { root, remote, shas } = seedRemote(['subject']);
+    const out = await withRepo(target(remote), async ({ dir, readCommits }) => {
+        const { commits } = await readCommits({ editShas: new Set([shas[0]]) });
+        commits[0].commit.author.date = '2024-01-15T23:30:00+05:30';
+        commits[0].commit.committer.date = '2024-01-15T23:30:00+05:30';
+        const map = await rewriteCommits({ dir, commits, edits: new Map([[shas[0], edit]]) });
+        return git(dir, ['log', '-1', '--format=%aI|%cI', map.get(shas[0])]).trim();
+    });
+    fs.rmSync(root, { recursive: true, force: true });
+    return out;
+}
+
+test('a Z date keeps the original commit offset', async () => {
+    // 23:30 +0530 is 18:00Z, so one hour later is 19:00Z = 00:30 +0530 the next day.
+    expect(await datesAfter({ authorDate: '2024-01-15T19:00:00Z' })).toBe(
+        '2024-01-16T00:30:00+05:30|2024-01-16T00:30:00+05:30',
+    );
+});
+
+test('an explicit offset in the edit is used as given', async () => {
+    expect(await datesAfter({ authorDate: '2024-01-15T19:00:00+00:00' })).toBe(
+        '2024-01-15T19:00:00+00:00|2024-01-15T19:00:00+00:00',
+    );
 });

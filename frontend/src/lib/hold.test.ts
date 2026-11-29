@@ -34,3 +34,14 @@ describe('holdShown', () => {
         expect(holdShown(1, true)).toBe(1);
     });
 });
+
+describe('a hold that is released early', () => {
+    test('never reaches full progress, so the button never confirms', () => {
+        expect(holdProgress(HOLD_MS - 1)).toBeLessThan(1);
+        expect(holdProgress(HOLD_MS / 4, HOLD_MS)).toBe(0.25);
+    });
+
+    test('a shorter duration completes sooner', () => {
+        expect(holdProgress(500, 500)).toBe(1);
+    });
+});

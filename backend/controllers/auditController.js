@@ -24,7 +24,7 @@ async function getAudit(req, res) {
             listEmails(req.user.accessToken).catch(() => []),
         ]);
 
-        res.json({ branch, commits, ...audit(commits, emails) });
+        res.json({ branch, commits, ...audit(commits, { githubId: req.user.githubId, login: req.user.username, emails }) });
     } catch (err) {
         console.error('Failed to audit:', err.message);
 
