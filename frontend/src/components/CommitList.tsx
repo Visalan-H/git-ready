@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import {
     apiError,
     fetchCommitPatch,
     suggestMessage,
     type Commit,
+    type Edit,
     type Edits,
 } from '../lib/github';
-import { effectiveAuthor, knownIdentities } from '../lib/authors';
+import { effectiveAuthor, knownIdentities, type Identity } from '../lib/authors';
 import { keyAction, moveIndex } from '../lib/commitKeys';
-import { rowOf, type RowTag } from '../lib/commitRows';
+import { rowOf, type RowState, type RowTag } from '../lib/commitRows';
 import type { Problem } from '../lib/queue';
 import { useLatest } from '../hooks/useLatest';
+import { useExpand } from '../hooks/useExpand';
 import {
     childrenOf,
     foldNotes,
@@ -30,7 +33,7 @@ const SQUASH_BLOCKED: Record<SquashBlock, string> = {
 
 const TAG_TONE: Record<RowTag['tone'], string> = {
     bad: 'bg-bad-soft text-bad',
-    warn: 'bg-warn-soft text-warn',
+    warn: 'bg-warn-soft/60 text-warn/85',
     ai: 'bg-ai/10 text-ai',
     acc: 'bg-acc-soft text-acc-txt',
 };
@@ -44,6 +47,22 @@ const NODE: Record<string, string> = {
 const isTextField = (el: EventTarget | null) =>
     el instanceof HTMLElement &&
     (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+interface RowActions {
+    open: (sha: string, vague: boolean) => void;
+    close: () => void;
+    focus: (sha: string) => void;
+    select: (sha: string) => void;
+    squash: (sha: string, squash: boolean) => void;
+    suggest: (sha: string) => void;
+    accept: (sha: string) => void;
+    dismiss: (sha: string) => void;
+    toggleDiff: (sha: string) => void;
+    edit: (sha: string, message: string) => void;
+    editDate: (sha: string, iso: string) => void;
+    editAuthor: (sha: string, name: string, email: string) => void;
+    register: (sha: string, el: HTMLButtonElement | null) => void;
+}
 
 export function CommitList({
     commits,
@@ -78,19 +97,12 @@ export function CommitList({
     const [suggesting, setSuggesting] = useState<Record<string, Suggesting>>({});
     const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
     const [openDiffs, setOpenDiffs] = useState<Record<string, boolean>>({});
-    const [copiedSha, setCopiedSha] = useState<string | null>(null);
     const [focusSha, setFocusSha] = useState<string | null>(null);
     const rowButtons = useRef(new Map<string, HTMLButtonElement>());
 
     const survivors = survivorMap(history, edits);
     const children = childrenOf(history);
     const identities = knownIdentities(history, edits);
-
-    function copySha(sha: string) {
-        navigator.clipboard.writeText(sha);
-        setCopiedSha(sha);
-        setTimeout(() => setCopiedSha(null), 1500);
-    }
 
     // Each commit folded into a survivor leaves a "- subject" line in the survivor's
     // message. Toggling squash can move several commits between survivors (unsquashing
@@ -189,19 +201,58 @@ export function CommitList({
         el?.scrollIntoView({ block: 'nearest' });
     }
 
-    function open(sha: string, row: { vague: boolean }) {
+    function open(sha: string, vague: boolean) {
         setOpenSha(sha);
         setFocusSha(sha);
-        if (row.vague && suggesting[sha] === undefined && !disabled) void suggest(sha);
+        if (vague && suggesting[sha] === undefined && !disabled) void suggest(sha);
     }
 
-    function close(sha: string) {
+    function close() {
         setOpenSha(null);
-        requestAnimationFrame(() => focusRow(sha));
     }
 
     const live = useLatest({ commits, openSha, focusSha });
-    const handlers = useLatest({ open, close, toggleSquash, focusRow, onToggleSelect, squashState, rowOf: (c: Commit) => rowOf(c, problems, edits), disabled });
+    const handlers = useLatest({
+        open,
+        close,
+        toggleSquash,
+        focusRow,
+        onToggleSelect,
+        squashState,
+        rowOf: (c: Commit) => rowOf(c, problems, edits),
+        disabled,
+        suggest,
+        accept,
+        clearSuggesting,
+        toggleDiff,
+        onEdit,
+        onEditDate,
+        onEditAuthor,
+    });
+
+    // Stable for the life of the list, so a memoized row never re-renders because a
+    // callback changed identity. Each call reads the latest handlers.
+    const actions = useMemo<RowActions>(
+        () => ({
+            open: (sha, vague) => handlers.current.open(sha, vague),
+            close: () => handlers.current.close(),
+            focus: setFocusSha,
+            select: (sha) => handlers.current.onToggleSelect(sha),
+            squash: (sha, squash) => handlers.current.toggleSquash(sha, squash),
+            suggest: (sha) => void handlers.current.suggest(sha),
+            accept: (sha) => handlers.current.accept(sha),
+            dismiss: (sha) => handlers.current.clearSuggesting(sha),
+            toggleDiff: (sha) => void handlers.current.toggleDiff(sha),
+            edit: (sha, message) => handlers.current.onEdit(sha, message),
+            editDate: (sha, iso) => handlers.current.onEditDate(sha, iso),
+            editAuthor: (sha, name, email) => handlers.current.onEditAuthor(sha, name, email),
+            register: (sha, el) => {
+                if (el) rowButtons.current.set(sha, el);
+                else rowButtons.current.delete(sha);
+            },
+        }),
+        [handlers],
+    );
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -232,12 +283,12 @@ export function CommitList({
                 if (target?.closest('button, a, summary')) return;
                 if (!current) return;
                 e.preventDefault();
-                if (opened === current.sha) h.close(current.sha);
-                else h.open(current.sha, h.rowOf(current));
+                if (opened === current.sha) h.close();
+                else h.open(current.sha, h.rowOf(current).vague);
             } else if (action === 'close') {
                 if (opened) {
                     e.preventDefault();
-                    h.close(opened);
+                    h.close();
                 }
             } else if (current) {
                 e.preventDefault();
@@ -256,138 +307,276 @@ export function CommitList({
         <ul className="relative flex flex-col gap-0.5">
             <span aria-hidden className="absolute bottom-6 left-[43px] top-6 w-0.5 bg-line" />
             {commits.map((commit) => {
-                const edit = edits[commit.sha];
-                const original = commit.commit.message;
-                const value = edit?.message ?? original;
-                const changed = edit?.message !== undefined && subject(value) !== subject(original);
                 const { squashed, block, off: squashOff } = squashState(commit);
                 const row = rowOf(commit, problems, edits);
                 const isOpen = openSha === commit.sha;
-                const isSelected = selectedShas.has(commit.sha);
                 const survivorSha = survivors.get(commit.sha);
                 const runSize = squashed ? 0 : runMembers(history, survivors, commit.sha).length;
-                const short = commit.sha.slice(0, 7);
-                const author = effectiveAuthor(commit, edits);
 
                 const tags: RowTag[] = [...row.tags];
                 if (squashed && survivorSha) tags.unshift({ tone: 'acc', label: `folds into ↑ ${survivorSha.slice(0, 7)}` });
                 if (runSize > 0) tags.push({ tone: 'acc', label: `folds ${runSize + 1} commits` });
 
                 return (
-                    <li
+                    <CommitRow
                         key={commit.sha}
-                        className={`group relative grid grid-cols-[22px_28px_minmax(0,1fr)] items-center gap-x-2 rounded-[10px] py-1 pr-3 sm:grid-cols-[22px_28px_minmax(0,1fr)_auto] ${
-                            isOpen
-                                ? 'my-1 items-start bg-panel py-3.5 shadow-float ring-1 ring-acc-line'
-                                : 'hover:bg-panel2/60'
-                        } ${squashed && !isOpen ? 'opacity-60' : ''}`}
-                    >
-                        <input
-                            type="checkbox"
-                            checked={isSelected}
-                            disabled={disabled}
-                            onChange={() => onToggleSelect(commit.sha)}
-                            aria-label={`Select ${short} for bulk edit`}
-                            title="Select for bulk edit (X)"
-                            className={`h-3.5 w-3.5 cursor-pointer justify-self-center rounded border-line2 accent-acc focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 ${
-                                isSelected ? 'sm:opacity-100' : ''
-                            } ${isOpen ? 'mt-3' : ''}`}
-                        />
-                        <span
-                            aria-hidden
-                            className={`relative z-10 flex items-center justify-center justify-self-center rounded-full ${NODE[row.state]} ${
-                                isOpen ? 'mt-3 !border-acc shadow-[0_0_0_4px_var(--acc-soft)]' : ''
-                            } ${isSelected ? 'ring-2 ring-acc ring-offset-2 ring-offset-bg' : ''}`}
-                        />
-
-                        {isOpen ? (
-                            <div className="min-w-0">
-                                <EditCard
-                                    commit={commit}
-                                    edits={edits}
-                                    identities={identities}
-                                    disabled={disabled}
-                                    squashed={squashed}
-                                    squashLabel={
-                                        squashed ? 'Undo squash' : block === 'merge' ? 'Merge' : 'Squash ↑'
-                                    }
-                                    squashReason={block && !squashed ? SQUASH_BLOCKED[block] : undefined}
-                                    squashOff={squashOff}
-                                    survivorSha={survivorSha}
-                                    suggestion={suggesting[commit.sha]}
-                                    diff={diffs[commit.sha]}
-                                    diffOpen={!!openDiffs[commit.sha]}
-                                    onMessage={(message) => onEdit(commit.sha, message)}
-                                    onSuggest={() => suggest(commit.sha)}
-                                    onAccept={() => accept(commit.sha)}
-                                    onDismiss={() => clearSuggesting(commit.sha)}
-                                    onEditDate={(iso) => onEditDate(commit.sha, iso)}
-                                    onEditAuthor={(name, email) => onEditAuthor(commit.sha, name, email)}
-                                    onToggleDiff={() => toggleDiff(commit.sha)}
-                                    onSquash={() => toggleSquash(commit.sha, !squashed)}
-                                    onClose={() => close(commit.sha)}
-                                />
-                            </div>
-                        ) : (
-                            <button
-                                type="button"
-                                ref={(el) => {
-                                    if (el) rowButtons.current.set(commit.sha, el);
-                                    else rowButtons.current.delete(commit.sha);
-                                }}
-                                onClick={() => open(commit.sha, row)}
-                                onFocus={() => setFocusSha(commit.sha)}
-                                aria-expanded={false}
-                                aria-label={`Edit ${short}: ${subject(value)}`}
-                                title={`${author.name}, press Enter to edit`}
-                                className="flex min-h-10 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md text-left"
-                            >
-                                {changed && (
-                                    <span className="max-w-full truncate font-mono text-xs text-bad line-through">
-                                        {subject(original)}
-                                    </span>
-                                )}
-                                <span
-                                    className={`max-w-full truncate font-mono text-sm ${
-                                        row.state === 'clean' ? 'text-mute' : 'text-text'
-                                    } ${squashed ? 'line-through decoration-faint' : ''}`}
-                                >
-                                    {subject(value)}
-                                </span>
-                            </button>
-                        )}
-
-                        <div
-                            className={`col-start-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-0 text-xs text-faint sm:col-start-4 sm:justify-end ${
-                                isOpen ? 'mt-3' : ''
-                            }`}
-                        >
-                            {!isOpen &&
-                                tags.map((tag) => (
-                                    <span
-                                        key={tag.label}
-                                        className={`max-w-[16rem] truncate rounded-full px-2 py-0.5 text-[11.5px] ${TAG_TONE[tag.tone]}`}
-                                    >
-                                        {tag.label}
-                                    </span>
-                                ))}
-                            <button
-                                type="button"
-                                onClick={() => copySha(commit.sha)}
-                                title="Copy full SHA"
-                                aria-label={`Copy full SHA ${short}`}
-                                className="cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text"
-                            >
-                                {copiedSha === commit.sha ? (
-                                    <span className="font-sans text-acc-txt">copied</span>
-                                ) : (
-                                    short
-                                )}
-                            </button>
-                        </div>
-                    </li>
+                        commit={commit}
+                        edit={edits[commit.sha]}
+                        state={row.state}
+                        vague={row.vague}
+                        tags={tags}
+                        squashed={squashed}
+                        block={block}
+                        squashOff={squashOff}
+                        survivorSha={survivorSha}
+                        isOpen={isOpen}
+                        isSelected={selectedShas.has(commit.sha)}
+                        disabled={disabled}
+                        edits={isOpen ? edits : undefined}
+                        identities={isOpen ? identities : undefined}
+                        suggestion={suggesting[commit.sha]}
+                        diff={diffs[commit.sha]}
+                        diffOpen={!!openDiffs[commit.sha]}
+                        actions={actions}
+                    />
                 );
             })}
         </ul>
     );
 }
+
+interface RowProps {
+    commit: Commit;
+    edit: Edit | undefined;
+    state: RowState;
+    vague: boolean;
+    tags: RowTag[];
+    squashed: boolean;
+    block: SquashBlock | null;
+    squashOff: boolean;
+    survivorSha: string | undefined;
+    isOpen: boolean;
+    isSelected: boolean;
+    disabled: boolean;
+    edits: Edits | undefined;
+    identities: Array<Identity & { count: number }> | undefined;
+    suggestion: Suggesting | undefined;
+    diff: DiffState | undefined;
+    diffOpen: boolean;
+    actions: RowActions;
+}
+
+const NO_EDITS: Edits = {};
+
+// Tags are rebuilt on every list render, so compare them by content. Every other prop
+// is a primitive or a reference that only changes when its own row changes.
+function sameRow(a: RowProps, b: RowProps) {
+    for (const key of Object.keys(a) as Array<keyof RowProps>) {
+        if (key === 'tags') {
+            if (a.tags.length !== b.tags.length) return false;
+            if (a.tags.some((t, i) => t.label !== b.tags[i].label || t.tone !== b.tags[i].tone)) return false;
+        } else if (a[key] !== b[key]) return false;
+    }
+    return true;
+}
+
+const CommitRow = memo(function CommitRow({
+    commit,
+    edit,
+    state,
+    vague,
+    tags,
+    squashed,
+    block,
+    squashOff,
+    survivorSha,
+    isOpen,
+    isSelected,
+    disabled,
+    edits,
+    identities,
+    suggestion,
+    diff,
+    diffOpen,
+    actions,
+}: RowProps) {
+    const sha = commit.sha;
+    const short = sha.slice(0, 7);
+    const original = commit.commit.message;
+    const value = edit?.message ?? original;
+    const changed = edit?.message !== undefined && subject(value) !== subject(original);
+    const ownEdits = useMemo(() => (edit ? { [sha]: edit } : NO_EDITS), [edit, sha]);
+    const author = effectiveAuthor(commit, ownEdits);
+
+    const card = useExpand(isOpen);
+    // The list only passes these to the open row, so keep the last pair while the card collapses.
+    const [cardData, setCardData] = useState<{ edits: Edits; identities: NonNullable<RowProps['identities']> }>();
+    if (edits && identities && (cardData?.edits !== edits || cardData.identities !== identities)) {
+        setCardData({ edits, identities });
+    }
+    const [copied, setCopied] = useState(false);
+    const copyTimer = useRef<number | undefined>(undefined);
+    const alive = useRef(true);
+    useEffect(() => {
+        alive.current = true;
+        return () => {
+            alive.current = false;
+            clearTimeout(copyTimer.current);
+        };
+    }, []);
+
+    async function copySha() {
+        try {
+            await navigator.clipboard.writeText(sha);
+        } catch {
+            return;
+        }
+        if (!alive.current) return;
+        setCopied(true);
+        clearTimeout(copyTimer.current);
+        copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
+    }
+
+    // Alignment follows the card for as long as it is mounted, so the row does not
+    // re-centre while the card is still collapsing.
+    const pinned = card.mounted;
+
+    // Closing drops focus when the card goes inert, so hand it back to this row.
+    const rowRef = useRef<HTMLLIElement>(null);
+    const wasOpen = useRef(isOpen);
+    useEffect(() => {
+        if (wasOpen.current && !isOpen) {
+            const active = document.activeElement;
+            if (!active || active === document.body || rowRef.current?.contains(active)) {
+                const button = rowRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+                button?.focus({ preventScroll: true });
+            }
+        }
+        wasOpen.current = isOpen;
+    }, [isOpen]);
+
+    return (
+        <li
+            ref={rowRef}
+            className={`group relative grid grid-cols-[22px_28px_minmax(0,1fr)] gap-x-2 rounded-[10px] pr-3 transition-[padding,margin,background-color,box-shadow,opacity] duration-[260ms] ease-[var(--ease-out)] lg:grid-cols-[22px_28px_minmax(14rem,1fr)_minmax(0,auto)] ${
+                pinned ? 'items-start' : 'items-center'
+            } ${
+                isOpen ? 'my-1 bg-panel py-3.5 shadow-float ring-1 ring-acc-line' : 'py-1 hover:bg-panel2/60'
+            } ${squashed && !isOpen ? 'opacity-60' : ''}`}
+        >
+            <label
+                className={`relative -mx-[5px] grid h-8 w-8 cursor-pointer place-items-center justify-self-center transition-[margin,opacity] duration-[260ms] ${
+                    pinned ? 'mt-0.5' : ''
+                } ${
+                    isSelected || isOpen
+                        ? ''
+                        : 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 group-focus-within:opacity-100'
+                }`}
+            >
+                <input
+                    type="checkbox"
+                    checked={isSelected}
+                    disabled={disabled}
+                    onChange={() => actions.select(sha)}
+                    aria-label={`Select ${short} for bulk edit`}
+                    title="Select for bulk edit (X)"
+                    className="h-3.5 w-3.5 cursor-pointer rounded border-line2 accent-acc"
+                />
+            </label>
+            <span
+                aria-hidden
+                className={`relative z-10 flex items-center justify-center justify-self-center rounded-full transition-[margin] duration-[260ms] ${NODE[state]} ${
+                    pinned ? 'mt-3' : ''
+                } ${isOpen ? '!border-acc shadow-[0_0_0_4px_var(--acc-soft)]' : ''} ${
+                    isSelected ? 'ring-2 ring-acc ring-offset-2 ring-offset-bg' : ''
+                }`}
+            />
+
+            <div className="min-w-0">
+                <div className="expand" data-open={!isOpen} inert={isOpen}>
+                    <div className="-mx-1 px-1">
+                        <button
+                            type="button"
+                            ref={(el) => actions.register(sha, el)}
+                            onClick={() => actions.open(sha, vague)}
+                            onFocus={() => actions.focus(sha)}
+                            aria-expanded={false}
+                            aria-label={`Edit ${short}: ${subject(value)}`}
+                            title={`${author.name}, press Enter to edit`}
+                            className="flex min-h-10 w-full min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md text-left"
+                        >
+                            {changed && (
+                                <span className="motion-fade max-w-full truncate font-mono text-xs text-bad line-through">
+                                    {subject(original)}
+                                </span>
+                            )}
+                            <span
+                                className={`max-w-full truncate font-mono text-sm ${
+                                    state === 'clean' ? 'text-mute' : 'text-text'
+                                } ${squashed ? 'line-through decoration-faint' : ''}`}
+                            >
+                                {subject(value)}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                {card.mounted && cardData ? (
+                    <div className="expand" data-open={card.show} inert={!isOpen}>
+                        <div className="-m-1 p-1">
+                            <EditCard
+                                commit={commit}
+                                edits={cardData.edits}
+                                identities={cardData.identities}
+                                disabled={disabled}
+                                squashed={squashed}
+                                squashLabel={squashed ? 'Undo squash' : block === 'merge' ? 'Merge' : 'Squash ↑'}
+                                squashReason={block && !squashed ? SQUASH_BLOCKED[block] : undefined}
+                                squashOff={squashOff}
+                                survivorSha={survivorSha}
+                                suggestion={suggestion}
+                                diff={diff}
+                                diffOpen={diffOpen}
+                                onMessage={(message) => actions.edit(sha, message)}
+                                onSuggest={() => actions.suggest(sha)}
+                                onAccept={() => actions.accept(sha)}
+                                onDismiss={() => actions.dismiss(sha)}
+                                onEditDate={(iso) => actions.editDate(sha, iso)}
+                                onEditAuthor={(name, email) => actions.editAuthor(sha, name, email)}
+                                onToggleDiff={() => actions.toggleDiff(sha)}
+                                onSquash={() => actions.squash(sha, !squashed)}
+                                onClose={() => actions.close()}
+                            />
+                        </div>
+                    </div>
+                ) : null}
+            </div>
+
+            <div
+                className={`col-start-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-0 text-xs text-faint lg:col-start-4 lg:flex-nowrap lg:justify-end ${
+                    pinned ? 'mt-3' : ''
+                }`}
+            >
+                {!isOpen &&
+                    tags.map((tag) => (
+                        <span
+                            key={tag.label}
+                            title={tag.label}
+                            className={`motion-fade min-w-0 max-w-[16rem] shrink truncate rounded-full px-2 py-0.5 text-[11.5px] ${TAG_TONE[tag.tone]}`}
+                        >
+                            {tag.label}
+                        </span>
+                    ))}
+                <button
+                    type="button"
+                    onClick={copySha}
+                    title="Copy full SHA"
+                    aria-label={copied ? 'Copied' : `Copy full SHA ${short}`}
+                    className="relative shrink-0 cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text pointer-coarse:min-h-9 pointer-coarse:px-2"
+                >
+                    <span className={copied ? 'invisible' : ''}>{short}</span>
+                    {copied && <Check aria-hidden className="motion-fade absolute inset-0 m-auto h-3.5 w-3.5 text-acc-txt" />}
+                </button>
+            </div>
+        </li>
+    );
+}, sameRow);

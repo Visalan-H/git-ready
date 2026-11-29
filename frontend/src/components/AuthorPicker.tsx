@@ -32,6 +32,7 @@ export function AuthorPicker({
     const [open, setOpen] = useState(false);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
+    const [emailTouched, setEmailTouched] = useState(false);
     const [username, setUsername] = useState('');
     const [lookup, setLookup] = useState<{ login: string; result: LookupResult } | null>(null);
 
@@ -58,6 +59,7 @@ export function AuthorPicker({
 
     const emailValid = EMAIL.test(email.trim());
     const ready = name.trim() !== '' && emailValid;
+    const emailInvalid = emailTouched && email.trim() !== '' && !emailValid;
 
     function pick(who: Identity) {
         onPick(who);
@@ -72,16 +74,23 @@ export function AuthorPicker({
 
     function submit(e: React.FormEvent) {
         e.preventDefault();
-        if (!ready) return;
+        if (!ready) {
+            setEmailTouched(true);
+            return;
+        }
         pick({ name: name.trim(), email: email.trim().toLowerCase() });
         setName('');
         setEmail('');
+        setEmailTouched(false);
     }
 
     return (
         <Popover open={open} onOpenChange={(next) => !disabled && setOpen(next)}>
             <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-            <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-0">
+            <PopoverContent
+                collisionPadding={16}
+                className="max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-2rem)] sm:w-80 overflow-y-auto p-0"
+            >
                 <div className="flex flex-col max-h-56 overflow-y-auto p-1.5">
                     {identities.map((who) => {
                         const isCurrent = current !== undefined && sameIdentity(who, current);
@@ -96,9 +105,11 @@ export function AuthorPicker({
                                         : 'hover:bg-panel2'
                                 }`}
                             >
-                                <span className="w-3.5 shrink-0">
-                                    {isCurrent && <Check className="w-3.5 h-3.5 text-acc-txt" />}
-                                </span>
+                                {current !== undefined && (
+                                    <span className="w-3.5 shrink-0">
+                                        {isCurrent && <Check className="w-3.5 h-3.5 text-acc-txt" />}
+                                    </span>
+                                )}
                                 <span className="flex flex-col min-w-0 flex-1">
                                     <span className="text-xs font-medium text-text truncate">
                                         {who.name}
@@ -186,8 +197,16 @@ export function AuthorPicker({
                         placeholder="email@example.com"
                         aria-label="Author email"
                         onChange={(e) => setEmail(e.target.value)}
-                        className={`h-8 text-xs font-mono ${email.trim() && !emailValid ? 'border-bad/40' : ''}`}
+                        onBlur={() => setEmailTouched(true)}
+                        aria-invalid={emailInvalid || undefined}
+                        aria-describedby={emailInvalid ? 'author-email-error' : undefined}
+                        className={`h-8 text-xs font-mono ${emailInvalid ? 'border-bad/40' : ''}`}
                     />
+                    {emailInvalid && (
+                        <p id="author-email-error" className="motion-fade text-[11px] text-bad">
+                            Enter a valid email
+                        </p>
+                    )}
                     <div className="flex items-center justify-between gap-2">
                         {onRevert ? (
                             <button

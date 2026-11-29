@@ -93,11 +93,11 @@ export function BulkToolbar({
         }
     }
 
-    const nudgeBtn = 'h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2.5 font-mono text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:opacity-50 disabled:pointer-events-none';
+    const nudgeBtn = 'h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2.5 font-mono text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed';
     const rowLabel = 'w-full sm:w-14 shrink-0 text-[11px] text-mute';
 
     return (
-        <div className={`flex flex-col gap-3 rounded-[10px] border border-acc-line bg-panel p-3.5 shadow-float ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+        <div className={`flex flex-col gap-3 rounded-[10px] border border-acc-line bg-panel p-3.5 shadow-float ${disabled ? 'opacity-60 pointer-events-none' : ''}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3 text-xs">
                     <span className="font-semibold text-text">
@@ -114,7 +114,7 @@ export function BulkToolbar({
                         onClick={() => onSelectShas(new Set())}
                         className="text-mute hover:text-text underline text-[11px] cursor-pointer"
                     >
-                        clear selection
+                        Clear selection
                     </button>
                 )}
             </div>
@@ -127,7 +127,8 @@ export function BulkToolbar({
                     value=""
                     onChange={(e) => applyTimezone(e.target.value)}
                     aria-label="Timezone"
-                    className="mr-2 h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2 text-xs text-text cursor-pointer"
+                    disabled={disabled}
+                    className="mr-2 h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2 text-xs text-text cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     <option value="" disabled>
                         Set zone…
@@ -140,10 +141,10 @@ export function BulkToolbar({
                 </select>
                 {/* Grouped so the nudges wrap together on narrow screens. */}
                 <div className="flex items-center gap-1.5">
-                    <button type="button" onClick={() => shiftTime(-24 * 60)} className={nudgeBtn} title="1 day earlier">−1d</button>
-                    <button type="button" onClick={() => shiftTime(-60)} className={nudgeBtn} title="1 hour earlier">−1h</button>
-                    <button type="button" onClick={() => shiftTime(60)} className={nudgeBtn} title="1 hour later">+1h</button>
-                    <button type="button" onClick={() => shiftTime(24 * 60)} className={nudgeBtn} title="1 day later">+1d</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(-24 * 60)} className={nudgeBtn} title="1 day earlier">−1d</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(-60)} className={nudgeBtn} title="1 hour earlier">−1h</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(60)} className={nudgeBtn} title="1 hour later">+1h</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(24 * 60)} className={nudgeBtn} title="1 day later">+1d</button>
                 </div>
 
                 {changedDates.length > 0 && (
@@ -168,7 +169,7 @@ export function BulkToolbar({
                         <button
                             type="button"
                             disabled={disabled || authorTargets.length === 0}
-                            className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-text cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-text cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             <span className="font-medium truncate max-w-[200px]">
                                 {shared ? shared.name : 'Mixed authors'}

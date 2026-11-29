@@ -13,8 +13,8 @@ import { Kbd } from '../ui/kbd';
 export type Suggesting = 'loading' | { error: string } | { offer: string };
 export type DiffState = 'loading' | { error: string } | { patch: Patch };
 
-const pill =
-    'inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:cursor-not-allowed disabled:opacity-60';
+const pillSize = 'h-[30px] pointer-coarse:h-10';
+const pill = `inline-flex ${pillSize} items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 font-sans text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`;
 
 export function EditCard({
     commit,
@@ -86,7 +86,12 @@ export function EditCard({
     const rootRef = useRef<HTMLDivElement>(null);
     // A message with a body opens as a textarea, which has no ref of its own here.
     useEffect(() => {
-        (inputRef.current ?? rootRef.current?.querySelector('textarea'))?.focus();
+        const field = inputRef.current ?? rootRef.current?.querySelector('textarea');
+        if (!field) return;
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(0, 0);
+        field.scrollLeft = 0;
+        field.scrollTop = 0;
     }, []);
 
     function onKeyDown(e: React.KeyboardEvent) {
@@ -112,7 +117,9 @@ export function EditCard({
     return (
         <div ref={rootRef} className="flex min-w-0 flex-col gap-2.5" onKeyDown={onKeyDown}>
             {squashed ? (
-                <p className="truncate font-mono text-[14px] text-mute">{subject(original)}</p>
+                <p className="flex h-[42px] items-center">
+                    <span className="truncate font-mono text-[14px] text-mute">{subject(original)}</span>
+                </p>
             ) : (
                 <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
@@ -163,9 +170,9 @@ export function EditCard({
                                     <button
                                         type="button"
                                         onClick={onAccept}
-                                        className="hidden shrink-0 items-center gap-1.5 font-sans text-[11.5px] text-faint hover:text-text cursor-pointer sm:inline-flex"
+                                        className="-mr-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-sans text-[11.5px] text-acc-txt hover:text-text pointer-coarse:min-h-9 pointer-coarse:px-2.5"
                                     >
-                                        <Kbd>Tab</Kbd> accept
+                                        <Kbd className="hidden sm:inline-flex">Tab</Kbd> Accept
                                     </button>
                                 )}
                             </div>
@@ -179,9 +186,9 @@ export function EditCard({
                         isLoading={suggestion === 'loading'}
                         onClick={onSuggest}
                         title="Suggest a conventional commit message from the diff"
-                        className="h-[42px] shrink-0"
+                        className="h-[42px] w-[6.75rem] shrink-0"
                     >
-                        Suggest
+                        {suggestion === 'loading' ? 'Suggesting' : 'Suggest'}
                     </Button>
                 </div>
             )}
@@ -213,13 +220,12 @@ export function EditCard({
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                 {subjectChanged && !squashed && (
-                    <span className="mr-auto min-w-0 max-w-full truncate font-mono text-[12.5px] text-bad line-through">
+                    <span className="motion-fade min-w-0 basis-full truncate font-mono text-[12.5px] text-bad line-through lg:flex-[1_1_12rem] lg:basis-auto">
                         {subject(original)}
                     </span>
                 )}
-                {!(subjectChanged && !squashed) && <span className="mr-auto" />}
 
                 <AuthorPicker
                     identities={identities}
@@ -265,7 +271,7 @@ export function EditCard({
                         if (iso) onEditDate(iso);
                     }}
                     aria-label={`Author date for ${short}`}
-                    className={`h-[30px] gap-1.5 rounded-[7px] px-2.5 text-xs ${
+                    className={`${pillSize} gap-1.5 rounded-[7px] px-2.5 font-sans text-xs ${
                         dateChanged
                             ? 'border-warn/40 bg-warn-soft text-warn'
                             : 'border-line2 bg-panel2 text-mute hover:text-text'
@@ -276,7 +282,7 @@ export function EditCard({
                         type="button"
                         disabled={disabled}
                         onClick={() => onEditDate(commit.commit.author.date)}
-                        className="cursor-pointer text-[11px] text-faint underline hover:text-text disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center text-[11px] text-faint underline hover:text-text disabled:opacity-50 pointer-coarse:min-h-10 pointer-coarse:px-1"
                         title="Revert this commit's date"
                     >
                         revert date

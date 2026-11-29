@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { Commit, Edits } from '../../lib/github';
+import { useExpand } from '../../hooks/useExpand';
 import { BulkToolbar } from '../BulkToolbar';
 import { CommitList } from '../CommitList';
 import { Kbd } from '../ui/kbd';
@@ -39,36 +41,58 @@ export function CommitsView({
 }: CommitsViewProps) {
     const allSelected = commits.length > 0 && commits.every((c) => selectedShas.has(c.sha));
 
+    // The bar slides closed after the last commit is deselected, so keep the last non-empty selection to draw it with.
+    const [heldShas, setHeldShas] = useState(selectedShas);
+    if (selectedShas.size > 0 && heldShas !== selectedShas) setHeldShas(selectedShas);
+    const bar = useExpand(selectedShas.size > 0);
+
     if (commits.length === 0) {
         return <p className="py-10 text-center text-sm text-mute">Nothing here.</p>;
     }
 
     return (
-        <div className="flex min-w-0 flex-col gap-2 pb-28">
-            <div className="flex h-5 items-center justify-end gap-3">
-                <button
-                    type="button"
-                    onClick={() => onSelectShas(allSelected ? new Set() : new Set(commits.map((c) => c.sha)))}
-                    className="text-xs text-faint hover:text-text cursor-pointer"
-                >
-                    {allSelected ? 'Clear' : 'Select all'}
-                </button>
+        <div className="flex min-w-0 flex-col gap-2 pb-10">
+            <div className="flex min-h-5 items-center justify-end gap-3 xl:justify-between">
+                <div className="hidden items-center gap-3 text-xs text-faint xl:pointer-fine:flex" aria-hidden>
+                    <span className="flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> move</span>
+                    <span className="flex items-center gap-1"><Kbd>↵</Kbd> edit</span>
+                    <span className="flex items-center gap-1"><Kbd>S</Kbd> squash</span>
+                    <span className="flex items-center gap-1"><Kbd>X</Kbd> select</span>
+                    <span className="flex items-center gap-1"><Kbd>Esc</Kbd> close</span>
+                </div>
+                <div className="flex items-center gap-3">
+                {!allSelected && (
+                    <button
+                        type="button"
+                        onClick={() => onSelectShas(new Set(commits.map((c) => c.sha)))}
+                        className="text-xs text-faint hover:text-text cursor-pointer pointer-coarse:min-h-9"
+                    >
+                        Select all
+                    </button>
+                )}
                 <span className="text-xs tabular-nums text-faint">
                     {commits.length} {commits.length === 1 ? 'commit' : 'commits'}
                 </span>
+                </div>
             </div>
 
-            {selectedShas.size > 0 && (
-                <BulkToolbar
-                    commits={history}
-                    edits={edits}
-                    onEditDate={onEditDate}
-                    onEditAuthor={onEditAuthor}
-                    disabled={disabled}
-                    selectedShas={selectedShas}
-                    onSelectShas={onSelectShas}
-                />
-            )}
+            <div className={`transition-[margin] duration-[260ms] ease-[var(--ease-out)] ${bar.show ? '' : '-mb-2'}`}>
+                {bar.mounted && (
+                    <div className="expand" data-open={bar.show} inert={selectedShas.size === 0}>
+                        <div className="-m-1 p-1">
+                        <BulkToolbar
+                            commits={history}
+                            edits={edits}
+                            onEditDate={onEditDate}
+                            onEditAuthor={onEditAuthor}
+                            disabled={disabled}
+                            selectedShas={heldShas}
+                            onSelectShas={onSelectShas}
+                        />
+                        </div>
+                    </div>
+                )}
+            </div>
 
             <CommitList
                 commits={commits}
@@ -84,14 +108,6 @@ export function CommitsView({
                 selectedShas={selectedShas}
                 onToggleSelect={onToggleSelect}
             />
-
-            <div className="fixed bottom-9 right-9 hidden items-center gap-3 rounded-lg bg-bg/90 px-2 py-1 text-xs text-faint xl:flex" aria-hidden>
-                <span className="flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> move</span>
-                <span className="flex items-center gap-1"><Kbd>↵</Kbd> edit</span>
-                <span className="flex items-center gap-1"><Kbd>S</Kbd> squash</span>
-                <span className="flex items-center gap-1"><Kbd>X</Kbd> select</span>
-                <span className="flex items-center gap-1"><Kbd>Esc</Kbd> close</span>
-            </div>
         </div>
     );
 }
