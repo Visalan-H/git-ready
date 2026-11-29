@@ -22,24 +22,24 @@ const REWRITES: { sha: string; before: string; after: string }[] = [
 function BeforeAfter() {
     return (
         <figure className="w-full max-w-2xl">
-            <div className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-sm dark:border-hairline-dark dark:bg-primary-panel">
-                <div className="flex items-center justify-between border-b border-hairline px-4 lg:px-5 py-2 lg:py-3 dark:border-hairline-dark">
-                    <span className="font-mono text-[11px] lg:text-xs text-ink-faint dark:text-on-dark-faint">
+            <div className="overflow-hidden rounded-xl border border-line bg-panel shadow-sm">
+                <div className="flex items-center justify-between border-b border-line px-4 lg:px-5 py-2 lg:py-3">
+                    <span className="font-mono text-[11px] lg:text-xs text-faint">
                         git log --oneline
                     </span>
-                    <span className="rounded-full border border-hairline px-2 py-0.5 font-mono text-[10px] lg:text-[11px] text-ink-mute dark:border-hairline-dark dark:text-on-dark-mute">
+                    <span className="rounded-full border border-line px-2 py-0.5 font-mono text-[10px] lg:text-[11px] text-mute">
                         main
                     </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-px bg-hairline dark:bg-hairline-dark sm:grid-cols-2">
-                    <div className="bg-canvas p-4 lg:p-6 dark:bg-primary-panel">
-                        <p className="section-eyebrow mb-3 text-ink-faint dark:text-on-dark-faint">Before</p>
+                <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2">
+                    <div className="bg-panel p-4 lg:p-6">
+                        <p className="section-eyebrow mb-3 text-faint">Before</p>
                         <ul className="flex flex-col gap-2.5 lg:gap-3">
                             {REWRITES.map((r) => (
                                 <li key={r.sha} className="flex items-baseline gap-2 font-mono text-xs lg:text-sm">
-                                    <span className="text-ink-faint/70 dark:text-on-dark-faint">{r.sha}</span>
-                                    <span className="truncate text-ink-mute line-through decoration-ink-faint/40 dark:text-on-dark-mute">
+                                    <span className="text-faint/70">{r.sha}</span>
+                                    <span className="truncate text-mute line-through decoration-faint/40">
                                         {r.before}
                                     </span>
                                 </li>
@@ -47,20 +47,20 @@ function BeforeAfter() {
                         </ul>
                     </div>
 
-                    <div className="bg-canvas p-4 lg:p-6 dark:bg-primary-panel">
-                        <p className="section-eyebrow mb-3 text-teal-mid dark:text-teal-bright">After</p>
+                    <div className="bg-panel p-4 lg:p-6">
+                        <p className="section-eyebrow mb-3 text-acc-txt">After</p>
                         <ul className="flex flex-col gap-2.5 lg:gap-3">
                             {REWRITES.map((r) => (
                                 <li key={r.sha} className="flex items-baseline gap-2 font-mono text-xs lg:text-sm">
-                                    <Check className="w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 translate-y-0.5 text-teal-mid dark:text-teal-bright" />
-                                    <span className="truncate text-ink dark:text-on-primary">{r.after}</span>
+                                    <Check className="w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 translate-y-0.5 text-acc-txt" />
+                                    <span className="truncate text-text">{r.after}</span>
                                 </li>
                             ))}
                         </ul>
                     </div>
                 </div>
             </div>
-            <figcaption className="mt-2 text-center text-[11px] lg:text-xs text-ink-faint dark:text-on-dark-faint">
+            <figcaption className="mt-2 text-center text-[11px] lg:text-xs text-faint">
                 Example rewrite · your commits, cleaned before you publish them
             </figcaption>
         </figure>
@@ -103,11 +103,10 @@ function App() {
     const error = loginError();
 
     return (
-        <div className="min-h-screen flex flex-col bg-canvas-soft dark:bg-primary-deep text-ink dark:text-on-primary transition-colors duration-200">
+        <div className="min-h-screen flex flex-col bg-bg text-text">
             <Navbar
                 user={user}
                 repo={repo}
-                editedCount={editedCount}
                 onSwitchRepo={() => guardLeave(() => setRepo(null))}
                 onLogout={() => guardLeave(handleLogout)}
             />
@@ -119,25 +118,17 @@ function App() {
                 title={jobRunning ? 'Leave while a job is running?' : 'Discard staged edits?'}
             >
                 <div className="flex flex-col gap-4">
-                    {jobRunning ? (
-                        <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
-                            A push or restore is still running on{' '}
-                            <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
-                            It keeps going on GitHub if you leave, but you won't see whether it worked.
-                        </p>
-                    ) : (
-                        <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
-                            You have {editedCount} staged {editedCount === 1 ? 'edit' : 'edits'} on{' '}
-                            <span className="font-mono text-ink dark:text-on-primary">{repo?.full_name}</span>.
-                            Leaving this repo throws them away. Nothing has been pushed to GitHub.
-                        </p>
-                    )}
+                    <p className="text-sm text-mute">
+                        {jobRunning
+                            ? `A job is still running on ${repo?.full_name}. It finishes on GitHub without you.`
+                            : `${editedCount} staged ${editedCount === 1 ? 'edit' : 'edits'} will be lost. Nothing is pushed.`}
+                    </p>
                     <div className="flex items-center justify-end gap-2">
                         <Button variant="ghost" size="sm" onClick={() => setPendingLeave(null)}>
                             {jobRunning ? 'Stay' : 'Keep editing'}
                         </Button>
                         <Button
-                            variant="destructive"
+                            variant="danger"
                             size="sm"
                             onClick={() => {
                                 pendingLeave?.();
@@ -156,19 +147,19 @@ function App() {
                 }`}
             >
                 {status === 'loading' && (
-                    <div className="py-32 flex flex-col items-center justify-center gap-3 text-ink-faint dark:text-on-dark-faint text-xs">
-                        <Loader2 className="w-6 h-6 animate-spin text-teal-mid dark:text-teal-bright" />
+                    <div className="py-32 flex flex-col items-center justify-center gap-3 text-faint text-xs">
+                        <Loader2 className="w-6 h-6 animate-spin text-acc-txt" />
                         <span>Initializing GitReady...</span>
                     </div>
                 )}
 
                 {status === 'error' && (
                     <div className="py-32 flex flex-col items-center justify-center gap-3 text-xs">
-                        <p className="text-rose-600 dark:text-rose-400 font-medium">
+                        <p className="text-bad font-medium">
                             Could not reach GitReady. Your session may still be fine.
                         </p>
                         <Button
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             onClick={() => {
                                 setStatus('loading');
@@ -184,20 +175,20 @@ function App() {
                     <div className="w-full min-h-[calc(100vh-3.5rem)] flex flex-col items-center justify-center gap-12 lg:gap-14 py-16 animate-in fade-in slide-in-from-bottom-3 duration-300">
                         {/* Hero */}
                         <div className="flex flex-col items-center gap-5 text-center">
-                            <h1 className="font-display-heading text-[36px] sm:text-[48px] lg:text-[62px] leading-[1.06] tracking-[-0.03em] text-ink dark:text-on-primary text-balance">
+                            <h1 className="font-display-heading text-[36px] sm:text-[48px] lg:text-[62px] leading-[1.06] tracking-[-0.03em] text-text text-balance">
                                 Make your git history worth reading
                             </h1>
-                            <p className="text-sm sm:text-base lg:text-lg text-ink-mute dark:text-on-dark-mute max-w-md lg:max-w-xl leading-relaxed">
+                            <p className="text-sm sm:text-base lg:text-lg text-mute max-w-md lg:max-w-xl leading-relaxed">
                                 Rewrite vague messages, fix author emails, and correct timestamps
                                 before a recruiter ever opens your commits.
                             </p>
 
                             <div className="flex flex-col items-center gap-3 mt-1">
                                 {error && (
-                                    <p className="text-xs text-rose-500 font-medium">Login failed: {error}</p>
+                                    <p className="text-xs text-bad font-medium">Login failed: {error}</p>
                                 )}
                                 <Button
-                                    size="lg"
+                                    size="md"
                                     onClick={startLogin}
                                     className="h-11 lg:h-12 px-6 lg:px-7 text-sm lg:text-base font-medium gap-2.5"
                                 >
@@ -207,7 +198,7 @@ function App() {
                                     <span>Continue with GitHub</span>
                                     <ArrowRight className="w-4 h-4 ml-1 opacity-60" />
                                 </Button>
-                                <span className="text-[11px] lg:text-xs text-ink-faint dark:text-on-dark-faint">
+                                <span className="text-[11px] lg:text-xs text-faint">
                                     Read/write repository scope · a restore point is cut before every push
                                 </span>
                             </div>
