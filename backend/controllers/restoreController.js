@@ -1,6 +1,10 @@
-const { getRepo } = require('../services/github');
+const { getRepo, isBranchProtected, deleteBackupRef } = require('../services/github');
 const { listBackups, dispatchRestore, streamUrl } = require('../services/worker');
-const { githubFailure, workerFailure } = require('../utils/upstream');
+const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
+
+// The same shape the worker accepts. The dot-dot check keeps a ref from climbing out of
+// refs/backup/ once it becomes part of a GitHub URL.
+const BACKUP_REF = /^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 /**
  * Every restore point the worker has ever cut for this repository.
@@ -50,13 +54,23 @@ async function startRestore(req, res) {
         return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
     }
 
+    const target = branch || meta.default_branch;
+
+    try {
+        if (await isBranchProtected(req.user.accessToken, owner, repo, target)) {
+            return res.status(409).json({ error: PROTECTED_BRANCH });
+        }
+    } catch (err) {
+        console.error('Failed to read the branch protection:', err.message);
+    }
+
     let job;
 
     try {
         job = await dispatchRestore(req.user.accessToken, {
             owner,
             repo,
-            branch: branch || meta.default_branch,
+            branch: target,
             sizeKb: meta.sizeKb,
             backupRef,
         });
@@ -68,4 +82,38 @@ async function startRestore(req, res) {
     res.status(202).json({ jobId: job.jobId, streamUrl: streamUrl(job) });
 }
 
-module.exports = { getBackups, startRestore };
+/**
+ * Delete one restore point. The ref lives on GitHub, so this is a plain REST call and
+ * never touches the worker.
+ */
+async function deleteBackup(req, res) {
+    const { owner, repo } = req.params;
+    const { backupRef } = req.body ?? {};
+
+    if (typeof backupRef !== 'string' || !BACKUP_REF.test(backupRef) || backupRef.includes('..')) {
+        return res.status(400).json({ error: 'backupRef is not a restore point' });
+    }
+
+    try {
+        const meta = await getRepo(req.user.accessToken, owner, repo);
+
+        if (String(meta.ownerId) !== req.user.githubId) {
+            return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
+        }
+
+        await deleteBackupRef(req.user.accessToken, owner, repo, backupRef);
+    } catch (err) {
+        console.error('Failed to delete the restore point:', err.message);
+
+        // GitHub answers 422 for a ref that is not there.
+        if (err.response?.status === 404 || err.response?.status === 422) {
+            return res.status(404).json({ error: 'That backup no longer exists' });
+        }
+
+        return githubFailure(err, res);
+    }
+
+    res.status(204).end();
+}
+
+module.exports = { getBackups, startRestore, deleteBackup };

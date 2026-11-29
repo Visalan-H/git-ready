@@ -1,3 +1,6 @@
+const PROTECTED_BRANCH =
+    'This branch is protected on GitHub. Turn off branch protection, or download the rewrite instead.';
+
 /** A failed GitHub read: the statuses that mean something to the user, 502 otherwise. */
 function githubFailure(err, res) {
     const status = err.response?.status;
@@ -25,4 +28,4 @@ function workerFailure(err, res, error) {
     res.status(502).json({ error });
 }
 
-module.exports = { githubFailure, workerFailure };
+module.exports = { githubFailure, workerFailure, PROTECTED_BRANCH };

@@ -1,6 +1,6 @@
-const { getRepo } = require('../services/github');
+const { getRepo, isBranchProtected } = require('../services/github');
 const { dispatchRewrite, streamUrl, artifactUrl } = require('../services/worker');
-const { githubFailure, workerFailure } = require('../utils/upstream');
+const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
 
 /**
  * Pre-flight against GitHub, then hand the edits to the worker. Returns 202 with a
@@ -33,6 +33,19 @@ async function startRewrite(req, res) {
     }
 
     const target = branch || meta.default_branch;
+
+    // A protected branch refuses the force-push after the whole clone and rewrite have
+    // run. A failed check does not block: GitHub still has the last word at push time.
+    if (!download) {
+        try {
+            if (await isBranchProtected(req.user.accessToken, owner, repo, target)) {
+                return res.status(409).json({ error: PROTECTED_BRANCH });
+            }
+        } catch (err) {
+            console.error('Failed to read the branch protection:', err.message);
+        }
+    }
+
     let job;
 
     try {

@@ -12,6 +12,10 @@ function github(routes, revoked = []) {
     const calls = [];
     const axios = {
         create: (config) => ({
+            delete: async (url) => {
+                calls.push({ url, method: 'delete' });
+                return { data: {} };
+            },
             get: async (url, options = {}) => {
                 calls.push({ url, params: options.params, headers: config.headers });
                 const route = routes[url];
@@ -123,10 +127,48 @@ test('listCommits reshapes REST commits into what the UI and audit read', async 
     expect(calls[0].params).toEqual({ sha: 'main', per_page: 100, page: 2 });
     expect(commit).toEqual({
         sha: 'a1',
+        author: null,
         parents: [{ sha: 'p1' }],
         verified: true,
         commit: { tree: { sha: 't1' }, message: 'msg', author: person('au'), committer: person('co') },
     });
+});
+
+test('listCommits keeps the linked account and fetches the audit window', async () => {
+    const person = { name: 'n', email: 'n@x.com', date: '2024-01-01T00:00:00Z' };
+    const entry = (sha, author) => ({
+        sha,
+        author,
+        parents: [],
+        commit: { tree: { sha: 't' }, message: 'm', author: person, committer: person },
+    });
+    const { service, calls } = github({
+        '/repos/me/app/commits': [entry('a', { id: 7, login: 'me', type: 'User' }), entry('b', null)],
+    });
+
+    const commits = await service.listCommits(stored, 'me', 'app', 'main');
+
+    expect(calls[0].params.per_page).toBe(require('../services/audit').WINDOW);
+    expect(commits.map((c) => c.author)).toEqual([{ id: 7, login: 'me' }, null]);
+});
+
+test('isBranchProtected reads the flag and encodes the branch name', async () => {
+    const { service, calls } = github({
+        '/repos/me/app/branches/release%2F1': { protected: true },
+        '/repos/me/app/branches/main': { protected: false },
+    });
+
+    expect(await service.isBranchProtected(stored, 'me', 'app', 'release/1')).toBe(true);
+    expect(await service.isBranchProtected(stored, 'me', 'app', 'main')).toBe(false);
+    expect(calls[0].url).toBe('/repos/me/app/branches/release%2F1');
+});
+
+test('deleteBackupRef deletes git/refs/backup/<rest>', async () => {
+    const { service, calls } = github({});
+
+    await service.deleteBackupRef(stored, 'me', 'app', 'refs/backup/main/20260101');
+
+    expect(calls[0]).toEqual({ url: '/repos/me/app/git/refs/backup/main/20260101', method: 'delete' });
 });
 
 test('getCommitPatch joins readable patches and still names binary files', async () => {

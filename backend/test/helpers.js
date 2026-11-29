@@ -57,6 +57,10 @@ function fakeRes() {
             res.body = body;
             return res;
         },
+        end() {
+            res.ended = true;
+            return res;
+        },
         redirect(url) {
             res.redirectedTo = url;
             return res;
