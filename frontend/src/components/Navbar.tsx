@@ -20,19 +20,23 @@ export function Navbar({
     repo,
     onSwitchRepo,
     onLogout,
+    transparent,
     children,
 }: {
     user: User | null;
     repo: Repo | null;
     onSwitchRepo: () => void;
     onLogout: () => void;
+    transparent?: boolean;
     children?: React.ReactNode;
 }) {
     const menuItem =
         'w-full text-left rounded-md px-2.5 py-1.5 text-sm text-text hover:bg-panel2 cursor-pointer';
 
     return (
-        <header className="sticky top-0 z-40 w-full border-b border-line bg-bg">
+        <header
+            className={`sticky top-0 z-40 w-full border-b ${transparent ? 'border-transparent bg-transparent' : 'border-line bg-bg'}`}
+        >
             <div className="flex h-[52px] items-center gap-2.5 px-4 sm:px-5 text-[13.5px]">
                 <button
                     type="button"

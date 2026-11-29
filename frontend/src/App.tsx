@@ -52,6 +52,7 @@ function App() {
                 repo={repo}
                 onSwitchRepo={() => guardLeave(() => setRepo(null))}
                 onLogout={() => guardLeave(handleLogout)}
+                transparent={status === 'loggedIn' && !repo}
             >
                 {isDemo && (
                     <span className="flex items-center gap-1.5">
@@ -101,7 +102,9 @@ function App() {
                         ? 'max-w-none px-0'
                         : status === 'loggedIn' && repo
                           ? 'items-stretch'
-                          : 'max-w-6xl px-4 sm:px-6 py-8'
+                          : status === 'loggedIn'
+                            ? 'max-w-6xl px-4 sm:px-6'
+                            : 'max-w-6xl px-4 sm:px-6 py-8'
                 }`}
             >
                 {status === 'loading' && (
@@ -140,7 +143,7 @@ function App() {
                                 onRunningChange={setJobRunning}
                             />
                         ) : (
-                            <div className="w-full py-6 flex justify-center">
+                            <div className="flex w-full justify-center">
                                 <RepoPicker onSelect={setRepo} />
                             </div>
                         )}
