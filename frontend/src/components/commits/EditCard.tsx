@@ -63,7 +63,13 @@ export function EditCard({
 }) {
     const edit = edits[commit.sha];
     const original = commit.commit.message;
-    const value = edit?.message ?? original;
+    // A cleared field stays blank on screen but stages nothing, so the commit keeps its message.
+    const [blank, setBlank] = useState<string | null>(null);
+    const value = blank ?? edit?.message ?? original;
+    const change = (next: string) => {
+        setBlank(next.trim() === '' ? next : null);
+        onMessage(next.trim() === '' ? original : next);
+    };
     const short = commit.sha.slice(0, 7);
     const author = effectiveAuthor(commit, edits);
     const authorChanged = edit?.authorName !== undefined || edit?.authorEmail !== undefined;
@@ -127,7 +133,8 @@ export function EditCard({
                             <AutoTextarea
                                 value={value}
                                 disabled={disabled}
-                                onChange={(e) => onMessage(e.target.value)}
+                                onChange={(e) => change(e.target.value)}
+                                onBlur={() => setBlank(null)}
                                 aria-label={`Message for ${short}`}
                                 className={`rounded-lg px-3 ${fieldClass}`}
                             />
@@ -140,7 +147,8 @@ export function EditCard({
                                         ref={inputRef}
                                         value={subject(value)}
                                         disabled={disabled}
-                                        onChange={(e) => onMessage(withSubject(value, e.target.value))}
+                                        onChange={(e) => change(withSubject(value, e.target.value))}
+                                        onBlur={() => setBlank(null)}
                                         onKeyDown={onFieldKey}
                                         aria-label={`Subject for ${short}`}
                                         spellCheck={false}

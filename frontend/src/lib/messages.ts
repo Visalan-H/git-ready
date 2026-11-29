@@ -118,3 +118,27 @@ export function foldNotes(message: string, add: string[], remove: string[]): str
 export function runMembers(commits: Commit[], survivors: Map<string, string>, survivorSha: string): Commit[] {
     return commits.filter((c) => c.sha !== survivorSha && survivors.get(c.sha) === survivorSha);
 }
+
+// Mirrors FILLER in backend/services/audit.js. A subject made only of these words is vague.
+const FILLER = new Set(
+    `wip fix fixes fixed fixing bugfix bugfixes bug bugs again more some small minor
+    stuff things misc tweak tweaks tweaked update updates updated change changes changed
+    typo typos oops temp tmp test tests asdf foo bar final finally done working works
+    cleanup refactor it this`.split(/\s+/),
+);
+
+/** Whether a subject is nothing but filler words, the same rule the audit applies. */
+export function isVague(text: string): boolean {
+    return text
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter(Boolean)
+        .every((w) => FILLER.has(w));
+}
+
+// What GitHub's web editor writes when you edit a file in the browser.
+const WEB_EDITOR = /^(Update|Create|Delete|Add|Rename) [^\s]+$/;
+
+export function isWebEditorDefault(text: string): boolean {
+    return WEB_EDITOR.test(text.trim());
+}

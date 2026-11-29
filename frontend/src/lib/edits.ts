@@ -12,7 +12,8 @@ export function mergeEdit(current: Edits, commits: Commit[] | undefined, sha: st
 
     const merged: Edit = { ...current[sha], ...patch };
 
-    if (merged.message === commit.commit.message) delete merged.message;
+    // A blank message is not a change: git would refuse it.
+    if (merged.message === commit.commit.message || merged.message?.trim() === '') delete merged.message;
     if (merged.authorDate === commit.commit.author.date) delete merged.authorDate;
     if (merged.authorName === commit.commit.author.name) delete merged.authorName;
     if (merged.authorEmail === commit.commit.author.email) delete merged.authorEmail;

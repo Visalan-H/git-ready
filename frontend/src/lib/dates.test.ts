@@ -4,6 +4,7 @@
 
 import { test, expect } from 'bun:test';
 import {
+    fromPickerValue,
     offsetOf,
     formatOffset,
     shiftIso,
@@ -32,6 +33,14 @@ test('shiftIso moves the instant and keeps the offset', () => {
     expect(shiftIso('2026-01-01T02:00:00+05:30', 60)).toBe('2026-01-01T03:00:00+05:30');
     // Negative shifts and day boundaries.
     expect(shiftIso('2026-01-01T00:30:00Z', -60)).toBe('2025-12-31T23:30:00Z');
+});
+
+test('applyZone writes an explicit UTC offset, while nudges and picked dates keep Z', () => {
+    expect(applyZone('2026-01-01T07:30:00+05:30', 0)).toBe('2026-01-01T02:00:00+00:00');
+    expect(applyZone('2026-01-01T02:00:00Z', 0)).toBe('2026-01-01T02:00:00+00:00');
+    expect(offsetOf(applyZone('2026-01-01T02:00:00Z', 0))).toBe(0);
+    expect(shiftIso('2026-01-01T02:00:00Z', 60)).toBe('2026-01-01T03:00:00Z');
+    expect(fromPickerValue('2026-01-01T02:00', 0)).toBe('2026-01-01T02:00:00Z');
 });
 
 test('applyZone re-tags the same instant into a new offset', () => {

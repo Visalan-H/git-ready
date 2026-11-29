@@ -70,3 +70,25 @@ test('filters pick commits with problems, edited ones, fixed, all, or one proble
     expect(shas('all')).toEqual(['c', 'b', 'a', 'z']);
     expect(shas({ problem: 'vague-message' })).toEqual(['c']);
 });
+
+test('a vague commit is fixed only when its new subject is not vague too', () => {
+    const fixedWith = (message: string) => problemsOf(audit, { c: { message } }).find((p) => p.id === 'vague-message')!.fixed;
+
+    expect(fixedWith('feat: x')).toBe(1);
+    expect(fixedWith('wip')).toBe(0);
+    expect(fixedWith('fix stuff\n\nlong body')).toBe(0);
+    expect(fixedWith('')).toBe(0);
+    expect(fixedWith('   ')).toBe(0);
+});
+
+test('a web editor commit is fixed by a real message, not by another default', () => {
+    const web = [commit('w', 'Update README.md')];
+    const webAudit: Pick<Audit, 'commits' | 'findings'> = {
+        commits: web,
+        findings: [{ id: 'web-editor-default', title: 'Web editor', detail: '', severity: 2, shas: ['w'], count: 1 }],
+    };
+    const fixed = (message: string) => problemsOf(webAudit, { w: { message } })[0].fixed;
+
+    expect(fixed('Update docs.md')).toBe(0);
+    expect(fixed('docs: explain setup')).toBe(1);
+});
