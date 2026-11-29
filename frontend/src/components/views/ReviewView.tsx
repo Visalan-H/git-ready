@@ -141,7 +141,7 @@ export function ReviewView({
                             tipLabel="About lost Verified badges"
                             tip="A rewritten commit is a new commit, and GitHub only shows Verified for commits signed with a key. Commits from the oldest edit up to the tip lose their badge."
                         >
-                            {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} lost
+                            {losingVerified} {losingVerified === 1 ? 'commit loses its' : 'commits lose their'} Verified badge
                         </Fact>
                     )}
                     {refreshesContributors && (

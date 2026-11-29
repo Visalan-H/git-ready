@@ -132,8 +132,8 @@ type View = 'both' | 'before' | 'after';
 
 const VIEWS: { id: View; label: string }[] = [
     { id: 'both', label: 'Compare' },
-    { id: 'before', label: 'Original' },
-    { id: 'after', label: 'Rewritten' },
+    { id: 'before', label: 'Before' },
+    { id: 'after', label: 'After' },
 ];
 
 function ViewTabs({ view, onChange }: { view: View; onChange: (view: View) => void }) {
@@ -228,11 +228,11 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
 
             <div id="graph-panel" role="tabpanel" aria-labelledby={`graph-tab-${view}`} className="flex flex-col gap-3">
                 {(view === 'both' || view === 'before') && (
-                    <Grid label="Original (Current)" counts={before} startMs={minMs} endMs={endSaturday} max={max} />
+                    <Grid label="Before" counts={before} startMs={minMs} endMs={endSaturday} max={max} />
                 )}
                 {(view === 'both' || view === 'after') && (
                     <Grid
-                        label="Rewritten Preview"
+                        label="After"
                         counts={after}
                         startMs={minMs}
                         endMs={endSaturday}

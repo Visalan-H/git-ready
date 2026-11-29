@@ -400,7 +400,7 @@ export function Workspace({
     if (!audit) {
         return (
             <div className="w-full max-w-4xl mx-auto py-24 px-4 text-center flex flex-col items-center justify-center gap-3">
-                <span className="text-sm animate-pulse text-mute">Reading your history...</span>
+                <span className="text-sm animate-pulse text-mute">Reading your history…</span>
             </div>
         );
     }
@@ -485,7 +485,7 @@ export function Workspace({
                                         ? `Fixing ${quick.progress}/${quick.total}`
                                         : quick.retrying
                                           ? `Retry ${quick.count}`
-                                          : `Fix all ${quick.count} for me`}
+                                          : `Fix all ${quick.count}`}
                                 </Button>
                             )}
                             {quick.failure && !quick.running && (

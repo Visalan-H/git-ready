@@ -182,7 +182,7 @@ function App() {
                 {status === 'loading' && (
                     <div className="py-32 flex flex-col items-center justify-center gap-3 text-faint text-xs">
                         <Loader2 className="w-6 h-6 animate-spin text-acc-txt" />
-                        <span>Initializing GitReady...</span>
+                        <span>Loading…</span>
                     </div>
                 )}
 

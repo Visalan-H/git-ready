@@ -211,7 +211,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
         body = (
             <div className="flex items-center gap-2.5 px-[18px] py-5 text-sm text-mute">
                 <Loader2 className="size-4 animate-spin text-faint" />
-                Fetching your repositories...
+                Fetching your repositories…
             </div>
         );
     } else if (repos.length === 0) {

@@ -199,15 +199,15 @@ frontend/src/
 
 The frontend is a static single page. It keeps no state on the server beyond the session, and all of its logic over history is in small pure modules under `lib/` with tests next to them.
 
-**Landing.** A framed hero with "Continue with GitHub" and "Try a demo repo", and a product window showing three example rewrites.
+**Landing.** A framed hero, "Rewrite history. Like it never happened.", with "Sign in with GitHub" and "Try the demo", and a product window showing three example rewrites.
 
-**Demo mode.** "Try a demo repo" loads the page with `?demo`. The mock adapter is installed on the shared axios instance before the first request, the user is a demo user, and no real API call goes out. Pushes and restores answer with a job stream that finishes at once. A "Demo" chip in the top bar links back to the landing page. `?mock` does the same in dev builds only, plus `?mock=stuck` and `?mock=forbidden` for the contributors notices.
+**Demo mode.** "Try the demo" loads the page with `?demo`. The mock adapter is installed on the shared axios instance before the first request, the user is a demo user, and no real API call goes out. Pushes and restores answer with a job stream that finishes at once. A "Demo" chip in the top bar links back to the landing page. `?mock` does the same in dev builds only, plus `?mock=stuck` and `?mock=forbidden` for the contributors notices.
 
 **Repo picker.** One request lists the repos, now with `pushed_at`. The first ten are audited lazily through the existing audit endpoint, three at a time, and each result is cached in `sessionStorage` per repo. `lib/picker.ts` turns an audit into a six-segment meter (red for messages, amber for authors and emails, violet in dark and blue in light for AI trailers) and sorts repos into "Needs work" by issue count and "Clean", each by last push. A failed audit shows a dash and never blocks opening the repo. Up and Down move, Enter opens, and a pasted GitHub URL or `owner/name` filters to that repo.
 
 **Workspace.** `Workspace` owns the data: the audit, the staged edits and the job. It renders a sidebar, one main view and a dock. The view is `commits`, `review`, `job` or `backups`. The sidebar filters the commit list to "To fix", "Fixed", "All commits" or one finding. The dock floats at the bottom while edits are staged, with Download and "Review & push".
 
-**Fix queue.** Commits show on a git rail: a hollow red node needs a fix, a filled node is fixed, a small dot is clean. A row opens in place into a card with the message field, the author, date, diff and squash controls. A suggestion is always offered as ghost text after the typed subject, and Tab accepts it, so nothing is ever applied over what the user typed. Keys are J and K or the arrows, Enter, Tab, S, X, Esc and Ctrl/Cmd+Z, and they stay quiet while a field has focus. "Fix all N for me" runs the quick fixes: suggested messages for vague commits, one at a time and stopping on a 429, and removal of AI co-author trailers.
+**Fix queue.** Commits show on a git rail: a hollow red node needs a fix, a filled node is fixed, a small dot is clean. A row opens in place into a card with the message field, the author, date, diff and squash controls. A suggestion is always offered as ghost text after the typed subject, and Tab accepts it, so nothing is ever applied over what the user typed. Keys are J and K or the arrows, Enter, Tab, S, X, Esc and Ctrl/Cmd+Z, and they stay quiet while a field has focus. "Fix all N" runs the quick fixes: suggested messages for vague commits, one at a time and stopping on a 429, and removal of AI co-author trailers.
 
 **Author picker.** The picker lists identities already in the history, most used first. A GitHub username field looks the account up on the public `api.github.com/users/{login}` endpoint, 350 ms after typing stops, and offers `name <id+login@users.noreply.github.com>`, the address GitHub links to that account. A pasted `@login` or profile link works too. A name and email form covers anyone without a GitHub account.
 
@@ -546,7 +546,7 @@ The shape of this table is the point: because nothing reaches the remote until o
 | M4 | LLM message suggestions with diff pane | The differentiator | ✅ done |
 | M5 | Squash, author rewrite, Portfolio Prep preset, keyboard map | v1 complete | ✅ done |
 
-**What shipped differs from two rows above.** M3's timeline scrubber gave way to a date picker on each commit row plus a bulk toolbar that nudges or re-tags a selection. M5's keyboard map was dropped, then returned with the UX redesign as the fix queue keys (§2.4). Author editing lives in the commit list: per commit from the author name, or in bulk from the selection toolbar. Removing AI co-author trailers is part of "Fix all for me".
+**What shipped differs from two rows above.** M3's timeline scrubber gave way to a date picker on each commit row plus a bulk toolbar that nudges or re-tags a selection. M5's keyboard map was dropped, then returned with the UX redesign as the fix queue keys (§2.4). Author editing lives in the commit list: per commit from the author name, or in bulk from the selection toolbar. Removing AI co-author trailers is part of "Fix all".
 
 **M1 ships before M2, always.** Shipping edit before undo is how you earn a bug report titled "it deleted my history."
 

@@ -338,7 +338,7 @@ export function EditCard({
             {diffOpen && (
                 <div className="border-t border-line pt-3">
                     {diff === 'loading' || diff === undefined ? (
-                        <p className="animate-pulse py-2 font-mono text-xs text-faint">[ loading patch diff... ]</p>
+                        <p className="animate-pulse py-2 font-mono text-xs text-faint">[ loading patch diff… ]</p>
                     ) : 'error' in diff ? (
                         <p className="text-xs text-bad">Could not load the diff: {diff.error}</p>
                     ) : (

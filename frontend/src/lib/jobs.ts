@@ -98,12 +98,12 @@ export function watchJob(streamUrl: string, onEvent: (event: JobEvent) => void):
 }
 
 const PHASE_TEXT: Record<Phase, string> = {
-    queued: 'Waiting for another job on the worker to finish...',
-    cloning: 'Cloning the repository...',
-    rewriting: 'Rebuilding commits...',
-    pushing: 'Pushing...',
-    packaging: 'Packaging the download...',
-    refreshing: 'Pushed. Renaming the branch and back so GitHub rebuilds the contributors list...',
+    queued: 'Waiting for another job on the worker to finish…',
+    cloning: 'Cloning the repository…',
+    rewriting: 'Rebuilding commits…',
+    pushing: 'Pushing…',
+    packaging: 'Packaging the download…',
+    refreshing: 'Pushed. Renaming the branch and back so GitHub rebuilds the contributors list…',
 };
 
 /** One line of plain English for any job event, shared by every screen that runs one. */
@@ -118,12 +118,12 @@ export function describeJob(event: JobEvent): string {
             return event.output === 'download'
                 ? 'Ready. Your rewritten history is packaged below, and GitHub was left untouched.'
                 : event.contributors?.status === 'refreshed'
-                  ? 'Done. A restore point was saved in the same push, and GitHub is rebuilding the contributors list.'
-                  : 'Done. A restore point was saved in the same push.';
+                  ? 'Pushed. Old history saved as a backup, and GitHub is rebuilding the contributors list.'
+                  : 'Pushed. Old history saved as a backup.';
         case 'noop':
             return 'Nothing to do: the history already matches.';
         case 'lease-rejected':
-            return 'The branch moved while this was running. Nothing was changed, reload and try again.';
+            return 'The branch changed during the push. Nothing was changed. Reload and try again.';
         case 'failed':
             return `Failed: ${event.message}`;
         case 'lost':
