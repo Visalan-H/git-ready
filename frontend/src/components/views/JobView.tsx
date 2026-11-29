@@ -51,7 +51,7 @@ function StepRow({ step }: { step: Step }) {
     return (
         <li
             className={cn(
-                'relative grid h-12 grid-cols-[28px_1fr_auto] items-center text-sm',
+                'relative grid h-12 grid-cols-[32px_1fr_auto] items-center text-sm',
                 'before:absolute before:left-[11px] before:top-[30px] before:h-9 before:w-0.5 before:bg-line2 last:before:hidden',
                 state === 'done' && 'before:bg-acc',
                 state === 'pending' && 'text-faint',
