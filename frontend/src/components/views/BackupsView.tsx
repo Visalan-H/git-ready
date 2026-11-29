@@ -9,6 +9,10 @@ export interface BackupsViewProps {
     /** True while a push is moving the branch, so a restore would race it. */
     disabled: boolean;
     stagedCount: number;
+    /** Newest-first shas of the live branch. */
+    historyShas: string[];
+    /** Set to a backup ref to open its restore card, for example from "Undo push". */
+    openRef?: string | null;
     onRunningChange: (running: boolean) => void;
     onRestored: (done: JobEvent) => void;
 }
