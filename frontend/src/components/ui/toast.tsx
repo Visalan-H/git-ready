@@ -36,7 +36,7 @@ export function Toast({
             role="status"
             aria-live="polite"
             className={cn(
-                'fixed bottom-6 left-4 z-50 flex items-center gap-3 rounded-xl border border-line2 bg-panel px-4 py-2.5 text-sm text-text shadow-float animate-in fade-in slide-in-from-bottom-2 duration-200',
+                'fixed bottom-6 left-4 z-50 flex items-center gap-3 rounded-xl border border-line2 bg-panel px-4 py-2.5 text-sm text-text shadow-float motion-rise',
                 className,
             )}
         >

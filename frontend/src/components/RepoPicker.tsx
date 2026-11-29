@@ -238,7 +238,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                 className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[520px] bg-cover bg-[center_58%] opacity-[var(--art-opacity)][-webkit-mask-image:linear-gradient(180deg,#000_10%,transparent)] [mask-image:linear-gradient(180deg,#000_10%,transparent)]"
                 style={{ backgroundImage: 'var(--art)' }}
             />
-            <div className="relative z-10 flex w-full max-w-[680px] flex-col pb-10 pt-8 sm:pt-[72px] animate-in fade-in slide-in-from-bottom-2 duration-200">
+            <div className="relative z-10 flex w-full max-w-[680px] flex-col pb-10 pt-8 sm:pt-[72px] motion-rise">
                 <h1 className="mb-6 text-center font-serif text-[34px] leading-tight text-text sm:mb-[26px] sm:text-[42px]">
                     Pick a repo
                 </h1>

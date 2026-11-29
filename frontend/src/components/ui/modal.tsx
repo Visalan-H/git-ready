@@ -80,7 +80,7 @@ export function Modal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-scrim backdrop-blur-sm animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-scrim backdrop-blur-sm motion-fade"
             onClick={onClose}
         >
             <div
@@ -96,7 +96,7 @@ export function Modal({
                     'w-full rounded-xl border border-line focus:outline-none',
                     'bg-panel text-text',
                     'shadow-float',
-                    'p-6 flex flex-col gap-4 max-h-[85vh] overflow-y-auto animate-in zoom-in-95 duration-150',
+                    'p-6 flex flex-col gap-4 max-h-[85vh] overflow-y-auto motion-dialog',
                     maxWidths[maxWidth],
                     className,
                 )}
