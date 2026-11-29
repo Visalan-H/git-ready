@@ -35,20 +35,20 @@ export const Dock = React.memo(function Dock({
     return (
         <div
             className={cn(
-                'pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4 md:left-[232px]',
+                'pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-3 sm:px-4 md:left-[232px]',
                 show ? 'motion-rise' : 'motion-sink-out',
             )}
         >
             <div
                 className={cn(
-                    'flex w-full items-center justify-between gap-3 rounded-xl border border-line2 bg-panel px-4 py-2 text-text shadow-float md:w-auto md:justify-start md:gap-5',
+                    'flex w-full items-center justify-between gap-2 rounded-xl border border-line2 bg-panel px-3 py-2 sm:gap-3 sm:px-4 text-text shadow-float md:w-auto md:justify-start md:gap-5',
                     show && 'pointer-events-auto',
                 )}
             >
                 <span className="whitespace-nowrap text-sm font-medium tabular-nums">
-                    {shownCount} {shownCount === 1 ? 'change' : 'changes'} ready
+                    {shownCount}<span className="max-[359px]:sr-only"> {shownCount === 1 ? 'change' : 'changes'}</span> ready
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 sm:gap-2">
                     <Button variant="ghost" size="sm" disabled={disabled} onClick={onDownload}>
                         Download
                     </Button>
