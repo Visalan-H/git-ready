@@ -171,7 +171,7 @@ worker/                           → a VM under Docker (Oracle A1 or Azure). Di
   src/git.js                      every git subprocess: clone, commit-tree, push
   src/jobs.js                     in-memory job registry: create/publish/subscribe
   src/run.js                      drives one rewrite or restore, publishing phase events
-  src/contributors.js             renames the default branch and back so GitHub rebuilds contributors
+  src/contributors.js             renames the default branch away, waits, and back so GitHub rebuilds contributors
   src/sign.sh                     ships in the download zip; signs rewritten commits with the user's key
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
@@ -209,7 +209,7 @@ The frontend is a static single page. It keeps no state on the server beyond the
 
 **Author picker.** The picker lists identities already in the history, most used first. A GitHub username field looks the account up on the public `api.github.com/users/{login}` endpoint, 350 ms after typing stops, and offers `name <id+login@users.noreply.github.com>`, the address GitHub links to that account. A pasted `@login` or profile link works too. A name and email form covers anyone without a GitHub account.
 
-**Motion.** `index.css` holds a small set of motion classes: popovers pop, dialogs and toasts animate in and out, the edit card and bulk bar open with a grid-rows height reveal, and views fade on switch. A theme change sweeps the new theme across the page with a view transition, or fades colours where view transitions are missing. `prefers-reduced-motion` cuts every animation to 1 ms.
+**Motion.** `index.css` holds a small set of motion classes: popovers pop, dialogs and toasts animate in and out, the edit card and bulk bar open with a grid-rows height reveal, and views fade on switch. A theme change washes the new theme in from the top-left corner over 1.3 seconds with a view transition, or fades colours where view transitions are missing. `prefers-reduced-motion` cuts every animation to 1 ms.
 
 **Undo.** `lib/history.ts` keeps a stack of edit snapshots, capped at 100. A change with the same key inside one second folds into the previous step, so typing and a bulk nudge undo as one. A squash and the note lines it adds to the commit above are one step. Ctrl/Cmd+Z and the toast's Undo button pop it. Pushing, restoring and switching repo clear it.
 
