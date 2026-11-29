@@ -5,6 +5,7 @@
 import type { AxiosInstance } from 'axios';
 import type { Audit, Backup, Commit, Repo } from './github';
 import type { User } from './auth';
+import { stripAiTrailers } from './trailers';
 
 const user: User = {
     id: 'u1',
@@ -15,10 +16,14 @@ const user: User = {
     createdAt: '2021-01-01T00:00:00Z',
 };
 
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
 const repos: Repo[] = [
-    { id: 1, name: 'gitready', full_name: 'octocat/gitready', default_branch: 'main', private: false },
-    { id: 2, name: 'portfolio-site', full_name: 'octocat/portfolio-site', default_branch: 'main', private: false },
-    { id: 3, name: 'side-quest', full_name: 'octocat/side-quest', default_branch: 'master', private: true },
+    { id: 1, name: 'gitready', full_name: 'octocat/gitready', default_branch: 'main', private: false, pushed_at: ago(2) },
+    { id: 2, name: 'portfolio-site', full_name: 'octocat/portfolio-site', default_branch: 'main', private: false, pushed_at: ago(48) },
+    { id: 3, name: 'side-quest', full_name: 'octocat/side-quest', default_branch: 'master', private: true, pushed_at: ago(24 * 5) },
+    { id: 4, name: 'tag-parter', full_name: 'octocat/tag-parter', default_branch: 'master', private: false, pushed_at: ago(24 * 21) },
+    { id: 5, name: 'dotfiles', full_name: 'octocat/dotfiles', default_branch: 'main', private: false, pushed_at: ago(24 * 65) },
 ];
 
 function commit(
@@ -97,6 +102,26 @@ const audit: Audit = {
     findings,
 };
 
+// Counts vary by repo so the picker shows a spread of meters. Other repos are clean.
+function auditFor(url: string): Audit {
+    const withoutAi: Audit = {
+        ...audit,
+        commits: audit.commits.map((c) => ({ ...c, commit: { ...c.commit, message: stripAiTrailers(c.commit.message) } })),
+    };
+    const name = url.split('/')[4];
+    if (name === 'gitready') return audit;
+    if (name === 'portfolio-site') {
+        const keep = findings
+            .filter((f) => f.id !== 'unlinked-email')
+            .map((f) => ({ ...f, shas: f.shas.slice(0, 3), count: 3 }));
+        return { ...audit, findings: keep };
+    }
+    if (name === 'side-quest') {
+        return { ...withoutAi, findings: findings.filter((f) => f.id === 'unlinked-email') };
+    }
+    return { ...withoutAi, findings: [] };
+}
+
 const backups: Backup[] = [
     { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
     { ref: 'refs/backup/main-1717400000000', sha: 'cc33dd44', branch: 'main', createdAt: 1717400000000 },
@@ -129,7 +154,7 @@ export function installMock(api: AxiosInstance) {
         if (url === '/api/auth/me') return reply(user, config);
         if (url === '/api/auth/logout') return reply({}, config);
         if (url === '/api/repos') return reply(repos, config);
-        if (url.endsWith('/audit')) return reply(audit, config);
+        if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);
 
         if (url.endsWith('/suggest')) {
