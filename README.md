@@ -82,7 +82,7 @@ Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 
 ## Look and feel
 
-Two themes share one set of colors. **Railway** is the dark theme, violet on near-black. **Paper** is the light theme, terracotta on warm cream. The sun and moon button in the top bar switches them, and the new theme washes in from the top-left corner. The choice is remembered. Headings are IBM Plex Serif, text is Inter, and code, shas and commit messages are JetBrains Mono, all served from the app itself. On a phone the sidebar becomes a row of pills under the top bar.
+Two themes share one set of colors. **Railway** is the dark theme, violet on near-black. **Paper** is the light theme, terracotta on warm cream. The sun and moon button in the top bar switches them, and the new theme washes in from the top-left corner. The art behind the landing page and the repo picker is one lake scene, under a sun by day and a moon by night, so the switch reads as the hour changing. The choice is remembered. Headings are IBM Plex Serif, text is Inter, and code, shas and commit messages are JetBrains Mono, all served from the app itself. On a phone the sidebar becomes a row of pills under the top bar.
 
 ## What it won't do
 

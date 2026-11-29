@@ -12,7 +12,8 @@ export function useJobTimeline(event: JobEvent | null): Timeline {
         previous.current = event;
         const fresh = !before || isTerminal(before);
 
-        setTimeline((current) => (event ? trackJob(fresh ? emptyTimeline : current, event, Date.now()) : emptyTimeline));
+        const now = Date.now();
+        setTimeline((current) => (event ? trackJob(fresh ? emptyTimeline : current, event, now) : emptyTimeline));
     }, [event]);
 
     return timeline;
