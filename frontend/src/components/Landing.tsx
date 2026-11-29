@@ -41,7 +41,7 @@ function ProductWindow() {
                     <span className="w-14 sm:w-16 shrink-0 text-[11px] sm:text-xs text-faint">{r.sha}</span>
                     {r.old && (
                         <>
-                            <span className="truncate text-bad line-through opacity-80">{r.old}</span>
+                            <span className="shrink-0 text-bad line-through opacity-80">{r.old}</span>
                             <span className="text-faint" aria-hidden="true">→</span>
                         </>
                     )}

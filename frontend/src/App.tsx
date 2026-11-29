@@ -108,7 +108,7 @@ function App() {
                 )}
 
                 {status === 'error' && (
-                    <div className="py-32 flex flex-col items-center justify-center gap-3 text-xs">
+                    <div className="py-32 px-4 flex flex-col items-center justify-center gap-3 text-xs text-center">
                         <p className="text-bad font-medium">
                             Could not reach GitReady. Your session may still be fine.
                         </p>
