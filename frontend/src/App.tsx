@@ -59,7 +59,7 @@ function App() {
                         <span className="rounded-md border border-acc-line bg-acc-soft px-2 py-px text-xs font-medium text-acc-txt">
                             Demo
                         </span>
-                        <Button variant="ghost" size="sm" onClick={exitDemo}>
+                        <Button variant="ghost" size="sm" onClick={() => guardLeave(exitDemo)}>
                             Exit demo
                         </Button>
                     </span>
