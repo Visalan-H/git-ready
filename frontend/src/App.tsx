@@ -69,6 +69,7 @@ function App() {
 
     // The back and forward buttons follow the path. Leaving a repo with staged edits or a
     // running job puts the repo's address back and asks first, like the other ways out.
+    // It goes back as a new entry, so the entry the user left keeps its own address.
     useEffect(() => {
         function onPop() {
             const target = window.location.pathname;
@@ -82,7 +83,7 @@ function App() {
             };
 
             if (guarded && current && wanted !== current.full_name) {
-                setPath(repoPath(current.full_name), 'replace');
+                setPath(repoPath(current.full_name));
                 setPendingLeave(() => () => {
                     void follow();
                     setPath(target, 'replace');
