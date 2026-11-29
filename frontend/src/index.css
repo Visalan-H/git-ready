@@ -81,7 +81,7 @@
   --heat2: #e09a76;
   --heat3: #c4572e;
   --heat4: #8e3a1b;
-  --art: url(/wave.svg);
+  --art: url(/wave.webp);
 }
 
 .dark {
@@ -117,7 +117,7 @@
   --heat2: #5a44a3;
   --heat3: #7c5cd6;
   --heat4: #b49cff;
-  --art: url(/dusk.svg);
+  --art: url(/dusk.webp);
 }
 
 body {
