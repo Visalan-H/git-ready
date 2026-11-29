@@ -6,10 +6,15 @@
 const { test, expect } = require('bun:test');
 const { audit, WINDOW } = require('../services/audit');
 
+const ME = { githubId: '7', login: 'visalan', emails: ['me@example.com'] };
+// The linked GitHub account REST attaches to a commit; null when the email matches none.
+const ME_ACCOUNT = { id: 7, login: 'visalan' };
+
 // A REST-shaped commit, trimmed to the fields the audit reads.
-function commit(sha, message, { name = 'Visalan H', email = 'me@example.com' } = {}) {
+function commit(sha, message, { name = 'Visalan H', email = 'me@example.com', author = ME_ACCOUNT } = {}) {
     return {
         sha,
+        author,
         commit: {
             message,
             author: { name, email, date: '2026-01-01T12:00:00Z' },
@@ -43,10 +48,10 @@ test('unlinked email fires only when the address is not verified', () => {
         commit('b', 'feat: two', { email: 'me@example.com' }),
     ];
 
-    const linked = audit(commits, ['me@work.example', 'me@example.com']);
+    const linked = audit(commits, { ...ME, emails: ['me@work.example', 'me@example.com'] });
     expect(byId(linked, 'unlinked-email')).toBeUndefined();
 
-    const unlinked = audit(commits, ['me@example.com']);
+    const unlinked = audit(commits, ME);
     const finding = byId(unlinked, 'unlinked-email');
     expect(finding.shas).toEqual(['a']);
     expect(finding.detail).toContain('me@work.example');
@@ -55,13 +60,13 @@ test('unlinked email fires only when the address is not verified', () => {
 test('the email check compares case-insensitively', () => {
     const commits = [commit('a', 'feat: one', { email: 'ME@Example.com' })];
 
-    expect(byId(audit(commits, ['me@example.com']), 'unlinked-email')).toBeUndefined();
+    expect(byId(audit(commits, ME), 'unlinked-email')).toBeUndefined();
 });
 
 test('the email check is skipped when no verified addresses are known', () => {
     const commits = [commit('a', 'feat: one', { email: 'anything@example.com' })];
 
-    expect(byId(audit(commits, []), 'unlinked-email')).toBeUndefined();
+    expect(byId(audit(commits, { ...ME, emails: [] }), 'unlinked-email')).toBeUndefined();
 });
 
 test('vague subjects fire, precise ones do not', () => {
@@ -118,9 +123,86 @@ test('inconsistent names fire on two spellings of one author', () => {
         commit('b', 'feat: two', { name: 'visalan' }),
     ];
 
-    const finding = byId(audit(commits), 'inconsistent-name');
-    expect(finding.shas).toEqual(['a', 'b']);
-    expect(finding.detail).toBeDefined();
+    const finding = byId(audit(commits, ME), 'inconsistent-name');
+    // A tie goes to the newest commit's name, so only the older spelling is flagged.
+    expect(finding.shas).toEqual(['b']);
+    expect(finding.title).toContain('"Visalan H", "visalan"');
+});
+
+test('only the commits that differ from the most common name are flagged', () => {
+    const commits = [
+        commit('a', 'feat: a', { name: 'Visalan H' }),
+        commit('b', 'feat: b', { name: 'visalan' }),
+        commit('c', 'feat: c', { name: 'Visalan H' }),
+        commit('d', 'feat: d', { name: 'Visalan H' }),
+        commit('e', 'feat: e', { name: 'V' }),
+    ];
+
+    expect(byId(audit(commits, ME), 'inconsistent-name').shas).toEqual(['b', 'e']);
+});
+
+test("a collaborator's linked commit is not flagged for name or email", () => {
+    const commits = [
+        commit('a', 'feat: mine'),
+        commit('b', 'feat: theirs', {
+            name: 'Sam Collaborator',
+            email: 'sam@other.example',
+            author: { id: 99, login: 'sam' },
+        }),
+    ];
+    const result = audit(commits, ME);
+
+    expect(byId(result, 'inconsistent-name')).toBeUndefined();
+    expect(byId(result, 'unlinked-email')).toBeUndefined();
+});
+
+test('a bot is not flagged', () => {
+    const commits = [
+        commit('a', 'feat: mine'),
+        commit('b', 'chore: bump deps', {
+            name: 'dependabot[bot]',
+            email: '49699333+dependabot[bot]@users.noreply.github.com',
+            author: { id: 49699333, login: 'dependabot[bot]' },
+        }),
+    ];
+    const result = audit(commits, ME);
+
+    expect(byId(result, 'inconsistent-name')).toBeUndefined();
+    expect(byId(result, 'unlinked-email')).toBeUndefined();
+});
+
+test('an unlinked commit counts as mine through a name used on my linked commits', () => {
+    const commits = [
+        commit('a', 'feat: a'),
+        commit('b', 'feat: b', { email: 'old@work.example', author: null }),
+        commit('c', 'feat: c', { name: 'Stranger', email: 'x@other.example', author: null }),
+    ];
+    const result = audit(commits, ME);
+
+    expect(byId(result, 'unlinked-email').shas).toEqual(['b']);
+    // Stranger is nobody I know, so the name check never sees it.
+    expect(byId(result, 'inconsistent-name')).toBeUndefined();
+});
+
+test('an unlinked commit counts as mine through my login', () => {
+    const commits = [commit('a', 'feat: a', { name: 'visalan', email: 'old@work.example', author: null })];
+
+    expect(byId(audit(commits, ME), 'unlinked-email').shas).toEqual(['a']);
+});
+
+test.each(['visalan@users.noreply.github.com', '7+visalan@users.noreply.github.com'])(
+    'my noreply address %s is not an unlinked email',
+    (email) => {
+        const commits = [commit('a', 'feat: a', { email, author: null, name: 'visalan' })];
+
+        expect(byId(audit(commits, ME), 'unlinked-email')).toBeUndefined();
+    },
+);
+
+test("another account's noreply address is not mine", () => {
+    const commits = [commit('a', 'feat: a', { email: '9+sam@users.noreply.github.com', author: null, name: 'Sam' })];
+
+    expect(byId(audit(commits, ME), 'unlinked-email')).toBeUndefined();
 });
 
 test('a single consistent name raises nothing', () => {
@@ -170,7 +252,7 @@ test('findings are ranked by impact, not by count', () => {
         commit('d', 'wip'),
     ];
 
-    const order = ids(audit(commits, ['me@example.com']));
+    const order = ids(audit(commits, ME));
     expect(order[0]).toBe('unlinked-email');
     expect(order.indexOf('vague-message')).toBeGreaterThan(order.indexOf('unlinked-email'));
 });
