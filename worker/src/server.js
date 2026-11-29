@@ -50,9 +50,16 @@ function requireSharedSecret(req, res, next) {
 }
 
 const edit = z.object({
-    message: z.string().optional(),
+    // Checked trimmed but kept as sent, so a body and trailing newline survive.
+    message: z
+        .string()
+        .refine((value) => value.trim().length > 0, 'message must not be blank')
+        .optional(),
     authorName: z.string().optional(),
-    authorEmail: z.string().optional(),
+    authorEmail: z
+        .string()
+        .regex(/^[^\s<>@]+@[^\s<>@]+$/, 'not a plausible email')
+        .optional(),
     authorDate: z.string().optional(),
     committerDate: z.string().optional(),
     squash: z.boolean().optional(),

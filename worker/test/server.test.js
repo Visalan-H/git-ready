@@ -166,3 +166,15 @@ test('a malformed body is a plain 400, never a stack trace', async () => {
 test('a caller without the secret gets a 401 before its body is parsed', async () => {
     expect((await post('/jobs', 'not json at all', null)).status).toBe(401);
 });
+
+test('a blank message is a 400', async () => {
+    for (const message of ['', '   \n ']) {
+        const res = await post('/jobs', { ...valid, edits: { [SHA]: { message } } });
+        expect(res.status).toBe(400);
+    }
+});
+
+test.each(['a b@c.d', 'a@b@c', '@c.d', 'a@', '<a@c.d>', 'plain'])('authorEmail %p is a 400', async (authorEmail) => {
+    const res = await post('/jobs', { ...valid, edits: { [SHA]: { authorEmail } } });
+    expect(res.status).toBe(400);
+});
