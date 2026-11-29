@@ -40,7 +40,12 @@ function Row({
                 )}
             >
                 {dot && <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} aria-hidden="true" />}
-                <span className="min-w-0 flex-1 truncate">{children}</span>
+                <span
+                    className="min-w-0 flex-1 truncate md:line-clamp-2 md:whitespace-normal md:leading-snug"
+                    title={typeof children === 'string' ? children : undefined}
+                >
+                    {children}
+                </span>
                 {count !== undefined && <span className="text-xs tabular-nums text-mute">{count}</span>}
             </button>
             {tip ?? <span className="hidden w-5 shrink-0 md:block" aria-hidden="true" />}
