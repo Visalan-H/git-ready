@@ -1,6 +1,6 @@
 # GitReady architecture
 
-This file explains how GitReady works and why it is built this way. The full design log, with every measurement and rejected option, is in [PRD.md](./PRD.md).
+This file explains how GitReady works and why it is built this way.
 
 ## The three parts
 
@@ -75,7 +75,7 @@ GitReady uses a GitHub OAuth App with the `repo` scope.
 
 **Why an OAuth App and not a GitHub App:** a GitHub App gives per-repo access and short-lived tokens, which is safer. Its install flow costs much more UI and code for a one-person tool. The trade is accepted, and the token is guarded on the server instead.
 
-**Why the API decrypts the token, not the worker:** git must authenticate, so a usable token reaches the worker in either design. If the worker held the key, an attacker on that box would get every stored token. With the key on Vercel, they get only the tokens of jobs that run while they are there.
+**Why the API decrypts the token:** git must authenticate, so a usable token reaches the worker in either design. If the worker held the key, an attacker on that box would get every stored token. With the key on Vercel, they get only the tokens of jobs that run while they are there.
 
 Other guards:
 
@@ -116,7 +116,7 @@ The email and name checks skip every commit that GitHub links to a different acc
 
 **Dates keep their timezone.** GitHub's API returns dates in UTC. When the user edits a date, the worker writes it in the commit's original offset, so a commit does not move to another day on the contribution graph.
 
-**Download instead of push.** The same rewrite can stop before the push and produce a `.bundle` in a `.zip`. The zip includes `sign.sh`, which signs the rewritten commits with the user's own key, so they keep the Verified badge.
+**A download as a second output.** The same rewrite can stop before the push and produce a `.bundle` in a `.zip`. The zip includes `sign.sh`, which signs the rewritten commits with the user's own key, so they keep the Verified badge.
 
 ## Hosting
 
@@ -124,7 +124,7 @@ The email and name checks skip every commit that GitHub links to a different acc
 - **Worker** is on an Azure B2ats v2 VM (2 vCPU, 1 GB) with no public IP. A Cloudflare Tunnel serves it at `jobs.visalan.me`. Docker logs are capped at 3 files of 10 MB.
 - **Database** is MongoDB Atlas. It holds user records and rate-limit counters only.
 
-The compose file also keeps an `oracle` profile for an Oracle Always Free VM. PRD.md section 2.1 explains it.
+The compose file also keeps an `oracle` profile for an Oracle Always Free VM. It adds Caddy for TLS and a memory ballast, because Oracle reclaims VMs that look idle.
 
 ## Known limits
 

@@ -7,13 +7,13 @@ const crypto = require('crypto');
 // lands the callable on .default.
 const pLimit = require('p-limit').default;
 
-// Every git subprocess in the system is spawned from this module (PRD 2.3). Two rules
+// Every git subprocess in the system is spawned from this module. Two rules
 // hold everywhere below: arguments go in as an array, never a shell string, and the
 // token goes in through the environment, never argv and never .git/config.
 //
 // The token arrives already decrypted: the API decrypts it and sends it in the job
 // payload, so ENCRYPTION_KEY never reaches this box and nothing here can read the
-// database. See PRD 2.2.
+// database.
 
 const WORK_ROOT = process.env.GIT_WORK_ROOT || path.join(os.tmpdir(), 'gitready');
 // Download-mode artifacts live here, not under WORK_ROOT: the temp clone is deleted the
@@ -176,7 +176,7 @@ async function sweepWorkRoot() {
  * Whether a repo is over the disk budget, as a message, or null when it fits.
  *
  * Shared with the HTTP layer so the refusal happens at the door with the real number
- * (PRD 4.4) rather than as a failure event after a job id was already handed out —
+ * rather than as a failure event after a job id was already handed out —
  * and so the limit and its wording have exactly one definition.
  */
 function overSizeBudget(sizeKb) {
@@ -241,7 +241,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
                     // tried and dropped: --filter=blob:none ends up LARGER than a full
                     // clone because push faults the blobs back in, and --depth requires
                     // shallow-push support we have not verified against GitHub. Disk is
-                    // the only real constraint and it is not close (PRD 2.1).
+                    // the only real constraint and it is not close.
                     '--bare',
                     '--single-branch',
                     '--no-tags',

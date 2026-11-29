@@ -1,13 +1,13 @@
 /**
  * Author-date math for the timeline.
  *
- * The contribution graph buckets by author date (PRD 1.8), so the timeline edits the
+ * The contribution graph buckets by author date, so the timeline edits the
  * author date and the worker moves the committer date to match. GitHub buckets a commit
  * onto the calendar day of the author date read in its own UTC offset, so every helper
  * here keeps the offset explicit rather than collapsing to UTC. That matters: an edit
  * is not just an instant, it is an instant plus the zone the day is counted in.
  *
- * REST hands us dates already normalized to UTC with the original offset gone (PRD 9),
+ * REST hands us dates already normalized to UTC with the original offset gone,
  * so an unedited commit starts at offset 0. The `+5:30` control re-tags that instant
  * into a real zone, which is the whole point of the IST fix.
  *

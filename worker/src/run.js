@@ -132,7 +132,7 @@ async function runRestore(job, spec) {
 
 /** Terminal failure, shared by both drivers. */
 function fail(job, err) {
-    // Nothing was applied; the fix is to re-read and rebuild (PRD 6).
+    // Nothing was applied; the fix is to re-read and rebuild.
     if (isLeaseRejection(err)) return finish(job, 'lease-rejected');
 
     // err.message only, never the error object: it is not worth trusting near a token.
