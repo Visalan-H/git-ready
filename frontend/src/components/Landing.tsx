@@ -93,7 +93,6 @@ export function Landing() {
                         </Button>
                     </div>
 
-                    <p style={{ '--i': 3 } as React.CSSProperties} className="motion-rise mt-3 rounded-full bg-bg/60 px-3 py-0.5 text-xs text-text/80 backdrop-blur-sm">A restore point is cut before every push.</p>
                     {error && (
                         <p role="alert" className="mt-2 rounded-md bg-panel px-2.5 py-1 text-xs font-medium text-bad">
                             {error}
