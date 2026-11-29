@@ -232,7 +232,7 @@ export function installMock(api: AxiosInstance) {
         if (method === 'post' && url.endsWith('/restore')) {
             const body = JSON.parse(String(config.data ?? '{}'));
             const createdAt = Date.now();
-            const restoreRef = `refs/backup/main-restore-${createdAt}`;
+            const restoreRef = `refs/backup/main-${createdAt}-restore`;
             backups.unshift({ ref: restoreRef, sha: 'ee55ff66', branch: body.branch ?? 'main', kind: 'restore', createdAt });
             // A backup this session cut brings back its own history. The seeded ones bring back the original.
             const back = snapshots.get(body.backupRef) ?? baseAudit(repoName(url));

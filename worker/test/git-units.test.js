@@ -2,7 +2,11 @@
 // push on: target validation, the size gate, lease detection, and how readCommits and
 // listBackups behave at their edges. Everything runs against local repos.
 
-const { test, expect } = require('bun:test');
+const { test, expect, setDefaultTimeout } = require('bun:test');
+
+// Real clones and pushes run past bun's 5 second default under plain `bun test`.
+setDefaultTimeout(30000);
+
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -213,14 +217,16 @@ test('git exiting before it reads its input does not crash the worker', async ()
 test('a restore backup parses its branch and kind, and a future-dated ref is dropped', async () => {
     const { root, work, remote, shas } = seedRemote(['one']);
     const future = Date.now() + 60 * 60 * 1000;
-    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/feature-x-restore-5000`]);
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/feature-x-5000-restore`]);
+    git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/x-restore-4500`]);
     git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/main-4000`]);
     git(work, ['push', '-q', remote, `${shas[0]}:refs/backup/main-${future}`]);
 
     const backups = await listBackups({ token: null, owner: 'test', repo: 'repo', remote });
 
     expect(backups).toEqual([
-        { ref: 'refs/backup/feature-x-restore-5000', sha: shas[0], branch: 'feature-x', createdAt: 5000, kind: 'restore' },
+        { ref: 'refs/backup/feature-x-5000-restore', sha: shas[0], branch: 'feature-x', createdAt: 5000, kind: 'restore' },
+        { ref: 'refs/backup/x-restore-4500', sha: shas[0], branch: 'x-restore', createdAt: 4500, kind: 'push' },
         { ref: 'refs/backup/main-4000', sha: shas[0], branch: 'main', createdAt: 4000, kind: 'push' },
     ]);
     fs.rmSync(root, { recursive: true, force: true });

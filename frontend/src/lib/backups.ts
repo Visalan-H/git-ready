@@ -2,7 +2,7 @@ import type { Backup } from './github';
 
 /** The server's kind decides. An older response without one falls back to the ref name. */
 export function backupTitle(backup: Pick<Backup, 'ref'> & { kind?: Backup['kind'] }): string {
-    const restore = backup.kind ? backup.kind === 'restore' : backup.ref.includes('-restore-');
+    const restore = backup.kind ? backup.kind === 'restore' : backup.ref.endsWith('-restore');
     return restore ? 'Before a restore' : 'Before your push';
 }
 

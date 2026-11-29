@@ -529,7 +529,7 @@ async function applyRewrite({ dir, token, branch, oldHead, newHead, kind = 'push
     check(SHA, oldHead, 'old head');
     check(SHA, newHead, 'new head');
 
-    const backupRef = `refs/backup/${branch}${kind === 'restore' ? '-restore' : ''}-${Date.now()}`;
+    const backupRef = `refs/backup/${branch}-${Date.now()}${kind === 'restore' ? '-restore' : ''}`;
 
     await run(
         [
@@ -683,18 +683,19 @@ async function listBackups({ token, owner, repo, remote }) {
         .map((line) => {
             const [sha, ref] = line.split(/\s+/);
             // applyRewrite names these `refs/backup/<branch>-<ms>`, or
-            // `<branch>-restore-<ms>` for a restore. A branch may itself contain dashes
-            // and slashes, so the timestamp is the last segment and the branch is
-            // everything before it.
-            const cut = ref.lastIndexOf('-');
-            const createdAt = Number(ref.slice(cut + 1));
-            const named = ref.slice('refs/backup/'.length, cut);
-            const kind = named.endsWith('-restore') ? 'restore' : 'push';
+            // `<branch>-<ms>-restore` for a restore. A push ref always ends in digits, so
+            // a branch named "x-restore" is not misread. A branch may itself contain
+            // dashes and slashes, so the timestamp is the last segment left and the
+            // branch is everything before it.
+            const kind = ref.endsWith('-restore') ? 'restore' : 'push';
+            const stamped = kind === 'restore' ? ref.slice(0, -'-restore'.length) : ref;
+            const cut = stamped.lastIndexOf('-');
+            const createdAt = Number(stamped.slice(cut + 1));
 
             return {
                 ref,
                 sha,
-                branch: kind === 'restore' ? named.slice(0, -'-restore'.length) : named,
+                branch: stamped.slice('refs/backup/'.length, cut),
                 createdAt: Number.isFinite(createdAt) ? createdAt : null,
                 kind,
             };

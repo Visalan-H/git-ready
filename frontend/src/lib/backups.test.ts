@@ -24,7 +24,7 @@ describe('backupTitle', () => {
     });
 
     test('a restore backup', () => {
-        expect(backupTitle({ ref: 'refs/backup/main-restore-1717500000000', kind: 'restore' })).toBe('Before a restore');
+        expect(backupTitle({ ref: 'refs/backup/main-1717500000000-restore', kind: 'restore' })).toBe('Before a restore');
     });
 
     test('the kind wins over the name', () => {
@@ -33,8 +33,8 @@ describe('backupTitle', () => {
     });
 
     test('without a kind, only the restore suffix counts', () => {
-        expect(backupTitle({ ref: 'refs/backup/main-restore-1717500000000' })).toBe('Before a restore');
-        expect(backupTitle({ ref: 'refs/backup/restore-notes-1717500000000' })).toBe('Before your push');
+        expect(backupTitle({ ref: 'refs/backup/main-1717500000000-restore' })).toBe('Before a restore');
+        expect(backupTitle({ ref: 'refs/backup/x-restore-1717500000000' })).toBe('Before your push');
     });
 });
 
