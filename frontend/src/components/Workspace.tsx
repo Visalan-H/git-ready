@@ -3,7 +3,6 @@ import {
     apiError,
     fetchAudit,
     listBackups,
-    startRestore,
     startRewrite,
     type Audit,
     type Downloads,
@@ -66,6 +65,7 @@ export function Workspace({
     const [event, setEvent] = useState<JobEvent | null>(null);
     const [downloads, setDownloads] = useState<Downloads | null>(null);
     const [job, setJob] = useState<JobInfo | null>(null);
+    const [backupToUndo, setBackupToUndo] = useState<string | null>(null);
     const timeline = useJobTimeline(event);
     const [restoreKey, setRestoreKey] = useState(0);
     const [backupCount, setBackupCount] = useState<number | null>(null);
@@ -247,6 +247,7 @@ export function Workspace({
     // A filter hides commits, so drop any selection it hides. Otherwise the
     // "N selected" count and bulk nudges include commits the user can't see.
     function show(next: Filter) {
+        setBackupToUndo(null);
         setView('commits');
         setFilter(next);
         if (!audit) return;
@@ -256,28 +257,14 @@ export function Workspace({
         setSelectedShas((prev) => new Set([...prev].filter((sha) => visible.has(sha))));
     }
 
-    async function undoPush() {
-        const backupRef = event?.type === 'done' ? event.backupRef : job?.backupRef;
-        if (!backupRef || !audit?.branch) return;
-
-        setJob({ kind: 'restore', refreshes: false, commits: [], edits: {}, backupRef });
-        setEvent({ type: 'progress', phase: 'cloning' });
-
-        try {
-            const handle = await startRestore(repo.full_name, { branch: audit.branch, backupRef });
-
-            close.current = watchJob(handle.streamUrl, (next) => {
-                if (next.type === 'done') restored(next);
-                else setEvent(next);
-            });
-        } catch (err) {
-            setEvent({ type: 'failed', message: apiError(err) });
-        }
+    function undoPush() {
+        if (event?.type !== 'done' || !event.backupRef) return;
+        setBackupToUndo(event.backupRef);
+        setView('backups');
     }
 
     function retry() {
         if (job?.kind === 'download') void download();
-        else if (job?.kind === 'restore') void undoPush();
         else void apply();
     }
 
@@ -512,6 +499,7 @@ export function Workspace({
                             onDismissEvent={() => setEvent(null)}
                             onDismissStale={() => setStaleContributors(null)}
                             onBack={() => {
+                                setBackupToUndo(null);
                                 setEvent((current) => (current?.type === 'progress' ? current : null));
                                 setView('commits');
                             }}
@@ -522,6 +510,7 @@ export function Workspace({
                         view, and unmounting it on a view switch would drop that stream. */}
                     <div className={view === 'backups' ? 'flex flex-col gap-6' : 'hidden'}>
                         <BackupsView
+                            openRef={backupToUndo}
                             repo={repo}
                             refreshKey={restoreKey}
                             disabled={pushing}

@@ -7,7 +7,6 @@ import { ContributorsNotice } from '../JobNotices';
 import { ReviewPane } from '../ReviewPane';
 import { Button } from '../ui/button';
 import { buttonClasses } from '../ui/button-classes';
-import { HoldButton } from '../ui/hold-button';
 
 /** What the job was started with, kept after the edits are cleared. */
 export interface JobInfo {
@@ -15,8 +14,6 @@ export interface JobInfo {
     refreshes: boolean;
     commits: Commit[];
     edits: Edits;
-    /** The backup an undo restores. */
-    backupRef?: string;
 }
 
 export interface JobViewProps {
@@ -169,14 +166,10 @@ export function JobView({
                             </a>
                             {backupRef && (
                                 <>
-                                    <HoldButton
-                                        label="⟲ Undo push"
-                                        hint="Hold for one second to restore the backup this push made."
-                                        variant="secondary"
-                                        onConfirm={onUndoPush}
-                                        className="h-[46px] w-full [&_.hold-fill]:bg-text/10"
-                                    />
-                                    <p className="text-center text-[12.5px] text-faint">Hold for 1 second to undo</p>
+                                    <Button variant="secondary" className="h-[46px] w-full" onClick={onUndoPush}>
+                                        ⟲ Undo push
+                                    </Button>
+                                    <p className="text-center text-[12.5px] text-faint">Hold to confirm on the next screen</p>
                                 </>
                             )}
                         </div>
