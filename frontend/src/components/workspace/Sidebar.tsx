@@ -3,6 +3,7 @@ import type { Commit, Edits } from '../../lib/github';
 import { miniGrid } from '../../lib/graph';
 import type { Filter, Problem, Tone } from '../../lib/queue';
 import { cn } from '../../lib/utils';
+import { InfoTip } from '../ui/info-tip';
 import { useState } from 'react';
 
 export type ViewName = 'commits' | 'backups' | 'review' | 'job';
@@ -117,7 +118,7 @@ export function Sidebar({
     onShowBackups: () => void;
     onShowGraph: () => void;
 }) {
-    const onCommits = view !== 'backups';
+    const onCommits = view === 'commits';
     const is = (f: 'to-fix' | 'fixed' | 'all') => onCommits && filter === f;
 
     return (
@@ -138,8 +139,8 @@ export function Sidebar({
 
                 <Heading>Problems</Heading>
                 {problems.map((p) => (
+                    <div key={p.id} className="flex shrink-0 items-center gap-1 md:w-full">
                     <Row
-                        key={p.id}
                         dot={DOT[p.tone]}
                         active={onCommits && typeof filter === 'object' && filter.problem === p.id}
                         onClick={() => onShow({ problem: p.id })}
@@ -153,6 +154,12 @@ export function Sidebar({
                     >
                         {p.title}
                     </Row>
+                    {p.detail && (
+                        <InfoTip label={`About ${p.title}`} className="hidden md:inline-flex">
+                            {p.detail}
+                        </InfoTip>
+                    )}
+                    </div>
                 ))}
 
                 <Heading>History</Heading>

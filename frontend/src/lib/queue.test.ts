@@ -35,6 +35,7 @@ test('problems sort by severity and add AI co-authors from the messages', () => 
     const list = problemsOf(audit, {});
     expect(list.map((p) => p.id)).toEqual(['unlinked-email', 'vague-message', AI_PROBLEM]);
     expect(list[2].shas).toEqual(['b']);
+    expect(list[2].detail).toContain('Claude 1');
     expect(list.every((p) => p.fixed === 0)).toBe(true);
 });
 

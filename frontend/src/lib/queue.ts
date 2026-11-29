@@ -1,5 +1,5 @@
 import type { Audit, Commit, Edits } from './github';
-import { hasAiTrailer } from './trailers';
+import { aiCoAuthors, hasAiTrailer } from './trailers';
 
 export const AI_PROBLEM = 'ai-coauthors';
 
@@ -49,10 +49,15 @@ export function problemsOf(audit: Pick<Audit, 'commits' | 'findings'>, edits: Ed
 
     const ai = audit.commits.filter((c) => hasAiTrailer(c.commit.message)).map((c) => c.sha);
     if (ai.length) {
+        const tools = new Map<string, number>();
+        for (const c of audit.commits) {
+            for (const tool of new Set(aiCoAuthors(c.commit.message).map((id) => id.replace(/\s*<.*$/, '')))) tools.set(tool, (tools.get(tool) ?? 0) + 1);
+        }
+        const list = [...tools].map(([tool, n]) => `${tool} ${n}`).join(', ');
         base.push({
             id: AI_PROBLEM,
             title: 'AI co-authors',
-            detail: 'Commits credit an AI tool as co-author.',
+            detail: `Commits credit an AI tool as co-author: ${list}.`,
             tone: 'ai',
             shas: ai,
         });
