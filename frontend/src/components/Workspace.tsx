@@ -549,7 +549,7 @@ export function Workspace({
                     actionHint="Ctrl Z"
                     onAction={undoLast}
                     onDismiss={() => setToast(null)}
-                    className="bottom-24 md:left-[248px] min-[1400px]:bottom-6"
+                    className="bottom-24 md:left-[248px] min-[1500px]:bottom-6"
                 />
             )}
         </div>
