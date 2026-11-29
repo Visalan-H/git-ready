@@ -39,7 +39,6 @@ afterAll(() => server.close());
 test.each([
     ['x%2F..%2Fme', 'app'],
     ['me', 'x%2F..%2Fapp'],
-    ['me', '.hidden'],
     ['-me', 'app'],
     ['me', 'a%20b'],
 ])('owner %s and repo %s are refused before any handler runs', async (owner, repo) => {
@@ -58,7 +57,8 @@ test('an ordinary owner and repo reach the handler', async () => {
     const res = await fetch(`${base}/octo-cat/my.repo_2/audit`);
 
     expect(res.status).toBe(204);
-    expect(calls).toEqual(['audit']);
+    expect((await fetch(`${base}/octo-cat/.github/audit`)).status).toBe(204);
+    expect(calls).toEqual(['audit', 'audit']);
 });
 
 test('the delete route is POST /:owner/:repo/backups/delete', async () => {

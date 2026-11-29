@@ -51,12 +51,15 @@ const target = (remote) => ({ token: null, owner: 'test', repo: 'repo', branch: 
 
 test('ordinary owners, repos and branches pass', () => {
     expect(() => validateTarget({ owner: 'Visalan-H', repo: 'git.ready_2', branch: 'feature/x-1' })).not.toThrow();
+    expect(() => validateTarget({ owner: 'o', repo: '.github', branch: 'main' })).not.toThrow();
 });
 
 test.each([
     ['owner', { owner: '-flag', repo: 'r', branch: 'main' }],
     ['owner', { owner: 'a b', repo: 'r', branch: 'main' }],
     ['repo', { owner: 'o', repo: '../etc', branch: 'main' }],
+    ['repo', { owner: 'o', repo: '..', branch: 'main' }],
+    ['repo', { owner: 'o', repo: '.', branch: 'main' }],
     ['branch', { owner: 'o', repo: 'r', branch: '--upload-pack=x' }],
     ['branch', { owner: 'o', repo: 'r', branch: 'main;rm' }],
     ['owner', { owner: undefined, repo: 'r', branch: 'main' }],

@@ -24,7 +24,8 @@ const MAX_REPO_KB = Number(process.env.GIT_MAX_REPO_KB || 512 * 1024);
 const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
 
 const SHA = /^[0-9a-f]{40}$/;
-const OWNER_OR_REPO = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// A leading dot is legal on GitHub, as in ".github". "." and ".." are path steps.
+const OWNER_OR_REPO = /^(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const BACKUP_REF = /^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const JOB_ID = /^[0-9a-f-]{36}$/; // crypto.randomUUID, and the only thing that names an artifact dir

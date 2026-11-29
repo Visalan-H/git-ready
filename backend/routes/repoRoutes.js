@@ -11,7 +11,8 @@ const router = express.Router();
 
 // Express decodes %2F in a param, so "x%2F..%2Fme" would otherwise reach GitHub URLs
 // built from these as a path of its own.
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// GitHub allows a leading dot, as in ".github", but "." and ".." are path steps.
+const NAME = /^(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 
 function checkName(req, res, next, value) {
     if (!NAME.test(value)) return res.status(400).json({ error: 'Invalid repository name' });
