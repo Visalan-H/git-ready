@@ -416,14 +416,7 @@ const CommitRow = memo(function CommitRow({
     }
     const [copied, setCopied] = useState(false);
     const copyTimer = useRef<number | undefined>(undefined);
-    const alive = useRef(true);
-    useEffect(() => {
-        alive.current = true;
-        return () => {
-            alive.current = false;
-            clearTimeout(copyTimer.current);
-        };
-    }, []);
+    useEffect(() => () => clearTimeout(copyTimer.current), []);
 
     async function copySha() {
         try {
@@ -431,7 +424,6 @@ const CommitRow = memo(function CommitRow({
         } catch {
             return;
         }
-        if (!alive.current) return;
         setCopied(true);
         clearTimeout(copyTimer.current);
         copyTimer.current = window.setTimeout(() => setCopied(false), 1500);

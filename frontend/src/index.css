@@ -236,12 +236,6 @@ html {
   border-color: transparent;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .hold-fill {
-    transition: none !important;
-  }
-}
-
 /* Motion. Short, ease-out, small offsets: things arrive, they never bounce. */
 :root {
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);

@@ -32,7 +32,6 @@ export function Toast({
     const [leaving, setLeaving] = React.useState(false);
     const [paused, setPaused] = React.useState(false);
 
-    // Plays the exit, then hands control back to the owner.
     const dismiss = React.useCallback(() => setLeaving(true), []);
 
     React.useEffect(() => {
