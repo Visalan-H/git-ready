@@ -13,6 +13,11 @@ const API = 'https://api.github.com';
 // minute to get through.
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000, 8000];
 
+// A rename straight back was accepted but left the cached list stale, while a manual
+// rename with a pause between the steps cleared it. So the branch rests under the
+// temporary name first.
+const SETTLE_MS = 10000;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function renameRequest({ token, owner, repo, from, to, request }) {
@@ -49,6 +54,7 @@ async function refreshContributors({
     branch,
     request = fetch,
     delays = RETRY_DELAYS_MS,
+    settleMs = SETTLE_MS,
     wait = sleep,
     now = Date.now,
 }) {
@@ -62,6 +68,8 @@ async function refreshContributors({
     } catch {
         return { status: 'failed' };
     }
+
+    await wait(settleMs);
 
     for (let attempt = 0; attempt <= delays.length; attempt++) {
         if (attempt > 0) await wait(delays[attempt - 1]);

@@ -79,6 +79,7 @@ async function runRewrite(job, spec) {
         if (spec.refreshContributors) {
             publish(job, 'progress', { phase: 'refreshing' });
             result.contributors = await refreshContributors({ token, owner, repo, branch });
+            console.log(`job ${job.id} contributors refresh on ${owner}/${repo}: ${result.contributors.status}`);
         }
 
         finish(job, 'done', result);

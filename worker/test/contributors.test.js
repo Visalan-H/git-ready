@@ -23,6 +23,7 @@ const base = {
     branch: 'main',
     delays: [1, 1, 1],
     wait: async () => {},
+    settleMs: 0,
     now: () => 123,
 };
 
@@ -68,7 +69,7 @@ test('the rename back retries while GitHub finishes the first rename', async () 
     });
 
     expect(result).toEqual({ status: 'refreshed' });
-    expect(waits).toEqual([10, 20]);
+    expect(waits).toEqual([0, 10, 20]);
 });
 
 test('a rename back that never succeeds reports where the branch was left', async () => {
@@ -79,4 +80,17 @@ test('a rename back that never succeeds reports where the branch was left', asyn
     expect(result).toEqual({ status: 'stuck', branch: 'gitready-refresh-123' });
     // The first attempt plus one per delay.
     expect(gh.calls).toHaveLength(5);
+});
+
+test('the branch rests under the temporary name before the rename back', async () => {
+    const events = [];
+    const gh = github(201, 201);
+    const request = async (url, init) => {
+        events.push('rename');
+        return gh.request(url, init);
+    };
+
+    await refreshContributors({ ...base, request, settleMs: 8000, wait: async (ms) => events.push(ms) });
+
+    expect(events).toEqual(['rename', 8000, 'rename']);
 });
