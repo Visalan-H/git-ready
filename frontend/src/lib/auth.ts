@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { pageMockMode } from './demo';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -21,13 +22,12 @@ export const api = axios.create({
     withCredentials: true,
 });
 
-// Dev-only: `vite dev` + `?mock` in the URL serves canned data so the full workspace
-// renders with no backend. Imported on demand behind import.meta.env.DEV, so a
-// production build drops the branch and the fixtures with it.
-const mockReady =
-    import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock')
-        ? import('./mock').then(({ installMock }) => installMock(api))
-        : Promise.resolve();
+// `?demo` (any build) or `?mock` (dev only) serves canned data so the workspace renders
+// with no backend. The mock loads on demand, so it stays its own chunk and a plain
+// visit never downloads it.
+const mockReady = pageMockMode()
+    ? import('./mock').then(({ installMock }) => installMock(api))
+    : Promise.resolve();
 
 export function startLogin() {
     window.location.href = `${API_URL}/api/auth/github/url`;
