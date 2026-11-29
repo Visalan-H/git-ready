@@ -19,6 +19,19 @@ describe('reviewRows', () => {
         expect(row).toMatchObject({ kind: 'changed', before: 'wip', after: 'feat: x' });
     });
 
+    test('shows each removed trailer when the subject stays', () => {
+        const trailers = 'feat: x\n\nCo-authored-by: Bot <b@x.dev>\nCo-authored-by: Ann <a@x.dev>';
+        const rows = reviewRows([commit('e', trailers)], { e: { message: 'feat: x\n\nCo-authored-by: Ann <a@x.dev>' } });
+        expect(rows).toEqual([
+            { key: 'e:message:0', kind: 'changed', before: 'Co-authored-by: Bot <b@x.dev>', after: 'removed' },
+        ]);
+    });
+
+    test('says the body changed when the subject stays and lines are added', () => {
+        const rows = reviewRows([commit('e', 'feat: x')], { e: { message: 'feat: x\n\nWhy it changed.' } });
+        expect(rows).toEqual([{ key: 'e:message', kind: 'changed', before: 'feat: x', after: 'feat: x, body edited' }]);
+    });
+
     test('shows a squashed commit as folded', () => {
         const rows = reviewRows(history, { b: { squash: true } });
         expect(rows.at(-1)).toMatchObject({ kind: 'fold', before: 'fix again', after: 'squashed into the commit above' });
