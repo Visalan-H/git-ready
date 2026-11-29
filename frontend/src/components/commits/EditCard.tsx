@@ -121,7 +121,7 @@ export function EditCard({
                     <span className="truncate font-mono text-[14px] text-mute">{subject(original)}</span>
                 </p>
             ) : (
-                <div className="flex items-start gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                     <div className="min-w-0 flex-1">
                         {showFull ? (
                             <AutoTextarea
@@ -186,7 +186,7 @@ export function EditCard({
                         isLoading={suggestion === 'loading'}
                         onClick={onSuggest}
                         title="Suggest a conventional commit message from the diff"
-                        className="h-[42px] w-[6.75rem] shrink-0"
+                        className="h-[42px] w-[6.75rem] shrink-0 self-end sm:self-auto"
                     >
                         {suggestion === 'loading' ? 'Suggesting' : 'Suggest'}
                     </Button>

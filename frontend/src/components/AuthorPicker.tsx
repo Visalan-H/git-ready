@@ -91,7 +91,7 @@ export function AuthorPicker({
                 collisionPadding={16}
                 className="max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-2rem)] sm:w-80 overflow-y-auto p-0"
             >
-                <div className="flex flex-col max-h-56 overflow-y-auto p-1.5">
+                <div className="flex flex-col max-h-40 sm:max-h-56 overflow-y-auto p-1.5">
                     {identities.map((who) => {
                         const isCurrent = current !== undefined && sameIdentity(who, current);
                         return (
