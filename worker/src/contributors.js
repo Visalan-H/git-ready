@@ -22,7 +22,7 @@ const SETTLE_MS = 10000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function renameRequest({ token, owner, repo, from, to, request }) {
-    const route = `/repos/${owner}/${repo}/branches/${from}/rename`;
+    const route = `/repos/${owner}/${repo}/branches/${encodeURIComponent(from)}/rename`;
 
     return request(`${API}${route}`, {
         method: 'POST',
@@ -34,6 +34,7 @@ function renameRequest({ token, owner, repo, from, to, request }) {
             'User-Agent': 'gitready-worker',
         },
         body: JSON.stringify({ new_name: to }),
+        signal: AbortSignal.timeout(15000),
     });
 }
 

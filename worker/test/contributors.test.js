@@ -94,3 +94,12 @@ test('the branch rests under the temporary name before the rename back', async (
 
     expect(events).toEqual(['rename', 8000, 'rename']);
 });
+
+test('every request carries a timeout, and a slash branch is encoded in the URL', async () => {
+    const gh = github(201, 201);
+
+    await refreshContributors({ ...base, branch: 'feat/x', request: gh.request });
+
+    expect(gh.calls[0].url).toBe('https://api.github.com/repos/octo/site/branches/feat%2Fx/rename');
+    for (const call of gh.calls) expect(call.init.signal).toBeInstanceOf(AbortSignal);
+});
