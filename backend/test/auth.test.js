@@ -31,6 +31,7 @@ function authController({
     deleted = [],
     updated = [],
     revoked = async () => true,
+    exchange,
 } = {}) {
     const User = {
         findOneAndUpdate: async (filter, update) => {
@@ -42,7 +43,7 @@ function authController({
     };
     const oauth = {
         buildAuthorizeUrl: (state) => `https://github.test/authorize?state=${state}`,
-        exchangeCodeForToken: async () => tokenData,
+        exchangeCodeForToken: exchange ?? (async () => tokenData),
         fetchGitHubUser: async () => ({ id: 42, login: 'octo', email: 'o@x.com', avatar_url: 'a.png' }),
     };
     const github = { revokeStoredToken: revoke ?? (async () => {}), tokenIsRevoked: revoked };
@@ -74,7 +75,7 @@ test('a callback whose state does not match the cookie is refused', async () => 
 
     await callback(callbackReq({ code: 'c', state: 'forged' }, 'real'), res);
 
-    expect(res.redirectedTo).toStartWith('http://app.test/?error=');
+    expect(res.redirectedTo).toBe('http://app.test/?error=state');
     expect(saved).toHaveLength(0);
     expect(res.cleared).toContain('oauth_state');
 });
@@ -84,26 +85,44 @@ test('a callback with no state cookie at all is refused', async () => {
     const res = fakeRes();
 
     await callback(callbackReq({ code: 'c', state: 's' }, undefined), res);
-    expect(res.redirectedTo).toContain('error=');
+    expect(res.redirectedTo).toBe('http://app.test/?error=state');
 });
 
-test('an error on the callback shows our own wording, never text from the query string', async () => {
+test('a callback with no code is a cancelled sign-in', async () => {
+    const { callback } = authController();
+    const res = fakeRes();
+
+    await callback(callbackReq({ state: 's' }, 's'), res);
+    expect(res.redirectedTo).toBe('http://app.test/?error=cancelled');
+});
+
+test('an error on the callback sends a short code, never text from the query string', async () => {
     const { callback } = authController();
     const res = fakeRes();
 
     await callback(callbackReq({ error: 'access_denied', error_description: 'Call +1 555 0100' }, 's'), res);
-    expect(res.redirectedTo).toBe('http://app.test/?error=GitHub%20sign-in%20was%20cancelled');
+    expect(res.redirectedTo).toBe('http://app.test/?error=cancelled');
 
     await callback(callbackReq({ error: 'Visit evil.example' }, 's'), res);
-    expect(res.redirectedTo).toBe('http://app.test/?error=GitHub%20sign-in%20failed');
+    expect(res.redirectedTo).toBe('http://app.test/?error=github');
 });
 
-test('a rejected code exchange redirects with the error instead of signing in', async () => {
+test('a rejected code exchange redirects with the github code instead of signing in', async () => {
     const { callback } = authController({ tokenData: { error: 'bad_verification_code' } });
     const res = fakeRes();
 
     await callback(callbackReq({ code: 'c', state: 's' }, 's'), res);
-    expect(res.redirectedTo).toBe('http://app.test/?error=bad_verification_code');
+    expect(res.redirectedTo).toBe('http://app.test/?error=github');
+});
+
+test('a GitHub HTTP failure during sign-in is the github code, anything else is server', async () => {
+    for (const [failure, code] of [[httpError(502), 'github'], [new Error('db down'), 'server']]) {
+        const { callback } = authController({ exchange: async () => Promise.reject(failure) });
+        const res = fakeRes();
+
+        await callback(callbackReq({ code: 'c', state: 's' }, 's'), res);
+        expect(res.redirectedTo).toBe(`http://app.test/?error=${code}`);
+    }
 });
 
 test('a good callback stores the token encrypted and sets a session cookie', async () => {

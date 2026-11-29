@@ -4,6 +4,9 @@ const AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 const TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const USER_URL = 'https://api.github.com/user';
 
+// Without this a hung GitHub connection hangs the sign-in forever.
+const TIMEOUT = 15000;
+
 // `repo` is read + force-push on every repo the user owns, which is already the
 // widest grant this app can justify. It never deletes a repository, so `delete_repo`
 // is not requested.
@@ -27,13 +30,14 @@ async function exchangeCodeForToken(code) {
             code,
             redirect_uri: process.env.GITHUB_CALLBACK_URL,
         },
-        { headers: { Accept: 'application/json' } },
+        { headers: { Accept: 'application/json' }, timeout: TIMEOUT },
     );
     return data;
 }
 
 async function fetchGitHubUser(accessToken) {
     const { data } = await axios.get(USER_URL, {
+        timeout: TIMEOUT,
         headers: {
             Authorization: `Bearer ${accessToken}`,
             Accept: 'application/vnd.github+json',
@@ -51,6 +55,7 @@ async function revokeToken(accessToken) {
     await axios.delete(
         `https://api.github.com/applications/${process.env.GITHUB_CLIENT_ID}/token`,
         {
+            timeout: TIMEOUT,
             auth: {
                 username: process.env.GITHUB_CLIENT_ID,
                 password: process.env.GITHUB_CLIENT_SECRET,
