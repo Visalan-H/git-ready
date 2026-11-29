@@ -20,9 +20,15 @@ export function ThemeToggle() {
             root.style.colorScheme = next;
             flushSync(() => setTheme(next));
         };
-        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!document.startViewTransition || still) swap();
-        else document.startViewTransition(swap);
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
+        if (document.startViewTransition) {
+            document.startViewTransition(swap);
+            return;
+        }
+        const root = document.documentElement;
+        root.classList.add('theme-fading');
+        swap();
+        window.setTimeout(() => root.classList.remove('theme-fading'), 650);
     }
 
     return (
