@@ -139,7 +139,7 @@ export function RestorePanel({
         <div className="flex flex-col gap-5">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h1 className="font-serif text-[28px] leading-tight text-text">Backups</h1>
-                <span className="text-sm text-mute">A backup is saved before every push</span>
+                <span className="text-sm text-mute">One is saved before every push</span>
             </div>
 
             {!repo.private && (
