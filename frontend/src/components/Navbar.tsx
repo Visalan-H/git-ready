@@ -51,7 +51,7 @@ export function Navbar({
                 <button
                     type="button"
                     onClick={onSwitchRepo}
-                    className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center"
+                    className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center"
                     aria-label="GitReady home"
                 >
                     <Logo labelClassName={repo ? 'max-sm:sr-only' : undefined} />
