@@ -1,4 +1,4 @@
-import { dayKey } from './dates';
+import { dayKey, formatOffset, offsetOf, toPickerValue } from './dates';
 import type { Commit, Edits } from './github';
 
 export type RowKind = 'changed' | 'same' | 'fold';
@@ -11,6 +11,11 @@ export interface ReviewRow {
 }
 
 const subject = (message: string) => message.split('\n')[0];
+
+const person = (name: string, email: string) => `${name} <${email}>`;
+
+// A date that stays on its day needs the time, or a nudge or zone change reads as no change.
+const stamp = (iso: string) => `${toPickerValue(iso).replace('T', ' ')}${formatOffset(offsetOf(iso))}`;
 
 /**
  * The before-and-after table, newest first, from the tip down to the oldest edited
@@ -43,17 +48,18 @@ export function reviewRows(commits: Commit[], edits: Edits): ReviewRow[] {
             rows.push({
                 key: `${commit.sha}:author`,
                 kind: 'changed',
-                before: emailChanged ? author.email : author.name,
-                after: emailChanged ? edit!.authorEmail! : edit!.authorName!,
+                before: nameChanged ? person(author.name, author.email) : author.email,
+                after: nameChanged ? person(edit!.authorName!, edit!.authorEmail ?? author.email) : edit!.authorEmail!,
             });
         }
 
         if (edit?.authorDate !== undefined && edit.authorDate !== author.date) {
+            const sameDay = dayKey(author.date) === dayKey(edit.authorDate);
             rows.push({
                 key: `${commit.sha}:date`,
                 kind: 'changed',
-                before: dayKey(author.date),
-                after: dayKey(edit.authorDate),
+                before: sameDay ? stamp(author.date) : dayKey(author.date),
+                after: sameDay ? stamp(edit.authorDate) : dayKey(edit.authorDate),
             });
         }
 
