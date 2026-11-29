@@ -3,6 +3,7 @@ import {
     apiError,
     fetchAudit,
     listBackups,
+    startRestore,
     startRewrite,
     type Audit,
     type Downloads,
@@ -16,6 +17,7 @@ import { mergeEdit } from '../lib/edits';
 import { emptyHistory, record, sameEdits, undo, type History } from '../lib/history';
 import { filterCommits, problemsOf, progressOf, type Filter } from '../lib/queue';
 import { useLatest } from '../hooks/useLatest';
+import { useJobTimeline } from '../hooks/useJobTimeline';
 import { useQuickFixes } from '../hooks/useQuickFixes';
 import { Heatmap } from './Heatmap';
 import { JobNotices } from './JobNotices';
@@ -23,7 +25,7 @@ import { Dock } from './workspace/Dock';
 import { Sidebar, type ViewName } from './workspace/Sidebar';
 import { BackupsView } from './views/BackupsView';
 import { CommitsView } from './views/CommitsView';
-import { JobView } from './views/JobView';
+import { JobView, type JobInfo } from './views/JobView';
 import { ReviewView } from './views/ReviewView';
 import { Button } from './ui/button';
 import { Modal } from './ui/modal';
@@ -63,6 +65,8 @@ export function Workspace({
     const [toast, setToast] = useState<string | null>(null);
     const [event, setEvent] = useState<JobEvent | null>(null);
     const [downloads, setDownloads] = useState<Downloads | null>(null);
+    const [job, setJob] = useState<JobInfo | null>(null);
+    const timeline = useJobTimeline(event);
     const [restoreKey, setRestoreKey] = useState(0);
     const [backupCount, setBackupCount] = useState<number | null>(null);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
@@ -252,10 +256,36 @@ export function Workspace({
         setSelectedShas((prev) => new Set([...prev].filter((sha) => visible.has(sha))));
     }
 
+    async function undoPush() {
+        const backupRef = event?.type === 'done' ? event.backupRef : job?.backupRef;
+        if (!backupRef || !audit?.branch) return;
+
+        setJob({ kind: 'restore', refreshes: false, commits: [], edits: {}, backupRef });
+        setEvent({ type: 'progress', phase: 'cloning' });
+
+        try {
+            const handle = await startRestore(repo.full_name, { branch: audit.branch, backupRef });
+
+            close.current = watchJob(handle.streamUrl, (next) => {
+                if (next.type === 'done') restored(next);
+                else setEvent(next);
+            });
+        } catch (err) {
+            setEvent({ type: 'failed', message: apiError(err) });
+        }
+    }
+
+    function retry() {
+        if (job?.kind === 'download') void download();
+        else if (job?.kind === 'restore') void undoPush();
+        else void apply();
+    }
+
     async function apply() {
         if (!audit?.branch) return;
 
         setDownloads(null);
+        setJob({ kind: 'push', refreshes: refreshesContributors, commits: audit.commits, edits });
         setView('job');
         setEvent({ type: 'progress', phase: 'cloning' });
 
@@ -301,6 +331,7 @@ export function Workspace({
         if (!audit?.branch) return;
 
         setDownloads(null);
+        setJob({ kind: 'download', refreshes: false, commits: audit.commits, edits });
         setView('job');
         setEvent({ type: 'progress', phase: 'cloning' });
 
@@ -474,6 +505,10 @@ export function Workspace({
                             branch={audit.branch}
                             fullName={repo.full_name}
                             running={running}
+                            job={job}
+                            timeline={timeline}
+                            onRetry={retry}
+                            onUndoPush={undoPush}
                             onDismissEvent={() => setEvent(null)}
                             onDismissStale={() => setStaleContributors(null)}
                             onBack={() => {
