@@ -112,23 +112,23 @@ export function PortfolioPrep({
 
     if (!showRewrite && aiTargets.length === 0) {
         return (
-            <div className="p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex items-center gap-2">
-                <Check className="w-3.5 h-3.5 shrink-0 text-teal-mid dark:text-teal-bright" />
-                <p className="text-xs text-ink-mute dark:text-on-dark-mute">Nothing to clean up here.</p>
+            <div className="p-3.5 rounded-lg border border-line bg-panel flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 shrink-0 text-acc-txt" />
+                <p className="text-xs text-mute">Nothing to clean up here.</p>
             </div>
         );
     }
 
     return (
-        <div className={`rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel overflow-hidden divide-y divide-hairline dark:divide-hairline-dark ${disabled && !rewriteRunning ? 'opacity-50' : ''}`}>
+        <div className={`rounded-lg border border-line bg-panel overflow-hidden divide-y divide-line ${disabled && !rewriteRunning ? 'opacity-50' : ''}`}>
             {showRewrite && (
                 <div className="p-3 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-medium text-ink dark:text-on-primary">
+                        <p className="text-xs font-medium text-text">
                             Rewrite vague messages
                         </p>
                         <Button
-                            variant="default"
+                            variant="primary"
                             size="sm"
                             onClick={runRewrite}
                             disabled={disabled || rewriteRunning}
@@ -143,16 +143,16 @@ export function PortfolioPrep({
                     </div>
     
                     {rewriteRunning && (
-                        <div className="h-1 w-full bg-hairline dark:bg-hairline-dark rounded-full overflow-hidden">
+                        <div className="h-1 w-full bg-line rounded-full overflow-hidden">
                             <div
-                                className="h-full bg-primary dark:bg-on-primary transition-all duration-300"
+                                className="h-full bg-text transition-all duration-300"
                                 style={{ width: `${(rewriteProgress / runTotal) * 100}%` }}
                             />
                         </div>
                     )}
     
                     {failure && !rewriteRunning && (
-                        <p className="text-xs text-rose-500">
+                        <p className="text-xs text-bad">
                             {failure.count} {failure.count === 1 ? 'commit' : 'commits'} could not be rewritten: {failure.reason}
                         </p>
                     )}
@@ -162,9 +162,9 @@ export function PortfolioPrep({
             {aiTargets.length > 0 && (
                 <div className="p-3 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-medium text-ink dark:text-on-primary">Remove AI co-authors</p>
+                        <p className="text-xs font-medium text-text">Remove AI co-authors</p>
                         <Button
-                            variant="default"
+                            variant="primary"
                             size="sm"
                             onClick={removeAiCoAuthors}
                             disabled={disabled || rewriteRunning}
@@ -177,10 +177,10 @@ export function PortfolioPrep({
                         {aiNames.map(([name, count]) => (
                             <span
                                 key={name}
-                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border border-hairline dark:border-hairline-dark bg-canvas-soft dark:bg-primary-deep"
+                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] border border-line bg-panel2"
                             >
-                                <span className="text-ink dark:text-on-dark-mute">{name}</span>
-                                <span className="tabular-nums text-ink-faint dark:text-on-dark-faint">{count}</span>
+                                <span className="text-text">{name}</span>
+                                <span className="tabular-nums text-faint">{count}</span>
                             </span>
                         ))}
                     </div>

@@ -5,18 +5,18 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
     variant?: 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'destructive' | 'info' | 'purple';
 }
 
-export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
-    const variants = {
-        default: 'bg-primary text-on-primary dark:bg-on-primary dark:text-primary',
-        secondary: 'bg-canvas-soft text-ink dark:bg-primary-deep dark:text-on-dark-mute border border-hairline dark:border-hairline-dark',
-        outline: 'border border-hairline dark:border-hairline-dark text-ink dark:text-on-dark-mute',
-        success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20',
-        warning: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20',
-        destructive: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20',
-        info: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20',
-        purple: 'bg-violet-soft/20 text-primary dark:text-violet-soft border border-violet-soft/30',
-    };
+const variants = {
+    default: 'bg-text text-bg',
+    secondary: 'bg-panel2 text-mute border border-line',
+    outline: 'border border-line2 text-mute',
+    success: 'bg-acc-soft text-acc-txt border border-acc-line',
+    warning: 'bg-warn-soft text-warn border border-warn/30',
+    destructive: 'bg-bad-soft text-bad border border-bad/30',
+    info: 'bg-ai/10 text-ai border border-ai/30',
+    purple: 'bg-ai/10 text-ai border border-ai/30',
+};
 
+export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
     return (
         <div
             className={cn(

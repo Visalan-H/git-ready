@@ -13,7 +13,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 type={type}
                 className={cn(
                     // text-input: rounded.sm (6px) per DESIGN.md
-                    'h-9 w-full rounded-md border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel px-3 py-1 text-sm text-ink dark:text-on-primary placeholder:text-ink-faint dark:placeholder:text-on-dark-faint transition-colors focus-visible:border-teal-mid dark:focus-visible:border-teal-bright focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-mid dark:focus-visible:ring-teal-bright disabled:cursor-not-allowed disabled:opacity-50',
+                    'h-9 w-full rounded-md border border-line bg-panel px-3 py-1 text-sm text-text placeholder:text-faint transition-colors focus-visible:border-acc focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-acc disabled:cursor-not-allowed disabled:opacity-50',
                     isMono && 'font-mono text-xs',
                     className,
                 )}
@@ -34,7 +34,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             <textarea
                 ref={ref}
                 className={cn(
-                    'w-full rounded-md border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel px-3 py-2 text-sm text-ink dark:text-on-primary placeholder:text-ink-faint dark:placeholder:text-on-dark-faint transition-colors focus-visible:border-teal-mid dark:focus-visible:border-teal-bright focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-mid dark:focus-visible:ring-teal-bright disabled:cursor-not-allowed disabled:opacity-50 resize-y',
+                    'w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-text placeholder:text-faint transition-colors focus-visible:border-acc focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-acc disabled:cursor-not-allowed disabled:opacity-50 resize-y',
                     isMono && 'font-mono text-xs leading-relaxed',
                     className,
                 )}

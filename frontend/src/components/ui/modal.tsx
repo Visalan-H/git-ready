@@ -80,7 +80,7 @@ export function Modal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-scrim backdrop-blur-sm animate-in fade-in duration-150"
             onClick={onClose}
         >
             <div
@@ -94,16 +94,16 @@ export function Modal({
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
                     // modal dialogs use rounded.xl (16px) per DESIGN.md's shape scale
-                    'w-full rounded-xl border border-hairline dark:border-hairline-dark focus:outline-none',
-                    'bg-canvas dark:bg-primary text-ink dark:text-on-primary',
-                    'shadow-2xl shadow-black/20 dark:shadow-black/60',
+                    'w-full rounded-xl border border-line focus:outline-none',
+                    'bg-panel text-text',
+                    'shadow-float',
                     'p-6 flex flex-col gap-4 max-h-[85vh] overflow-y-auto animate-in zoom-in-95 duration-150',
                     maxWidths[maxWidth],
                     className,
                 )}
             >
                 {(title || description) && (
-                    <div className="flex items-start justify-between border-b border-hairline dark:border-hairline-dark/80 pb-3">
+                    <div className="flex items-start justify-between border-b border-line pb-3">
                         <div>
                             {title && (
                                 <h2 id={titleId} className="text-heading-lg tracking-tight">
@@ -111,7 +111,7 @@ export function Modal({
                                 </h2>
                             )}
                             {description && (
-                                <p id={descriptionId} className="text-xs text-ink-mute dark:text-on-dark-mute mt-0.5">
+                                <p id={descriptionId} className="text-xs text-mute mt-0.5">
                                     {description}
                                 </p>
                             )}
@@ -119,7 +119,7 @@ export function Modal({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="text-ink-faint hover:text-ink dark:hover:text-on-primary rounded-md p-1 hover:bg-canvas-soft dark:hover:bg-primary-deep transition-colors"
+                            className="text-faint hover:text-text rounded-md p-1 hover:bg-panel2 transition-colors"
                             aria-label="Close dialog"
                         >
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

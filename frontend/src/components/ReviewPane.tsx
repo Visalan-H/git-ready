@@ -24,11 +24,11 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
     );
 
     return (
-        <div className="flex flex-col gap-3 p-4 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary">
+        <div className="flex flex-col gap-3 p-4 rounded-lg border border-line bg-panel">
             <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                    <SplitSquareVertical className="w-4 h-4 text-zinc-400" />
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-mute dark:text-on-dark-mute">
+                    <SplitSquareVertical className="w-4 h-4 text-mute" />
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-mute">
                         History Rewrite Scope & Verification
                     </h3>
                 </div>
@@ -40,7 +40,7 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                 </div>
             </div>
 
-            <p className="text-xs text-ink-mute dark:text-on-dark-mute leading-relaxed">
+            <p className="text-xs text-mute leading-relaxed">
                 Git recalculates SHA hashes for all descendant commits down to the tip of the branch. File contents remain 100% untouched.
             </p>
 
@@ -52,16 +52,16 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                     return (
                         <div
                             key={side}
-                            className="flex flex-col rounded-lg border border-zinc-200/80 dark:border-zinc-850 overflow-hidden bg-zinc-950 text-zinc-300"
+                            className="flex flex-col rounded-lg border border-line overflow-hidden bg-panel text-mute"
                         >
-                            <div className="px-3 py-1.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between text-[11px] font-mono">
-                                <span className={`font-semibold ${isAfter ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                            <div className="px-3 py-1.5 bg-panel border-b border-line flex items-center justify-between text-[11px] font-mono">
+                                <span className={`font-semibold ${isAfter ? 'text-text' : 'text-mute'}`}>
                                     {isAfter ? 'Target (Rewritten)' : 'Current (Original)'}
                                 </span>
-                                <span className="text-zinc-500">{list.length} commits</span>
+                                <span className="text-mute">{list.length} commits</span>
                             </div>
 
-                            <div className="p-2.5 max-h-72 overflow-x-auto overflow-y-auto font-mono text-[11px] leading-relaxed divide-y divide-zinc-900">
+                            <div className="p-2.5 max-h-72 overflow-x-auto overflow-y-auto font-mono text-[11px] leading-relaxed divide-y divide-line">
                                 {list.map((commit) => {
                                     const edit = edits[commit.sha];
                                     const isEdited = edit !== undefined;
@@ -81,20 +81,20 @@ export function ReviewPane({ commits, edits }: { commits: Commit[]; edits: Edits
                                             key={commit.sha}
                                             className={`py-1 px-1.5 flex items-baseline gap-2 truncate ${
                                                 isAfter && isEdited
-                                                    ? 'bg-zinc-800/40 text-zinc-200'
-                                                    : 'text-zinc-400'
+                                                    ? 'bg-panel text-mute'
+                                                    : 'text-mute'
                                             }`}
                                         >
-                                            <span className={`shrink-0 font-semibold ${isAfter ? 'text-zinc-300' : 'text-zinc-500'}`}>
+                                            <span className={`shrink-0 font-semibold ${isAfter ? 'text-text' : 'text-mute'}`}>
                                                 {sha}
                                             </span>
-                                            <span className="shrink-0 text-zinc-500">{dayKey(date)}</span>
+                                            <span className="shrink-0 text-mute">{dayKey(date)}</span>
                                             {showAuthor && (
-                                                <span className="shrink-0 text-zinc-500 max-w-[120px] truncate">
+                                                <span className="shrink-0 text-mute max-w-[120px] truncate">
                                                     {email}
                                                 </span>
                                             )}
-                                            <span className="truncate text-zinc-200">
+                                            <span className="truncate text-mute">
                                                 {subject(message)}
                                             </span>
                                         </div>

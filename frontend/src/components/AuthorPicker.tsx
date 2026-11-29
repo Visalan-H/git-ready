@@ -62,23 +62,23 @@ export function AuthorPicker({
                                 onClick={() => pick(who)}
                                 className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer transition-colors ${
                                     isCurrent
-                                        ? 'bg-teal-mid/10'
-                                        : 'hover:bg-canvas-soft dark:hover:bg-primary-deep'
+                                        ? 'bg-acc/10'
+                                        : 'hover:bg-panel2'
                                 }`}
                             >
                                 <span className="w-3.5 shrink-0">
-                                    {isCurrent && <Check className="w-3.5 h-3.5 text-teal-mid dark:text-teal-bright" />}
+                                    {isCurrent && <Check className="w-3.5 h-3.5 text-acc-txt" />}
                                 </span>
                                 <span className="flex flex-col min-w-0 flex-1">
-                                    <span className="text-xs font-medium text-ink dark:text-on-primary truncate">
+                                    <span className="text-xs font-medium text-text truncate">
                                         {who.name}
                                     </span>
-                                    <span className="text-[11px] font-mono text-ink-faint dark:text-on-dark-faint truncate">
+                                    <span className="text-[11px] font-mono text-faint truncate">
                                         {who.email}
                                     </span>
                                 </span>
                                 {who.count > 0 && (
-                                    <span className="text-[10px] tabular-nums text-ink-faint dark:text-on-dark-faint">
+                                    <span className="text-[10px] tabular-nums text-faint">
                                         {who.count}
                                     </span>
                                 )}
@@ -89,9 +89,9 @@ export function AuthorPicker({
 
                 <form
                     onSubmit={submit}
-                    className="flex flex-col gap-2 p-3 border-t border-hairline dark:border-hairline-dark"
+                    className="flex flex-col gap-2 p-3 border-t border-line"
                 >
-                    <span className="text-[11px] font-medium text-ink-mute dark:text-on-dark-mute">
+                    <span className="text-[11px] font-medium text-mute">
                         Someone else
                     </span>
                     <Input
@@ -104,7 +104,7 @@ export function AuthorPicker({
                         value={email}
                         placeholder="email@example.com"
                         onChange={(e) => setEmail(e.target.value)}
-                        className={`h-8 text-xs font-mono ${email.trim() && !emailValid ? 'border-rose-400' : ''}`}
+                        className={`h-8 text-xs font-mono ${email.trim() && !emailValid ? 'border-bad/40' : ''}`}
                     />
                     <div className="flex items-center justify-between gap-2">
                         {onRevert ? (
@@ -114,7 +114,7 @@ export function AuthorPicker({
                                     onRevert();
                                     setOpen(false);
                                 }}
-                                className="text-[11px] text-ink-faint hover:text-ink dark:text-on-dark-faint dark:hover:text-on-primary underline cursor-pointer"
+                                className="text-[11px] text-faint hover:text-text underline cursor-pointer"
                             >
                                 {revertLabel ?? 'Revert author'}
                             </button>

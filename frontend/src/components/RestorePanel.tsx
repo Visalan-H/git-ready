@@ -74,12 +74,12 @@ export function RestorePanel({
 
     if (error) {
         return (
-            <div className="p-4 rounded-lg border border-rose-500/20 bg-rose-500/5 text-center">
-                <p className="text-xs text-rose-500 font-medium">{error}</p>
+            <div className="p-4 rounded-lg border border-bad/40 bg-bad-soft text-center">
+                <p className="text-xs text-bad font-medium">{error}</p>
                 <button
                     type="button"
                     onClick={load}
-                    className="text-xs text-ink-mute hover:text-ink dark:hover:text-on-primary underline mt-1"
+                    className="text-xs text-mute hover:text-text underline mt-1"
                 >
                     Retry
                 </button>
@@ -88,15 +88,15 @@ export function RestorePanel({
     }
 
     return (
-        <div className="p-4 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex flex-col gap-3">
+        <div className="p-4 rounded-lg border border-line bg-panel flex flex-col gap-3">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <History className="w-4 h-4 text-ink-faint" />
-                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
+                    <History className="w-4 h-4 text-faint" />
+                    <h2 className="section-eyebrow text-mute">
                         Backups
                     </h2>
                 </div>
-                <span className="text-xs text-ink-faint dark:text-on-dark-faint">
+                <span className="text-xs text-faint">
                     Saved before every push
                 </span>
             </div>
@@ -104,8 +104,8 @@ export function RestorePanel({
             {event && (
                 <div className={`p-3 rounded-lg text-xs flex items-center gap-2 ${
                     event.type === 'failed'
-                        ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-                        : 'bg-canvas-soft dark:bg-primary-deep text-ink dark:text-on-dark-mute border border-hairline dark:border-hairline-dark/80'
+                        ? 'bg-bad-soft text-bad border border-bad/40'
+                        : 'bg-panel2 text-text border border-line'
                 }`}>
                     <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
                     <span>{describeJob(event)}</span>
@@ -113,30 +113,30 @@ export function RestorePanel({
             )}
 
             {!backups ? (
-                <p className="text-xs text-ink-faint dark:text-on-dark-faint py-2">Loading…</p>
+                <p className="text-xs text-faint py-2">Loading…</p>
             ) : backups.length === 0 ? (
-                <div className="py-4 text-center text-xs text-ink-faint dark:text-on-dark-faint border border-dashed border-hairline dark:border-hairline-dark/80 rounded-lg">
+                <div className="py-4 text-center text-xs text-faint border border-dashed border-line rounded-lg">
                     No backups yet — one is saved before each push.
                 </div>
             ) : (
-                <div className="rounded-lg border border-hairline dark:border-hairline-dark overflow-hidden divide-y divide-hairline dark:divide-hairline-dark/60">
+                <div className="rounded-lg border border-line overflow-hidden divide-y divide-line">
                     {backups.map((backup) => (
                         <div
                             key={backup.ref}
-                            className="p-3 flex items-center justify-between gap-3 hover:bg-canvas-soft/50 dark:hover:bg-primary-deep/40 transition-colors"
+                            className="p-3 flex items-center justify-between gap-3 hover:bg-panel2/50 transition-colors"
                         >
                             <div className="flex items-center gap-3 min-w-0">
-                                <RotateCcw className="w-3.5 h-3.5 text-ink-faint shrink-0" />
+                                <RotateCcw className="w-3.5 h-3.5 text-faint shrink-0" />
                                 <div className="flex flex-col min-w-0">
                                     <div className="flex items-center gap-2">
-                                        <span className="font-mono text-xs font-semibold text-ink dark:text-on-primary">
+                                        <span className="font-mono text-xs font-semibold text-text">
                                             {backup.branch}
                                         </span>
-                                        <Badge variant="outline" className="font-mono text-[10px]">
+                                        <Badge variant="secondary" className="font-mono text-[10px]">
                                             {backup.sha.slice(0, 7)}
                                         </Badge>
                                     </div>
-                                    <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
+                                    <span className="text-[11px] text-faint">
                                         {backup.createdAt
                                             ? new Date(backup.createdAt).toLocaleString(undefined, {
                                                   dateStyle: 'medium',
@@ -150,7 +150,7 @@ export function RestorePanel({
                             {pending?.ref === backup.ref ? (
                                 <div className="flex items-center gap-2 shrink-0">
                                     <Button
-                                        variant="destructive"
+                                        variant="danger"
                                         size="sm"
                                         disabled={disabled}
                                         onClick={() => confirmRestore(backup)}
@@ -169,7 +169,7 @@ export function RestorePanel({
                                 </div>
                             ) : (
                                 <Button
-                                    variant="outline"
+                                    variant="secondary"
                                     size="sm"
                                     disabled={running || disabled}
                                     onClick={() => setPending(backup)}
@@ -185,11 +185,11 @@ export function RestorePanel({
             )}
 
             {pending && (
-                <div className="p-3 rounded-lg border border-amber-500/20 bg-amber-500/5 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
+                <div className="p-3 rounded-lg border border-warn/40 bg-warn-soft text-warn text-xs flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-warn mt-0.5" />
                     <div>
                         <p className="font-semibold">Restore this backup?</p>
-                        <p className="mt-0.5 leading-relaxed text-amber-700 dark:text-amber-400">
+                        <p className="mt-0.5 leading-relaxed text-warn">
                             Force-pushes <span className="font-mono font-semibold">{pending.branch}</span> back to{' '}
                             <span className="font-mono font-semibold">{pending.sha.slice(0, 7)}</span>. A new backup is saved first, so this is undoable too.
                         </p>
