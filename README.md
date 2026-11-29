@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/brand/gitready-logo-dark.png">
+  <img alt="GitReady" src="frontend/public/brand/gitready-logo-light.png" width="480">
+</picture>
+
 # Git-Ready
 
 **Clean up your commit history before a recruiter reads it.**
