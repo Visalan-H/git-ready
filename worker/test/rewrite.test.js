@@ -4,7 +4,11 @@
 // back in the shape readCommits() produces, and asserts on the returned sha map. Run
 // with `bun test`.
 
-const { test, expect } = require('bun:test');
+const { test, expect, setDefaultTimeout } = require('bun:test');
+
+// Real clones and pushes run past bun's 5 second default under plain `bun test`.
+setDefaultTimeout(30000);
+
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');

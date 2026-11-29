@@ -4,7 +4,11 @@
 // the test-only `remote` override so the clone and push target a bare repo on disk. Run
 // with `bun test`.
 
-const { test, expect, beforeAll, afterAll } = require('bun:test');
+const { test, expect, beforeAll, afterAll, setDefaultTimeout } = require('bun:test');
+
+// Real clones and pushes run past bun's 5 second default under plain `bun test`.
+setDefaultTimeout(30000);
+
 const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const crypto = require('crypto');
