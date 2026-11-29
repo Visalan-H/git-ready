@@ -221,7 +221,7 @@ The frontend is a static single page. It keeps no state on the server beyond the
 
 **Leave guard.** Switching repo or signing out with staged edits or a running job opens a one-line modal, and `beforeunload` warns on reload.
 
-**Themes and type.** Two themes share one set of CSS variables, mapped to Tailwind colors, so a component uses one class set with no `dark:` pairs. Paper (light) is the default in `:root`, and Railway (dark) is the `.dark` class on `html`. The toggle is a plain icon button and the choice lives in `localStorage`. Headings are IBM Plex Serif 500, text is Inter and code is JetBrains Mono, all self-hosted through fontsource. No theme color is green.
+**Themes and type.** Two themes share one set of CSS variables, mapped to Tailwind colors, so a component uses one class set with no `dark:` pairs. Paper (light) is the default in `:root`, and Railway (dark) is the `.dark` class on `html`. The toggle is a plain icon button and the choice lives in `localStorage`. The landing and picker art is one scene in two times of day, `public/day.webp` and `public/night.webp`, with the sun and the moon at the same spot. Both are rendered from the SVG sources in `frontend/art/` at 3200x2000. A phone redraws the SVG grain filter on every frame of the theme wipe, so the page serves the images, not the SVGs. Headings are IBM Plex Serif 500, text is Inter and code is JetBrains Mono, all self-hosted through fontsource. No theme color is green.
 
 The rules:
 
