@@ -526,6 +526,7 @@ export function Workspace({
                             refreshKey={restoreKey}
                             disabled={pushing}
                             stagedCount={editedCount}
+                            historyShas={commits.map((commit) => commit.sha)}
                             onRunningChange={setRestoring}
                             onRestored={restored}
                         />
