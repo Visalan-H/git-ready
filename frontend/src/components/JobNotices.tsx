@@ -125,29 +125,30 @@ export function JobNotices({
                         <p className="text-mute">GitHub was untouched. You can test and push this bundle locally.</p>
                     </div>
 
-                    {/* The files live on the worker's origin, where a browser ignores the
-                        download attribute. A new tab keeps the attempt from navigating
-                        this page, which would fire the unsaved-edits prompt. */}
-                    <div className="flex shrink-0 items-center gap-2">
-                        <a
-                            href={downloads.zip}
-                            target="_blank"
-                            rel="noopener"
-                            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
-                        >
-                            Download .zip
-                        </a>
-                        <a
-                            href={downloads.bundle}
-                            target="_blank"
-                            rel="noopener"
-                            className={buttonClasses({ variant: 'secondary', size: 'sm', className: 'gap-1 text-xs' })}
-                        >
-                            .bundle
-                        </a>
-                    </div>
+                    <DownloadLinks downloads={downloads} />
                 </div>
             )}
         </>
+    );
+}
+
+// The files live on the worker's origin, where a browser ignores the download attribute.
+// A new tab keeps the click from navigating this page, which would fire the unsaved-edits prompt.
+export function DownloadLinks({ downloads, stacked = false }: { downloads: Downloads; stacked?: boolean }) {
+    const look = stacked ? { className: 'h-[46px] w-full' } : { size: 'sm' as const, className: 'gap-1 text-xs' };
+    return (
+        <div className={stacked ? 'flex flex-col gap-2' : 'flex shrink-0 items-center gap-2'}>
+            <a
+                href={downloads.zip}
+                target="_blank"
+                rel="noopener"
+                className={buttonClasses({ variant: stacked ? 'primary' : 'secondary', ...look })}
+            >
+                Download .zip
+            </a>
+            <a href={downloads.bundle} target="_blank" rel="noopener" className={buttonClasses({ variant: 'secondary', ...look })}>
+                {stacked ? 'Download .bundle' : '.bundle'}
+            </a>
+        </div>
     );
 }

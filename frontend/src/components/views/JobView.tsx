@@ -3,7 +3,8 @@ import { describeJob, type JobEvent, type StaleContributors } from '../../lib/jo
 import { jobSteps, type JobKind, type Step, type Timeline } from '../../lib/steps';
 import { useNow } from '../../hooks/useJobTimeline';
 import { cn } from '../../lib/utils';
-import { ContributorsNotice } from '../JobNotices';
+import { ContributorsNotice, DownloadLinks } from '../JobNotices';
+import { isDemo } from '../../lib/demo';
 import { ReviewPane } from '../ReviewPane';
 import { Button } from '../ui/button';
 import { buttonClasses } from '../ui/button-classes';
@@ -157,7 +158,7 @@ export function JobView({
                     {finished && kind === 'push' && (
                         <div className="flex flex-col gap-2">
                             <a
-                                href={`https://github.com/${fullName}/commits/${branch}`}
+                                href={`https://github.com/${fullName}/commits/${(branch ?? '').split('/').map(encodeURIComponent).join('/')}`}
                                 target="_blank"
                                 rel="noreferrer"
                                 className={buttonClasses({ variant: 'primary', className: 'h-[46px] w-full' })}
@@ -175,27 +176,13 @@ export function JobView({
                         </div>
                     )}
 
+                    {finished && kind === 'download' && !downloads && isDemo && (
+                        <p className="text-[13px] text-mute">Downloads are off in the demo.</p>
+                    )}
+
                     {finished && kind === 'download' && downloads && (
                         <div className="flex flex-col gap-2">
-                            {/* The files live on the worker's origin, where a browser ignores the
-                                download attribute. A new tab keeps the attempt from navigating
-                                this page, which would fire the unsaved-edits prompt. */}
-                            <a
-                                href={downloads.zip}
-                                target="_blank"
-                                rel="noopener"
-                                className={buttonClasses({ variant: 'primary', className: 'h-[46px] w-full' })}
-                            >
-                                Download .zip
-                            </a>
-                            <a
-                                href={downloads.bundle}
-                                target="_blank"
-                                rel="noopener"
-                                className={buttonClasses({ variant: 'secondary', className: 'h-[46px] w-full' })}
-                            >
-                                Download .bundle
-                            </a>
+                            <DownloadLinks downloads={downloads} stacked />
                             <p className="text-center text-[12.5px] text-faint">GitHub was left untouched.</p>
                         </div>
                     )}
