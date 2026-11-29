@@ -113,6 +113,7 @@ function App() {
                 onSwitchRepo={() => guardLeave(closeRepo)}
                 onLogout={() => guardLeave(handleLogout)}
                 transparent={onArt}
+                borderless={status === 'loggedOut'}
             >
                 {isDemo && (
                     <span
