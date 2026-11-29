@@ -42,7 +42,7 @@ export function Modal({
     function trapTab(e: React.KeyboardEvent) {
         if (e.key !== 'Tab') return;
         const dialog = dialogRef.current;
-        const items = [...(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+        const items = Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
         if (!items.length) return e.preventDefault();
 
         const first = items[0];
