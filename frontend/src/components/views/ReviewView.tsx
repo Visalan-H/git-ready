@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react';
 import type { Commit, Edits } from '../../lib/github';
-import { Button } from '../ui/button';
+import { cn } from '../../lib/utils';
 import { ReviewPane } from '../ReviewPane';
+import { HoldButton } from '../ui/hold-button';
+import { InfoTip } from '../ui/info-tip';
 
 export interface ReviewViewProps {
     commits: Commit[];
@@ -17,7 +20,71 @@ export interface ReviewViewProps {
     onBack: () => void;
 }
 
-// Placeholder body until the review ticket designs it.
+function Fact({
+    icon,
+    warn,
+    tip,
+    children,
+}: {
+    icon: string;
+    warn?: boolean;
+    tip: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <li
+            className={cn(
+                'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] text-text',
+                warn && 'bg-warn-soft',
+            )}
+        >
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[7px] text-[13px]',
+                    warn ? 'bg-warn-soft text-warn' : 'bg-acc-soft text-acc-txt',
+                )}
+            >
+                {icon}
+            </span>
+            <span className="min-w-0">{children}</span>
+            <InfoTip className="ml-auto h-5 w-5" label="More info">
+                {tip}
+            </InfoTip>
+        </li>
+    );
+}
+
+export function BranchDiagram({ branch }: { branch: string | null }) {
+    return (
+        <div className="rounded-[10px] border border-line bg-panel2 p-4">
+            <svg
+                width="100%"
+                viewBox="0 0 326 74"
+                fill="none"
+                role="img"
+                aria-label={`The old tip of ${branch} is kept as a backup. A new line becomes ${branch}.`}
+                className="block font-mono"
+            >
+                <path d="M14 22 H150" className="stroke-faint" strokeWidth="2" />
+                <path d="M150 22 C 180 22, 180 52, 210 52 H312" className="stroke-acc" strokeWidth="2" />
+                <path d="M150 22 H312" className="stroke-faint" strokeWidth="2" strokeDasharray="3 4" />
+                <circle cx="14" cy="22" r="5" className="fill-faint" />
+                <circle cx="82" cy="22" r="5" className="fill-faint" />
+                <circle cx="150" cy="22" r="5" className="fill-faint" />
+                <circle cx="312" cy="22" r="6" className="fill-panel2 stroke-faint" strokeWidth="2" />
+                <circle cx="312" cy="52" r="6" className="fill-acc" />
+                <text x="232" y="16" fontSize="11" className="fill-faint">
+                    backup
+                </text>
+                <text x="232" y="70" fontSize="11" className="fill-acc-txt">
+                    new {branch}
+                </text>
+            </svg>
+        </div>
+    );
+}
+
 export function ReviewView({
     commits,
     edits,
@@ -30,41 +97,78 @@ export function ReviewView({
     onBack,
 }: ReviewViewProps) {
     const count = Object.keys(edits).length;
+    const none = busy || count === 0;
 
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 className="font-serif text-2xl text-text">Before and after</h2>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="flex min-w-0 flex-col gap-1.5">
+                <button
+                    type="button"
+                    onClick={onBack}
+                    className="mb-1 w-fit cursor-pointer text-xs text-faint hover:text-text"
+                >
+                    ← Back to commits
+                </button>
+                <h1 className="font-serif text-[28px] leading-tight text-text">Before and after</h1>
                 <p className="text-sm text-mute">
                     {count} {count === 1 ? 'commit changes' : 'commits change'}. Your files stay the same.
                 </p>
+                <ReviewPane commits={commits} edits={edits} className="mt-4" />
             </div>
 
-            <ReviewPane commits={commits} edits={edits} />
+            <aside className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-6 lg:self-start">
+                <h2 className="font-serif text-2xl text-text">
+                    Push to <span className="font-mono text-xl">{branch}</span>
+                </h2>
 
-            <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-4 text-xs text-mute">
-                <p className="text-sm font-medium text-text">
-                    Push to <span className="font-mono">{branch}</span>
-                </p>
-                <p>A backup is saved first. You can undo with one click.</p>
-                {losingVerified > 0 && (
-                    <p className="text-warn">
-                        {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} will be lost.
-                    </p>
-                )}
-                {refreshesContributors && <p>The contributors list refreshes after the push.</p>}
-                <div className="flex flex-wrap items-center gap-2 pt-2">
-                    <Button variant="ghost" size="sm" onClick={onBack}>
-                        Back
-                    </Button>
-                    <Button variant="secondary" size="sm" disabled={busy || count === 0} onClick={onDownload}>
+                <BranchDiagram branch={branch} />
+
+                <ul className="flex flex-col gap-0.5">
+                    <Fact icon="✓" tip="GitReady saves your current history as a backup ref before it rewrites anything.">
+                        Backup saved first
+                    </Fact>
+                    <Fact icon="⟲" tip="Backups tab, then Restore. The branch goes back to the backup, and the history it replaces is saved as a new backup.">
+                        Undo with one click
+                    </Fact>
+                    {losingVerified > 0 && (
+                        <Fact
+                            icon="!"
+                            warn
+                            tip="A rewritten commit is a new commit, and GitHub only shows Verified for commits signed with a key. Commits from the oldest edit up to the tip lose their badge."
+                        >
+                            {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} lost
+                        </Fact>
+                    )}
+                    {refreshesContributors && (
+                        <Fact
+                            icon="↻"
+                            tip="GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames it and back so the removed AI co-authors drop off."
+                        >
+                            Contributors list refreshes
+                        </Fact>
+                    )}
+                </ul>
+
+                <HoldButton
+                    label="Hold to push"
+                    hint="Hold the button, or hold Space or Enter, for one second to rewrite history and force-push it."
+                    variant="danger"
+                    disabled={none}
+                    onConfirm={onPush}
+                    className="mt-2 h-[52px] w-full rounded-[10px] border-0 bg-bad text-[15px] text-white hover:bg-bad"
+                />
+                <div className="flex items-center justify-between text-[12.5px] text-faint">
+                    <span>Hold for 1 second</span>
+                    <button
+                        type="button"
+                        disabled={none}
+                        onClick={onDownload}
+                        className="cursor-pointer text-mute underline decoration-line2 underline-offset-[3px] hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                    >
                         Download instead
-                    </Button>
-                    <Button variant="danger" size="sm" disabled={busy || count === 0} onClick={onPush}>
-                        Rewrite and force-push
-                    </Button>
+                    </button>
                 </div>
-            </div>
+            </aside>
         </div>
     );
 }
