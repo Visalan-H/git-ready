@@ -1,7 +1,7 @@
-// Dev-only preview harness. When the app is opened with `?mock` in the URL during
-// `vite dev`, this installs an axios adapter on the shared `api` instance and answers
-// every backend call with canned data. It lets the full authed workspace render with
-// no GitHub OAuth, no MongoDB, and no worker. It is a no-op in production builds.
+// Canned-data harness. When the app opens with `?demo` (any build) or `?mock` (dev
+// only), this installs an axios adapter on the shared `api` instance and answers every
+// backend call with canned data. The full authed workspace renders with no GitHub OAuth,
+// no MongoDB, and no worker, and no request leaves the page.
 import type { AxiosInstance } from 'axios';
 import type { Audit, Backup, Commit, Repo } from './github';
 import type { User } from './auth';

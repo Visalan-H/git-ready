@@ -42,7 +42,7 @@ export function formatOffset(minutes: number): string {
 }
 
 /** An instant, written as the wall clock a viewer in `offsetMinutes` would read. */
-export function isoAt(ms: number, offsetMinutes: number): string {
+function isoAt(ms: number, offsetMinutes: number): string {
     const wall = new Date(ms + offsetMinutes * 60_000);
 
     const date = `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}`;
@@ -100,7 +100,7 @@ export function authorDate(commit: Commit, iso?: string): string {
 }
 
 /** The instant, in local-to-its-own-offset wall-clock milliseconds since epoch. */
-export function wallMsOf(iso: string): number {
+function wallMsOf(iso: string): number {
     return Date.parse(iso) + offsetOf(iso) * 60_000;
 }
 

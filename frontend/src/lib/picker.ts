@@ -10,7 +10,7 @@ export interface Score {
 
 export type Segment = 'bad' | 'warn' | 'ai' | 'empty';
 
-export const METER_SEGMENTS = 6;
+const METER_SEGMENTS = 6;
 
 const MESSAGE_FINDINGS = new Set(['vague-message', 'web-editor-default', 'repeated-chain', 'no-convention']);
 const AUTHOR_FINDINGS = new Set(['unlinked-email', 'inconsistent-name']);
