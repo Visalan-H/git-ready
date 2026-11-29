@@ -121,7 +121,7 @@ export function describeJob(event: JobEvent): string {
                   ? 'Pushed. Old history saved as a backup, and GitHub is rebuilding the contributors list.'
                   : 'Pushed. Old history saved as a backup.';
         case 'noop':
-            return 'Nothing to do: the history already matches.';
+            return 'Nothing to push. Your history already matches.';
         case 'lease-rejected':
             return 'The branch changed during the push. Nothing was changed. Reload and try again.';
         case 'failed':

@@ -451,7 +451,7 @@ export function Workspace({
                     {view === 'commits' && (
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                             <h1 className="font-serif text-[28px] leading-tight text-text">
-                                {left > 0 ? `${left} left to fix` : 'All clean'}
+                                {left > 0 ? `${left} left to fix` : 'All clean. Ready to push.'}
                             </h1>
                             {total > 0 && (
                                 <div className="flex items-center gap-2.5 text-xs text-mute">

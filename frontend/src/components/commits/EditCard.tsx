@@ -221,7 +221,7 @@ export function EditCard({
             )}
             {failed && (
                 <div className="flex items-center gap-1.5 text-xs text-bad">
-                    <span>Failed to generate suggestion: {failed}</span>
+                    <span>No suggestion: {failed}</span>
                     <button type="button" onClick={onSuggest} className="cursor-pointer font-medium underline">
                         Retry
                     </button>
@@ -338,12 +338,12 @@ export function EditCard({
             {diffOpen && (
                 <div className="border-t border-line pt-3">
                     {diff === 'loading' || diff === undefined ? (
-                        <p className="animate-pulse py-2 font-mono text-xs text-faint">[ loading patch diff… ]</p>
+                        <p className="animate-pulse py-2 font-mono text-xs text-faint">Loading the diff…</p>
                     ) : 'error' in diff ? (
                         <p className="text-xs text-bad">Could not load the diff: {diff.error}</p>
                     ) : (
                         <pre className="max-h-60 overflow-auto rounded border border-line bg-bg p-3 font-mono text-[11px] leading-relaxed text-mute">
-                            {diff.patch.patch || 'Binary or empty commit patch.'}
+                            {diff.patch.patch || 'No text changes in this commit.'}
                         </pre>
                     )}
                 </div>

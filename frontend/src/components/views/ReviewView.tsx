@@ -128,7 +128,7 @@ export function ReviewView({
                 <BranchDiagram branch={branch} />
 
                 <ul className="flex flex-col gap-0.5">
-                    <Fact icon={Check} tipLabel="About the backup" tip="GitReady saves your current history as a backup ref before it rewrites anything.">
+                    <Fact icon={Check} tipLabel="About the backup" tip="GitReady saves your current history as a backup before it rewrites anything.">
                         Backup saved first
                     </Fact>
                     <Fact icon={Undo2} tipLabel="About undoing a push" tip="Backups tab, then Restore. The branch goes back to the backup, and the history it replaces is saved as a new backup.">
