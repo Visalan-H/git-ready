@@ -31,6 +31,7 @@ export function Navbar({
     onSwitchRepo,
     onLogout,
     transparent,
+    borderless,
     children,
 }: {
     user: User | null;
@@ -38,6 +39,7 @@ export function Navbar({
     onSwitchRepo: () => void;
     onLogout: () => void;
     transparent?: boolean;
+    borderless?: boolean;
     children?: React.ReactNode;
 }) {
     const menuItem =
@@ -45,7 +47,7 @@ export function Navbar({
 
     return (
         <header
-            className={`sticky top-0 z-40 w-full border-b ${transparent ? 'border-transparent bg-transparent' : 'border-line bg-bg'}`}
+            className={`sticky top-0 z-40 w-full border-b ${transparent ? 'bg-transparent' : 'bg-bg'} ${transparent || borderless ? 'border-transparent' : 'border-line'}`}
         >
             <div className="flex h-[52px] items-center gap-2.5 px-4 sm:px-5 text-[13.5px]">
                 <button
