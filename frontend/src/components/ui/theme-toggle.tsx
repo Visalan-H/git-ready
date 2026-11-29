@@ -33,28 +33,10 @@ export function ThemeToggle() {
         }
 
         setSwitching(true);
-        // A triangle from the top-left corner whose long edge sweeps to the bottom-right.
-        // At width + height its edge passes the far corner, so the new theme covers all.
-        const reach = window.innerWidth + window.innerHeight;
         const transition = document.startViewTransition(apply);
-
-        transition.ready
-            .then(() => {
-                root.animate(
-                    {
-                        clipPath: [
-                            'polygon(0px 0px, 0px 0px, 0px 0px)',
-                            `polygon(0px 0px, ${reach}px 0px, 0px ${reach}px)`,
-                        ],
-                    },
-                    { duration: 700, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
-                );
-            })
-            .catch(() => {
-                // The transition was skipped or superseded. The theme change already applied.
-            });
-
-        transition.finished.finally(() => setSwitching(false));
+        // A skipped transition rejects these, but the theme change has applied anyway.
+        transition.ready.catch(() => {});
+        transition.finished.catch(() => {}).finally(() => setSwitching(false));
     }
 
     return (
