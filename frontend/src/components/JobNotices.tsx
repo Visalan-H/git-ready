@@ -25,7 +25,7 @@ export function ContributorsNotice({
                         on GitHub.
                     </>
                 ) : (
-                    'GitHub still lists the AI co-authors.'
+                    'GitHub still lists the old contributors.'
                 )}
             </span>
             <InfoTip label="Why the contributors list is stale">
@@ -39,8 +39,8 @@ export function ContributorsNotice({
                 ) : (
                     <>
                         {stale.kind === 'download'
-                            ? 'Once you push this history, GitHub will still show the AI co-authors, because it caches the contributors list.'
-                            : 'The AI co-authors are gone from your commits, but GitHub caches the contributors list.'}{' '}
+                            ? 'Once you push this history, GitHub will still show the old contributors, because it caches the contributors list.'
+                            : 'Your commits have their new authors, but GitHub caches the contributors list.'}{' '}
                         {stale.kind === 'forbidden' &&
                             'GitReady could not rename the branch for you, because that takes admin rights on the repo. '}
                         The list only rebuilds when the default branch is renamed. Rename{' '}

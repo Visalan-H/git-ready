@@ -2,7 +2,7 @@
 
 import { test, expect } from 'bun:test';
 import type { Commit, Edits } from './github';
-import { EMAIL, effectiveAuthor, knownIdentities, sameIdentity } from './authors';
+import { EMAIL, changesContributors, effectiveAuthor, knownIdentities, sameIdentity } from './authors';
 
 function commit(sha: string, name: string, email: string): Commit {
     const who = { name, email, date: '2024-01-01T00:00:00Z' };
@@ -67,4 +67,25 @@ test('the email check accepts ordinary addresses and rejects obvious junk', () =
     expect(EMAIL.test('me@example')).toBe(false);
     expect(EMAIL.test('me example.com')).toBe(false);
     expect(EMAIL.test('')).toBe(false);
+});
+
+test('changing an author changes who GitHub lists as a contributor', () => {
+    const a = commit('a', 'Me', 'me@x.com');
+    expect(changesContributors([a], { a: { authorName: 'Friend', authorEmail: 'friend@x.com' } })).toBe(true);
+    expect(changesContributors([a], { a: { authorEmail: 'other@x.com' } })).toBe(true);
+});
+
+test('a squash or an AI trailer removal changes contributors too', () => {
+    const a = commit('a', 'Me', 'me@x.com');
+    const b = { ...commit('b', 'Me', 'me@x.com'), commit: { ...commit('b', 'Me', 'me@x.com').commit, message: 'x\n\nCo-authored-by: Claude <noreply@anthropic.com>' } };
+    expect(changesContributors([a, b], { a: { squash: true } })).toBe(true);
+    expect(changesContributors([a, b], { b: { message: 'x' } })).toBe(true);
+});
+
+test('a message, a date, or the same author in another case leaves contributors alone', () => {
+    const a = commit('a', 'Me', 'me@x.com');
+    expect(changesContributors([a], { a: { message: 'feat: clearer' } })).toBe(false);
+    expect(changesContributors([a], { a: { authorDate: '2024-02-01T00:00:00Z' } })).toBe(false);
+    expect(changesContributors([a], { a: { authorName: 'Me', authorEmail: 'ME@x.com' } })).toBe(false);
+    expect(changesContributors([a], {})).toBe(false);
 });

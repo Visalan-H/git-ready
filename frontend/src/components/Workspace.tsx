@@ -12,7 +12,7 @@ import {
     type Repo,
 } from '../lib/github';
 import { afterPush, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
-import { removesAiCoAuthors } from '../lib/trailers';
+import { changesContributors } from '../lib/authors';
 import { mergeEdit } from '../lib/edits';
 import { cacheScore, scoreOf } from '../lib/picker';
 import { emptyHistory, record, sameEdits, undo, type History } from '../lib/history';
@@ -109,7 +109,7 @@ export function Workspace({
     // GitHub builds the contributors list from the default branch only, so that is the
     // one branch the post-push rename round trip runs on.
     const refreshesContributors =
-        audit?.branch === repo.default_branch && removesAiCoAuthors(commits, edits);
+        audit?.branch === repo.default_branch && changesContributors(commits, edits);
 
     const problems = useMemo(() => (audit ? problemsOf(audit, edits) : []), [audit, edits]);
     const { total, left } = progressOf(problems);
@@ -307,7 +307,7 @@ export function Workspace({
         setEvent({ type: 'progress', phase: 'queued' });
 
         // Read now: the edits are cleared by the time the job reports done.
-        const stripsAi = removesAiCoAuthors(audit.commits, edits);
+        const movesCredit = changesContributors(audit.commits, edits);
 
         try {
             const job = await startRewrite(repo.full_name, {
@@ -320,7 +320,7 @@ export function Workspace({
                 setEvent(next);
 
                 if (next.type === 'done') {
-                    if (stripsAi) setStaleContributors(afterPush(next.contributors));
+                    if (movesCredit) setStaleContributors(afterPush(next.contributors));
                     resetEdits();
                     setRestoreKey((key) => key + 1);
                     load();
@@ -353,7 +353,7 @@ export function Workspace({
         setView('job');
         setEvent({ type: 'progress', phase: 'queued' });
 
-        const stripsAi = removesAiCoAuthors(audit.commits, edits);
+        const movesCredit = changesContributors(audit.commits, edits);
 
         try {
             const job = await startRewrite(repo.full_name, {
@@ -367,7 +367,7 @@ export function Workspace({
                 if (next.type !== 'done') return;
                 if (job.downloads) setDownloads(job.downloads);
                 // An earlier push's advice still stands, so a download never replaces it.
-                if (stripsAi) setStaleContributors((current) => current ?? { kind: 'download' });
+                if (movesCredit) setStaleContributors((current) => current ?? { kind: 'download' });
             });
         } catch (err) {
             setEvent({ type: 'failed', message: apiError(err) });

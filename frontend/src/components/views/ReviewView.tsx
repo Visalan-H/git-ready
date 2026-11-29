@@ -145,7 +145,7 @@ export function ReviewView({
                         <Fact
                             icon={RefreshCw}
                             tipLabel="About the contributors list"
-                            tip="GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames it and back so the removed AI co-authors drop off."
+                            tip="GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames it and back so it matches the new authors."
                         >
                             Contributors list refreshes
                         </Fact>
