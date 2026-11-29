@@ -34,7 +34,7 @@ async function startRewrite(req, res) {
 
     const target = branch || meta.default_branch;
 
-    // A protected branch refuses the force-push after the whole clone and rewrite have
+    // A branch that blocks force pushes refuses the push after the whole clone and rewrite have
     // run. A failed check does not block: GitHub still has the last word at push time.
     if (!download) {
         try {

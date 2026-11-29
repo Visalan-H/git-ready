@@ -10,8 +10,8 @@ const { rateLimit, HOUR } = require('../middleware/rateLimitMiddleware');
 const router = express.Router();
 
 // Express decodes %2F in a param, so "x%2F..%2Fme" would otherwise reach GitHub URLs
-// built from these as a path of its own.
-// GitHub allows a leading dot, as in ".github", but "." and ".." are path steps.
+// built from these as a path of its own. A leading dot is legal, as in ".github", but
+// "." and ".." are path steps.
 const NAME = /^(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 
 function checkName(req, res, next, value) {
