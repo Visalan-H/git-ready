@@ -100,7 +100,7 @@ export function ReviewView({
     const none = busy || count === 0;
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="flex min-w-0 flex-col gap-1.5">
                 <button
                     type="button"

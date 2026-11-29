@@ -30,7 +30,7 @@ export function ReviewPane({
                 className,
             )}
         >
-            <div className="grid grid-cols-[1fr_28px_1fr] items-center gap-x-2 border-b border-line px-4 py-2.5 font-sans text-xs uppercase tracking-wider text-faint">
+            <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-x-2 border-b border-line px-4 py-2.5 font-sans text-xs uppercase tracking-wider text-faint">
                 <span>Now</span>
                 <span />
                 <span>After push</span>
@@ -40,7 +40,7 @@ export function ReviewPane({
                     <div
                         key={row.key}
                         className={cn(
-                            'grid min-h-11 grid-cols-[1fr_28px_1fr] items-center gap-x-2 border-b border-line px-4 py-2 last:border-b-0',
+                            'grid min-h-11 grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-x-2 border-b border-line px-4 py-2 last:border-b-0',
                             ROW[row.kind],
                         )}
                     >

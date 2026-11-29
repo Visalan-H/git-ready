@@ -113,7 +113,7 @@ export function JobView({
 
     return (
         <div className="flex flex-col gap-4">
-            <div className={cn('grid gap-6', showTable && 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
+            <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-6', showTable && 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
                 {showTable && (
                     <div className={cn('flex min-w-0 flex-col gap-1.5', running && 'opacity-45')}>
                         <h1 className="font-serif text-[28px] leading-tight text-text">Before and after</h1>
