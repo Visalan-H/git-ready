@@ -1,10 +1,11 @@
-// Dev-only preview harness. When the app is opened with `?mock` in the URL during
-// `vite dev`, this installs an axios adapter on the shared `api` instance and answers
-// every backend call with canned data. It lets the full authed workspace render with
-// no GitHub OAuth, no MongoDB, and no worker. It is a no-op in production builds.
+// Canned-data harness. When the app opens with `?demo` (any build) or `?mock` (dev
+// only), this installs an axios adapter on the shared `api` instance and answers every
+// backend call with canned data. The full authed workspace renders with no GitHub OAuth,
+// no MongoDB, and no worker, and no request leaves the page.
 import type { AxiosInstance } from 'axios';
 import type { Audit, Backup, Commit, Repo } from './github';
 import type { User } from './auth';
+import { stripAiTrailers } from './trailers';
 
 const user: User = {
     id: 'u1',
@@ -15,10 +16,14 @@ const user: User = {
     createdAt: '2021-01-01T00:00:00Z',
 };
 
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
 const repos: Repo[] = [
-    { id: 1, name: 'gitready', full_name: 'octocat/gitready', default_branch: 'main', private: false },
-    { id: 2, name: 'portfolio-site', full_name: 'octocat/portfolio-site', default_branch: 'main', private: false },
-    { id: 3, name: 'side-quest', full_name: 'octocat/side-quest', default_branch: 'master', private: true },
+    { id: 1, name: 'gitready', full_name: 'octocat/gitready', default_branch: 'main', private: false, pushed_at: ago(2) },
+    { id: 2, name: 'portfolio-site', full_name: 'octocat/portfolio-site', default_branch: 'main', private: false, pushed_at: ago(48) },
+    { id: 3, name: 'side-quest', full_name: 'octocat/side-quest', default_branch: 'master', private: true, pushed_at: ago(24 * 5) },
+    { id: 4, name: 'tag-parter', full_name: 'octocat/tag-parter', default_branch: 'master', private: false, pushed_at: ago(24 * 21) },
+    { id: 5, name: 'dotfiles', full_name: 'octocat/dotfiles', default_branch: 'main', private: false, pushed_at: ago(24 * 65) },
 ];
 
 function commit(
@@ -97,6 +102,26 @@ const audit: Audit = {
     findings,
 };
 
+// Counts vary by repo so the picker shows a spread of meters. Other repos are clean.
+function auditFor(url: string): Audit {
+    const withoutAi: Audit = {
+        ...audit,
+        commits: audit.commits.map((c) => ({ ...c, commit: { ...c.commit, message: stripAiTrailers(c.commit.message) } })),
+    };
+    const name = url.split('/')[4];
+    if (name === 'gitready') return audit;
+    if (name === 'portfolio-site') {
+        const keep = findings
+            .filter((f) => f.id !== 'unlinked-email')
+            .map((f) => ({ ...f, shas: f.shas.slice(0, 3), count: 3 }));
+        return { ...audit, findings: keep };
+    }
+    if (name === 'side-quest') {
+        return { ...withoutAi, findings: findings.filter((f) => f.id === 'unlinked-email') };
+    }
+    return { ...withoutAi, findings: [] };
+}
+
 const backups: Backup[] = [
     { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', createdAt: 1717500000000 },
     { ref: 'refs/backup/main-1717400000000', sha: 'cc33dd44', branch: 'main', createdAt: 1717400000000 },
@@ -119,8 +144,19 @@ function stream(event: { type: string; [key: string]: unknown }): string {
     return `data:text/event-stream,${encodeURIComponent(frame)}`;
 }
 
+// One suggestion per vague commit, so "Fix all" reads like a real history.
+const SUGGESTIONS: Record<string, string> = {
+    a1b2c3d: 'feat(auth): add email and password login',
+    b2c3d4e: 'fix(auth): reject empty passwords on sign up',
+    c3d4e5f: 'fix(api): stop logging request bodies',
+    d4e5f6a: 'feat(auth): keep the session in a 7 day cookie',
+    b8c9d0e: 'style(login): align the form fields',
+    c9d0e1f: 'fix(login): show the error under the password field',
+    e1f2a3b: 'fix(auth): refresh the token before it expires',
+};
+
 // Match the small set of routes the UI reads. Writes (rewrite/restore) return a fake
-// job handle whose stream reports done straight away, without changing the canned data.
+// job handle whose stream reports done straight away. A rewrite adds the backup it would cut.
 export function installMock(api: AxiosInstance) {
     api.defaults.adapter = (config) => {
         const url = config.url ?? '';
@@ -129,17 +165,12 @@ export function installMock(api: AxiosInstance) {
         if (url === '/api/auth/me') return reply(user, config);
         if (url === '/api/auth/logout') return reply({}, config);
         if (url === '/api/repos') return reply(repos, config);
-        if (url.endsWith('/audit')) return reply(audit, config);
+        if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);
 
         if (url.endsWith('/suggest')) {
-            return reply(
-                {
-                    message: 'feat(auth): add email + password login form with client-side validation',
-                    source: 'diff',
-                },
-                config,
-            );
+            const { sha } = JSON.parse(String(config.data ?? '{}')) as { sha?: string };
+            return reply({ message: SUGGESTIONS[sha ?? ''] ?? 'chore: tidy up', source: 'diff' }, config);
         }
         if (url.endsWith('/patch')) {
             return reply(
@@ -163,6 +194,8 @@ export function installMock(api: AxiosInstance) {
                     ? { status: 'forbidden' }
                     : { status: 'refreshed' };
 
+            const createdAt = Date.now();
+            backups.unshift({ ref: `refs/backup/main-${createdAt}`, sha: 'ee55ff66', branch: 'main', createdAt });
             return reply(
                 { jobId: 'job1', streamUrl: stream({ type: 'done', backupRef: backups[0].ref, contributors }) },
                 config,

@@ -1,42 +1,66 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiError, listBackups, startRestore, type Backup, type Repo } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
-import { History, RotateCcw, AlertTriangle } from 'lucide-react';
+import { backupDate, backupTitle, commitsGoingBack } from '../lib/backups';
+import { cn } from '../lib/utils';
 import { Button } from './ui/button';
-import { Badge } from './ui/badge';
+import { HoldButton } from './ui/hold-button';
+
+const DOTS = 12;
+
+
+export interface RestorePanelProps {
+    repo: Repo;
+    refreshKey?: number;
+    // True while another job is moving the branch, so a restore would race it.
+    disabled?: boolean;
+    stagedCount?: number;
+    /** Newest-first shas of the live branch, to count how far a backup goes back. */
+    historyShas?: string[];
+    /** Set to a backup ref to open its restore card, for example from "Undo push". */
+    openRef?: string | null;
+    onRunningChange?: (running: boolean) => void;
+    onRestored?: (done: JobEvent) => void;
+}
 
 export function RestorePanel({
     repo,
     refreshKey = 0,
     disabled = false,
     stagedCount = 0,
+    historyShas = [],
+    openRef = null,
     onRunningChange,
     onRestored,
-}: {
-    repo: Repo;
-    refreshKey?: number;
-    // True while another job is moving the branch, so a restore would race it.
-    disabled?: boolean;
-    stagedCount?: number;
-    onRunningChange?: (running: boolean) => void;
-    onRestored?: (done: JobEvent) => void;
-}) {
+}: RestorePanelProps) {
     const [backups, setBackups] = useState<Backup[] | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [pending, setPending] = useState<Backup | null>(null);
+    const [retry, setRetry] = useState(0);
+    const [pendingRef, setPendingRef] = useState<string | null>(null);
+    const [seenOpenRef, setSeenOpenRef] = useState<string | null>(null);
     const [event, setEvent] = useState<JobEvent | null>(null);
     const close = useRef<(() => void) | null>(null);
 
     const running = event?.type === 'progress';
 
-    const load = useCallback(() => {
-        setError(null);
-        listBackups(repo.full_name)
-            .then(setBackups)
-            .catch((err) => setError(apiError(err)));
-    }, [repo.full_name]);
+    if (openRef !== seenOpenRef) {
+        setSeenOpenRef(openRef);
+        if (openRef) setPendingRef(openRef);
+    }
 
-    useEffect(load, [load, refreshKey]);
+    useEffect(() => {
+        let live = true;
+        listBackups(repo.full_name)
+            .then((list) => {
+                if (!live) return;
+                setError(null);
+                setBackups(list);
+            })
+            .catch((err) => live && setError(apiError(err)));
+        return () => {
+            live = false;
+        };
+    }, [repo.full_name, refreshKey, retry]);
 
     useEffect(() => {
         if (!running) return;
@@ -52,7 +76,7 @@ export function RestorePanel({
     useEffect(() => () => close.current?.(), []);
 
     async function confirmRestore(backup: Backup) {
-        setPending(null);
+        setPendingRef(null);
         setEvent({ type: 'progress', phase: 'cloning' });
 
         try {
@@ -64,7 +88,7 @@ export function RestorePanel({
             close.current = watchJob(job.streamUrl, (next) => {
                 setEvent(next);
                 if (next.type !== 'done') return;
-                load();
+                setRetry((n) => n + 1);
                 onRestored?.(next);
             });
         } catch (err) {
@@ -72,138 +96,196 @@ export function RestorePanel({
         }
     }
 
-    if (error) {
-        return (
-            <div className="p-4 rounded-lg border border-rose-500/20 bg-rose-500/5 text-center">
-                <p className="text-xs text-rose-500 font-medium">{error}</p>
-                <button
-                    type="button"
-                    onClick={load}
-                    className="text-xs text-ink-mute hover:text-ink dark:hover:text-on-primary underline mt-1"
-                >
-                    Retry
-                </button>
-            </div>
-        );
-    }
+    const liveSha = historyShas[0];
 
     return (
-        <div className="p-4 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <History className="w-4 h-4 text-ink-faint" />
-                    <h2 className="section-eyebrow text-ink-mute dark:text-on-dark-mute">
-                        Backups
-                    </h2>
-                </div>
-                <span className="text-xs text-ink-faint dark:text-on-dark-faint">
-                    Saved before every push
-                </span>
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h1 className="font-serif text-[28px] leading-tight text-text">Backups</h1>
+                <span className="text-sm text-mute">One is saved before every push</span>
             </div>
 
             {event && (
-                <div className={`p-3 rounded-lg text-xs flex items-center gap-2 ${
-                    event.type === 'failed'
-                        ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-                        : 'bg-canvas-soft dark:bg-primary-deep text-ink dark:text-on-dark-mute border border-hairline dark:border-hairline-dark/80'
-                }`}>
-                    <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
+                <div
+                    className={cn(
+                        'flex items-center gap-2 rounded-lg border p-3 text-xs',
+                        event.type === 'failed'
+                            ? 'border-bad/40 bg-bad-soft text-bad'
+                            : 'border-line bg-panel2 text-text',
+                    )}
+                >
+                    <span className={cn('h-2 w-2 rounded-full bg-current', running && 'animate-pulse')} />
                     <span>{describeJob(event)}</span>
                 </div>
             )}
 
-            {!backups ? (
-                <p className="text-xs text-ink-faint dark:text-on-dark-faint py-2">Loading…</p>
-            ) : backups.length === 0 ? (
-                <div className="py-4 text-center text-xs text-ink-faint dark:text-on-dark-faint border border-dashed border-hairline dark:border-hairline-dark/80 rounded-lg">
-                    No backups yet — one is saved before each push.
-                </div>
+            {error ? (
+                <p className="text-sm text-bad">
+                    {error}{' '}
+                    <button
+                        type="button"
+                        onClick={() => setRetry((n) => n + 1)}
+                        className="cursor-pointer text-mute underline hover:text-text"
+                    >
+                        Retry
+                    </button>
+                </p>
+            ) : !backups ? (
+                <p className="text-sm text-faint">Loading backups…</p>
             ) : (
-                <div className="rounded-lg border border-hairline dark:border-hairline-dark overflow-hidden divide-y divide-hairline dark:divide-hairline-dark/60">
-                    {backups.map((backup) => (
-                        <div
-                            key={backup.ref}
-                            className="p-3 flex items-center justify-between gap-3 hover:bg-canvas-soft/50 dark:hover:bg-primary-deep/40 transition-colors"
-                        >
-                            <div className="flex items-center gap-3 min-w-0">
-                                <RotateCcw className="w-3.5 h-3.5 text-ink-faint shrink-0" />
-                                <div className="flex flex-col min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <span className="font-mono text-xs font-semibold text-ink dark:text-on-primary">
-                                            {backup.branch}
-                                        </span>
-                                        <Badge variant="outline" className="font-mono text-[10px]">
-                                            {backup.sha.slice(0, 7)}
-                                        </Badge>
-                                    </div>
-                                    <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
-                                        {backup.createdAt
-                                            ? new Date(backup.createdAt).toLocaleString(undefined, {
-                                                  dateStyle: 'medium',
-                                                  timeStyle: 'short',
-                                              })
-                                            : 'Unknown date'}
-                                    </span>
-                                </div>
-                            </div>
+                <ol className="relative flex max-w-[900px] flex-col gap-1.5 before:absolute before:bottom-8 before:left-[19px] before:top-6 before:w-0.5 before:bg-line">
+                    <Node
+                        live
+                        title={
+                            <>
+                                Live on GitHub
+                                <span className="rounded-full bg-acc-soft px-2 py-0.5 text-[11px] font-medium text-acc-txt">
+                                    now
+                                </span>
+                            </>
+                        }
+                        meta={
+                            <>
+                                {liveSha && <span>{liveSha.slice(0, 7)}</span>}
+                                {historyShas.length > 0 && <span>{historyShas.length} commits</span>}
+                            </>
+                        }
+                    />
 
-                            {pending?.ref === backup.ref ? (
-                                <div className="flex items-center gap-2 shrink-0">
-                                    <Button
-                                        variant="destructive"
-                                        size="sm"
-                                        disabled={disabled}
-                                        onClick={() => confirmRestore(backup)}
-                                        className="h-7 text-xs"
-                                    >
-                                        Confirm
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => setPending(null)}
-                                        className="h-7 text-xs"
-                                    >
-                                        Cancel
-                                    </Button>
-                                </div>
-                            ) : (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={running || disabled}
-                                    onClick={() => setPending(backup)}
-                                    className="h-7 text-xs gap-1"
-                                >
-                                    <RotateCcw className="w-3 h-3" />
-                                    <span>Restore</span>
-                                </Button>
-                            )}
-                        </div>
-                    ))}
-                </div>
+                    {backups.length === 0 && <li className="py-4 pl-[52px] text-sm text-faint">No backups yet</li>}
+
+                    {backups.map((backup) => {
+                        const open = pendingRef === backup.ref;
+                        const back = commitsGoingBack(historyShas, backup.sha);
+                        return (
+                            <Node
+                                key={backup.ref}
+                                open={open}
+                                title={backupTitle(backup.ref)}
+                                meta={
+                                    <>
+                                        <span>{backup.sha.slice(0, 7)}</span>
+                                        <span>{backupDate(backup.createdAt)}</span>
+                                    </>
+                                }
+                                action={
+                                    open ? (
+                                        <>
+                                            <Button variant="ghost" size="sm" onClick={() => setPendingRef(null)}>
+                                                Cancel
+                                            </Button>
+                                            <HoldButton
+                                                label="Hold to restore"
+                                                hint="Hold to restore this backup"
+                                                size="md"
+                                                disabled={disabled || running}
+                                                onConfirm={() => confirmRestore(backup)}
+                                            />
+                                        </>
+                                    ) : (
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={running || disabled}
+                                            onClick={() => setPendingRef(backup.ref)}
+                                            className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                                        >
+                                            Restore
+                                        </Button>
+                                    )
+                                }
+                                detail={
+                                    <>
+                                            {back !== null ? (
+                                                <>
+                                                    <span>
+                                                        <b className="font-medium text-text">{back}</b> commits go back
+                                                    </span>
+                                                    <Dots filled={back} total={historyShas.length} />
+                                                </>
+                                            ) : (
+                                                liveSha && (
+                                                    <span className="font-mono">
+                                                        {backup.sha.slice(0, 7)} replaces {liveSha.slice(0, 7)}
+                                                    </span>
+                                                )
+                                            )}
+                                            <span>Live history is backed up first</span>
+                                            {stagedCount > 0 && (
+                                                <span className="text-warn">
+                                                    {stagedCount === 1
+                                                        ? 'Your staged edit will be discarded'
+                                                        : `Your ${stagedCount} staged edits will be discarded`}
+                                                </span>
+                                            )}
+                                    </>
+                                }
+                            />
+                        );
+                    })}
+                </ol>
             )}
+        </div>
+    );
+}
 
-            {pending && (
-                <div className="p-3 rounded-lg border border-amber-500/20 bg-amber-500/5 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
+function Node({
+    live,
+    open,
+    title,
+    meta,
+    action,
+    detail,
+}: {
+    live?: boolean;
+    open?: boolean;
+    title: React.ReactNode;
+    meta: React.ReactNode;
+    action?: React.ReactNode;
+    detail?: React.ReactNode;
+}) {
+    return (
+        <li
+            className={cn(
+                'group relative grid grid-cols-[40px_1fr] items-center gap-x-3 rounded-xl py-3.5 pr-4 sm:grid-cols-[40px_1fr_auto]',
+                !live && 'focus-within:bg-panel hover:bg-panel hover:shadow-[inset_0_0_0_1px_var(--line2)]',
+                open && 'bg-panel shadow-[inset_0_0_0_1px_var(--acc-line)] hover:shadow-[inset_0_0_0_1px_var(--acc-line)]',
+            )}
+        >
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'relative z-10 h-3 w-3 justify-self-center rounded-full border-2',
+                    live ? 'border-acc bg-acc shadow-[0_0_0_5px_var(--acc-soft)]' : 'border-faint bg-bg',
+                )}
+            />
+            <div className="min-w-0">
+                <div className="flex items-center gap-2.5 text-[15px] font-medium text-text">{title}</div>
+                <div className="mt-0.5 flex gap-3 font-mono text-[12.5px] text-faint">{meta}</div>
+            </div>
+            {action && (
+                <div className="col-start-2 mt-3 flex items-center gap-2 sm:col-start-3 sm:row-start-1 sm:mt-0">{action}</div>
+            )}
+            {detail && (
+                <div className="expand col-start-2 sm:col-[2/4]" data-open={open ? 'true' : 'false'} inert={!open}>
                     <div>
-                        <p className="font-semibold">Restore this backup?</p>
-                        <p className="mt-0.5 leading-relaxed text-amber-700 dark:text-amber-400">
-                            Force-pushes <span className="font-mono font-semibold">{pending.branch}</span> back to{' '}
-                            <span className="font-mono font-semibold">{pending.sha.slice(0, 7)}</span>. A new backup is saved first, so this is undoable too.
-                        </p>
-                        {stagedCount > 0 && (
-                            <p className="mt-1 font-semibold">
-                                {stagedCount === 1
-                                    ? 'Your staged edit will be discarded, because it belongs'
-                                    : `Your ${stagedCount} staged edits will be discarded, because they belong`}{' '}
-                                to the history being replaced.
-                            </p>
-                        )}
+                        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3 text-[12.5px] text-mute sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+                            {detail}
+                        </div>
                     </div>
                 </div>
             )}
-        </div>
+        </li>
+    );
+}
+
+function Dots({ filled, total }: { filled: number; total: number }) {
+    const on = total > 0 ? Math.max(1, Math.round((filled / total) * DOTS)) : 0;
+    return (
+        <span className="flex items-center gap-[3px]" aria-hidden="true">
+            {Array.from({ length: DOTS }, (_, i) => (
+                <i key={i} className={cn('h-1.5 w-1.5 rounded-full', i < on ? 'bg-acc' : 'bg-faint')} />
+            ))}
+        </span>
     );
 }

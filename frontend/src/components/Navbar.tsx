@@ -1,88 +1,110 @@
 import type { User } from '../lib/auth';
 import type { Repo } from '../lib/github';
+import { Logo } from './Logo';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { ThemeToggle } from './ui/theme-toggle';
-import { Badge } from './ui/badge';
+
+function Avatar({ user }: { user: User }) {
+    if (user.avatarUrl) {
+        return <img src={user.avatarUrl} alt="" className="h-[26px] w-[26px] shrink-0 rounded-full object-cover" />;
+    }
+    return (
+        <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-acc text-[10px] font-semibold text-acc-ink">
+            {user.username.slice(0, 2).toUpperCase()}
+        </span>
+    );
+}
+
+function moveInMenu(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    if (items.length === 0) return;
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === 'ArrowDown' ? (at + 1) % items.length : at <= 0 ? items.length - 1 : at - 1;
+    items[next].focus();
+}
 
 export function Navbar({
     user,
     repo,
-    editedCount,
     onSwitchRepo,
     onLogout,
+    transparent,
+    children,
 }: {
     user: User | null;
     repo: Repo | null;
-    editedCount: number;
     onSwitchRepo: () => void;
     onLogout: () => void;
+    transparent?: boolean;
+    children?: React.ReactNode;
 }) {
+    const menuItem =
+        'w-full text-left rounded-md px-2.5 py-2 text-sm text-text hover:bg-panel2 focus-visible:bg-panel2 outline-none cursor-pointer';
+
     return (
-        <header className="sticky top-0 z-40 w-full border-b border-hairline dark:border-hairline-dark bg-canvas/80 dark:bg-primary-deep/80 backdrop-blur-md">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:h-14 sm:py-0 flex flex-wrap items-center gap-x-4 gap-y-2 sm:flex-nowrap sm:justify-between">
-                {/* Brand */}
+        <header
+            className={`sticky top-0 z-40 w-full border-b ${transparent ? 'border-transparent bg-transparent' : 'border-line bg-bg'}`}
+        >
+            <div className="flex h-[52px] items-center gap-2.5 px-4 sm:px-5 text-[13.5px]">
                 <button
                     type="button"
                     onClick={onSwitchRepo}
-                    className="font-display text-base font-semibold tracking-tight text-ink dark:text-on-primary select-none cursor-pointer"
-                    aria-label="gitready home"
+                    className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center"
+                    aria-label="GitReady home"
                 >
-                    gitready
+                    <Logo labelClassName={repo ? 'max-sm:sr-only' : undefined} />
                 </button>
 
-                {/* Repo info — its own full-width row on mobile so it can't collide with
-                    the controls on the right; back to inline, sharing row 1, at sm+. */}
                 {repo && (
-                    <div className="order-3 sm:order-none basis-full sm:basis-auto flex items-center gap-2 sm:pl-2 sm:border-l border-hairline dark:border-hairline-dark text-xs min-w-0">
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-canvas-soft dark:bg-primary-deep border border-hairline dark:border-hairline-dark font-mono text-ink dark:text-on-dark-mute min-w-0 flex-1 sm:flex-none sm:max-w-xs truncate">
-                            <span className="text-ink-faint dark:text-on-dark-faint text-[10px] select-none">repo:</span>
-                            <span className="truncate">{repo.full_name}</span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={onSwitchRepo}
-                            className="shrink-0 text-xs text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary underline decoration-ink-faint dark:decoration-on-dark-faint underline-offset-2 transition-colors cursor-pointer"
-                        >
-                            switch
-                        </button>
-                    </div>
+                    <>
+                        <span className="text-faint" aria-hidden="true">/</span>
+                        <span className="min-w-0 truncate text-text" title={repo.name}>
+                            {repo.name}
+                        </span>
+                        <span className="hidden sm:inline rounded-md border border-line2 px-[7px] py-px font-mono text-xs text-mute">
+                            {repo.default_branch}
+                        </span>
+                    </>
                 )}
 
-                {/* Right controls */}
-                <div className="order-2 sm:order-none ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
-                    {editedCount > 0 && (
-                        <Badge variant="warning">
-                            <span className="font-mono">{editedCount}</span> staged {editedCount === 1 ? 'edit' : 'edits'}
-                        </Badge>
-                    )}
-
-                    <ThemeToggle />
-
+                <div className="ml-auto flex shrink-0 items-center gap-2 text-mute">
+                    {children}
+                    <span className="flex shrink-0 [&>button]:shrink-0 max-sm:[&>button]:size-10">
+                        <ThemeToggle />
+                    </span>
                     {user && (
-                        <div className="flex items-center gap-2 pl-2 border-l border-hairline dark:border-hairline-dark">
-                            {user.avatarUrl ? (
-                                <img
-                                    src={user.avatarUrl}
-                                    alt={user.username}
-                                    className="w-6 h-6 rounded-full ring-1 ring-hairline dark:ring-hairline-dark object-cover"
-                                />
-                            ) : (
-                                <div className="w-6 h-6 rounded-full bg-canvas-soft dark:bg-primary-deep flex items-center justify-center text-[10px] font-mono">
-                                    {user.username.slice(0, 2).toUpperCase()}
-                                </div>
-                            )}
-                            <span className="text-xs text-ink-mute dark:text-on-dark-mute font-mono hidden md:inline">
-                                {user.username}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={onLogout}
-                                className="text-xs text-ink-faint hover:text-ink dark:hover:text-on-primary px-1.5 py-1 rounded-md hover:bg-canvas-soft dark:hover:bg-primary-deep transition-colors cursor-pointer"
-                                title="Sign out"
-                                aria-label="Sign out"
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-label={`Account menu for ${user.username}`}
+                                    className="shrink-0 rounded-full cursor-pointer max-sm:-m-[7px] max-sm:p-[7px]"
+                                >
+                                    <Avatar user={user} />
+                                </button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                                align="end"
+                                className="w-44 p-1"
+                                role="menu"
+                                aria-label="Account"
+                                onKeyDown={moveInMenu}
                             >
-                                sign out
-                            </button>
-                        </div>
+                                <p role="presentation" className="px-2.5 py-1.5 font-mono text-xs text-faint truncate">
+                                    {user.username}
+                                </p>
+                                {repo && (
+                                    <button type="button" role="menuitem" onClick={onSwitchRepo} className={menuItem}>
+                                        Switch repo
+                                    </button>
+                                )}
+                                <button type="button" role="menuitem" onClick={onLogout} className={menuItem}>
+                                    Sign out
+                                </button>
+                            </PopoverContent>
+                        </Popover>
                     )}
                 </div>
             </div>

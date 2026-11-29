@@ -37,28 +37,52 @@ Git makes the two most-regretted parts of a commit — its **message** and its *
 | Repeated messages | "6 consecutive commits repeat the same message" |
 | No commit convention | "Messages do not follow a convention" |
 
-**Then you fix it in the commit list, one row per commit.**
+**It starts with your messiest repo.** The repo picker scores your most recent repos in the background and puts an issue meter on each row. Red is messages, amber is authors and emails, and violet (blue in the light theme) is AI co-author trailers. Repos with work to do sit on top, clean ones below. Type to filter, or paste a GitHub link or `owner/name` and press Enter. Up and Down move, Enter opens.
 
-- **Rewrite messages with the diff a click away.** You don't remember what `wip` did, so each row opens its own diff and can ask for a suggested Conventional Commit message drawn from it. A suggestion never applies itself over text you typed. Long messages fold to their subject line and open when you need the body.
-- **Change the author on any commit.** Click the name on a row to pick an identity already in the history or type a new one. Select several rows to set one author on all of them, which is also how you merge `visalan`, `Visalan H`, and `vh` into one. The committer follows the author, so an old work email doesn't survive as the committer.
+**Then you work through a fix queue, one row per commit.** The workspace opens on "To fix" with a progress bar and a count of what is left. The sidebar lists each problem with how many you have fixed, and a click filters the list to it. A row opens in place when you click it or press Enter.
+
+| Key | Action |
+|---|---|
+| J / K, or Down / Up | Move between rows |
+| Enter | Open or close the row |
+| Tab | Accept the suggestion |
+| S | Squash |
+| X | Select for bulk edit |
+| Esc | Close the row |
+| Ctrl/Cmd + Z | Undo the last change |
+
+Keys stay quiet while you type in a field.
+
+- **Rewrite messages with the diff a click away.** You don't remember what `wip` did, so each row opens its own diff and can ask for a suggested Conventional Commit message drawn from it. The suggestion shows as ghost text after what you typed, and Tab accepts it. It is never applied for you. Long messages fold to their subject line and open when you need the body.
+- **Change the author on any commit.** Click the name on a row to pick an identity already in the history, type a GitHub username to fill in that account's name and noreply email, or type a name and email by hand. Select several rows to set one author on all of them, which is also how you merge `visalan`, `Visalan H`, and `vh` into one. The committer follows the author, so an old work email doesn't survive as the committer.
 - **Fix dates in place or in bulk.** Each row has its own date picker. Select a set of commits to shift them by an hour or a day, or re-tag them into another timezone to fix the classic IST misconfiguration in one move. A contribution preview shows the graph before and after.
 - **Fold `fix`, `fix`, `fix again` into one commit.** Squash folds a commit into its child and notes what it absorbed.
-- **One-click fixes.** Rewrite every vague message at once, or strip AI co-author trailers like `Co-authored-by: Claude` while keeping the human ones. GitHub caches the contributors list until the default branch is renamed, so after such a push Git-Ready renames the branch and straight back. The force-push dialog says so before it happens.
-- **Push it for you, or hand you the file.** Apply the rewrite as a leased force-push, or download the fixed history as a zip or a git bundle and push it yourself. The download path never touches GitHub, and its zip includes a script that signs the rewritten commits with your own key, so they stay Verified.
-- **Review as `git log`.** Before and after, side by side, in the format you already read faster than any table.
+- **Fix all for me.** One button rewrites every vague message and strips AI co-author trailers like `Co-authored-by: Claude` while keeping the human ones. GitHub caches the contributors list until the default branch is renamed, so after any push that changes an author, squashes a commit, or strips an AI co-author, Git-Ready renames the branch, waits 10 seconds, and renames it back. The review page says so before it happens.
+- **Undo any change.** Every staged change is one step on an undo stack. Press Ctrl+Z or use the Undo button on the toast that appears after each change. Pushing, restoring or switching repo clears the stack.
+- **Review on a full page.** "Before and after" shows your history now beside your history after the push. Changed rows are tinted, unchanged rows are faint, and squashed rows say so. A side card lists up to four short facts about the push, each with a "?" for the detail, and a Verified-badge count when the push would drop any.
+- **Hold to push.** A force-push needs a deliberate hold: keep the button pressed, or hold Space or Enter, for one second. Once it starts, the card turns into a live list of steps (backup saved, cloned, rewriting, push, refresh contributors) with the time each took, and it tells you it is safe to leave the page. When it finishes, **Undo push** opens that push's backup, ready to restore.
+- **Or hand you the file.** "Download instead" builds the fixed history as a zip or a git bundle for you to push yourself. The download path never touches GitHub, and its zip includes a script that signs the rewritten commits with your own key, so they stay Verified.
 
 ## Safety is the feature
 
 Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 
 - **The restore point lands in the same push as the rewrite** — `refs/backup/<branch>-<timestamp>`, in your repo. The push is atomic: both refs move or neither does, so there is no moment where your history has changed and the backup doesn't exist yet. Rolling back is one click.
-- **Rolling back is itself undoable.** A restore saves the state it replaced as a new restore point before it moves anything, so changing your mind twice costs nothing.
+- **Rolling back is itself undoable.** The Backups view is a timeline: "Live on GitHub" on top, then one node per restore point. Pick one and hold "Hold to restore" for a second. A restore saves the state it replaced as a new restore point before it moves anything, so changing your mind twice costs nothing.
 - **Nothing applies until the last step.** The rewrite happens in a throwaway clone on the server; a failure or a closed tab leaves nothing half-applied and nothing to undo.
 - **Head-moved detection.** If you pushed from your laptop while the tab sat open, the rewrite is rejected — Git-Ready pushes with `--force-with-lease`, so GitHub itself verifies your branch hasn't moved. It isn't a hopeful re-read that a race could slip through.
 - **Your file contents are never touched.** Only messages, authors, and dates are rebuilt; every commit keeps its original tree, so a rewrite provably cannot change a single line of your code.
 - **Protected branches are respected.** It'll tell you the branch is protected. It will never offer to turn the rule off.
 - **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends every session on your account and revokes the token at GitHub; signing in again mints a new one. **Disconnect GitHub** goes further: it also deletes your account, so Git-Ready keeps no way to act on your behalf.
 - **Restore points live in your repo, not ours.** The only thing Git-Ready stores about you is your GitHub account record and the encrypted token needed to act on your behalf. No commit content, no history, no analytics.
+
+## Try it without signing in
+
+"Try a demo repo" on the landing page opens the whole app on canned data. No login, no GitHub, and no request leaves the page. Pushes and restores are simulated and finish at once. A "Demo" chip in the top bar has an exit back to the landing page. The same mode is at `?demo` on any build.
+
+## Look and feel
+
+Two themes share one set of colors. **Railway** is the dark theme, violet on near-black. **Paper** is the light theme, terracotta on warm cream. The sun and moon button in the top bar switches them, and the new theme washes in from the top-left corner. The choice is remembered. Headings are IBM Plex Serif, text is Inter, and code, shas and commit messages are JetBrains Mono, all served from the app itself. On a phone the sidebar becomes a row of pills under the top bar.
 
 ## What it won't do
 
@@ -133,7 +157,7 @@ echo "VITE_API_URL=http://localhost:3000" > .env
 bun run dev
 ```
 
-Open http://localhost:5173. Add `?mock` to the URL to load the workspace with canned data and no backend.
+Open http://localhost:5173. Add `?demo` to the URL to load the workspace with canned data and no backend. In dev, `?mock` does the same, and `?mock=stuck` or `?mock=forbidden` previews the contributors notices.
 
 ## Testing
 
@@ -143,7 +167,8 @@ Each package runs its own suite with `bun test`, and none of them need the netwo
 cd backend && bun test     # audit, suggestions, GitHub and worker clients, every controller, auth
 cd worker && bun run test  # job registry, git guards, HTTP layer, full pipeline on a local remote,
                            # then test/restore.sh for the raw push and restore semantics
-cd frontend && bun test    # dates, message folding, author identities, AI trailers, job text
+cd frontend && bun test    # dates, message folding, authors, AI trailers, undo history, picker meters,
+                           # fix queue, job steps, hold timing
 ```
 
 The worker's pipeline tests clone, rewrite, push, and restore against a local bare
@@ -159,7 +184,7 @@ It leaves the repo in place and prints its name, so you can inspect it and delet
 
 ## Built with
 
-React 19 · Vite · TypeScript · Tailwind v4 · Express 5 · Bun · MongoDB · git · Docker · Caddy
+React 19 · Vite · TypeScript · Tailwind v4 · IBM Plex Serif, Inter and JetBrains Mono (fontsource) · Express 5 · Bun · MongoDB · git · Docker · Caddy
 
 Architecture, auth flow, and the rewrite algorithm are documented in [PRD.md](./PRD.md).
 

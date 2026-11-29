@@ -13,7 +13,7 @@ export function readTheme(): Theme {
     } catch {
         // fall through to the default
     }
-    return 'dark'; // Default to dark, the signature Linear / Ollama aesthetic
+    return 'dark';
 }
 
 export function saveTheme(theme: Theme) {

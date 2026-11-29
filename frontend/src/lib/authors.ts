@@ -1,4 +1,5 @@
 import type { Commit, Edits } from './github';
+import { removesAiCoAuthors } from './trailers';
 
 export interface Identity {
     name: string;
@@ -41,4 +42,19 @@ export function knownIdentities(commits: Commit[], edits: Edits): Array<Identity
     }
 
     return found.sort((a, b) => b.count - a.count);
+}
+
+/**
+ * Whether a push with these edits changes who GitHub credits on the repo. GitHub caches
+ * the contributors list until the default branch is renamed, so such a push has to
+ * rebuild it, whether an author moved, a squash dropped a commit, or an AI trailer went.
+ */
+export function changesContributors(commits: Commit[], edits: Edits): boolean {
+    const movesAuthor = commits.some((commit) => {
+        const edit = edits[commit.sha];
+        if (!edit) return false;
+        if (edit.squash) return true;
+        return !sameIdentity(effectiveAuthor(commit, edits), commit.commit.author);
+    });
+    return movesAuthor || removesAiCoAuthors(commits, edits);
 }

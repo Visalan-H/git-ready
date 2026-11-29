@@ -12,7 +12,7 @@ Architecture and implementation reference. Product positioning lives in [README.
 These are properties of git and GitHub, not choices. Every one of them shows up in the architecture below.
 
 1. **Commits are immutable.** A SHA hashes `tree + parents + message + author + committer + both dates`. Change any field and you get a new commit — and every descendant's SHA changes too. Every edit therefore ends in a force-push.
-2. **Signatures cannot survive a rewrite.** Re-signing needs a private key this app will never hold. Verified commits become unverified when the app pushes. The download path is the way to keep the badge: the zip ships `sign.sh`, which signs the rewritten commits on the user's machine with the user's own key before they push. The confirm dialog counts the badges a push would drop.
+2. **Signatures cannot survive a rewrite.** Re-signing needs a private key this app will never hold. Verified commits become unverified when the app pushes. The download path is the way to keep the badge: the zip ships `sign.sh`, which signs the rewritten commits on the user's machine with the user's own key before they push. The review page counts the badges a push would drop.
 3. **Protected branches reject force-pushes.** Detect and explain; never offer to disable the rule.
 4. **Old commits persist** in existing clones and forks, reachable by direct SHA URL until GitHub garbage-collects. This is not a deletion tool.
 5. **The contribution graph is cached.** Updates take minutes, sometimes up to 24 hours.
@@ -171,7 +171,7 @@ worker/                           → a VM under Docker (Oracle A1 or Azure). Di
   src/git.js                      every git subprocess: clone, commit-tree, push
   src/jobs.js                     in-memory job registry: create/publish/subscribe
   src/run.js                      drives one rewrite or restore, publishing phase events
-  src/contributors.js             renames the default branch and back so GitHub rebuilds contributors
+  src/contributors.js             renames the default branch away, waits, and back so GitHub rebuilds contributors
   src/sign.sh                     ships in the download zip; signs rewritten commits with the user's key
   ballast.js                      holds RSS above Oracle's idle-reclamation floor (§2.1)
   Caddyfile                       TLS termination; flush_interval -1 for SSE
@@ -180,12 +180,48 @@ worker/                           → a VM under Docker (Oracle A1 or Azure). Di
 frontend/                 → Vercel, static. vercel.json serves index.html on every path,
                             so the OAuth redirect to /dashboard loads the app, not a 404
 frontend/src/
-  App.tsx                 session state machine
-  components/             UI
+  App.tsx                 session state machine, leave guard
+  components/             Landing, RepoPicker, Workspace, Navbar, and the commit row pieces
+  components/views/       CommitsView, ReviewView, JobView, BackupsView
+  components/workspace/   Sidebar and Dock
+  components/ui/          Button, HoldButton, InfoTip, Toast, Kbd, Modal and the pickers
+  hooks/                  theme, quick fixes, job timeline
   lib/auth.ts             session lifecycle
   lib/github.ts           calls to this app's API — never to api.github.com
   lib/jobs.ts             one EventSource per job; straight to the worker
+  lib/mock.ts             canned data for ?demo and, in dev, ?mock
+  lib/*.ts                pure helpers with tests: history, queue, picker, steps, hold, review
 ```
+
+### 2.4 Frontend flow
+
+The frontend is a static single page. It keeps no state on the server beyond the session, and all of its logic over history is in small pure modules under `lib/` with tests next to them.
+
+**Landing.** A framed hero with "Continue with GitHub" and "Try a demo repo", and a product window showing three example rewrites.
+
+**Demo mode.** "Try a demo repo" loads the page with `?demo`. The mock adapter is installed on the shared axios instance before the first request, the user is a demo user, and no real API call goes out. Pushes and restores answer with a job stream that finishes at once. A "Demo" chip in the top bar links back to the landing page. `?mock` does the same in dev builds only, plus `?mock=stuck` and `?mock=forbidden` for the contributors notices.
+
+**Repo picker.** One request lists the repos, now with `pushed_at`. The first ten are audited lazily through the existing audit endpoint, three at a time, and each result is cached in `sessionStorage` per repo. `lib/picker.ts` turns an audit into a six-segment meter (red for messages, amber for authors and emails, violet in dark and blue in light for AI trailers) and sorts repos into "Needs work" by issue count and "Clean", each by last push. A failed audit shows a dash and never blocks opening the repo. Up and Down move, Enter opens, and a pasted GitHub URL or `owner/name` filters to that repo.
+
+**Workspace.** `Workspace` owns the data: the audit, the staged edits and the job. It renders a sidebar, one main view and a dock. The view is `commits`, `review`, `job` or `backups`. The sidebar filters the commit list to "To fix", "Fixed", "All commits" or one finding. The dock floats at the bottom while edits are staged, with Download and "Review & push".
+
+**Fix queue.** Commits show on a git rail: a hollow red node needs a fix, a filled node is fixed, a small dot is clean. A row opens in place into a card with the message field, the author, date, diff and squash controls. A suggestion is always offered as ghost text after the typed subject, and Tab accepts it, so nothing is ever applied over what the user typed. Keys are J and K or the arrows, Enter, Tab, S, X, Esc and Ctrl/Cmd+Z, and they stay quiet while a field has focus. "Fix all N for me" runs the quick fixes: suggested messages for vague commits, one at a time and stopping on a 429, and removal of AI co-author trailers.
+
+**Author picker.** The picker lists identities already in the history, most used first. A GitHub username field looks the account up on the public `api.github.com/users/{login}` endpoint, 350 ms after typing stops, and offers `name <id+login@users.noreply.github.com>`, the address GitHub links to that account. A pasted `@login` or profile link works too. A name and email form covers anyone without a GitHub account.
+
+**Motion.** `index.css` holds a small set of motion classes: popovers pop, dialogs and toasts animate in and out, the edit card and bulk bar open with a grid-rows height reveal, and views fade on switch. A theme change washes the new theme in from the top-left corner over 1.3 seconds with a view transition, or fades colours where view transitions are missing. `prefers-reduced-motion` cuts every animation to 1 ms.
+
+**Undo.** `lib/history.ts` keeps a stack of edit snapshots, capped at 100. A change with the same key inside one second folds into the previous step, so typing and a bulk nudge undo as one. A squash and the note lines it adds to the commit above are one step. Ctrl/Cmd+Z and the toast's Undo button pop it. Pushing, restoring and switching repo clear it.
+
+**Review and push.** Review is a page, not a dialog. A table shows each commit as it is now and after the push, and a card shows the branch diagram and up to four facts, each with a "?" popover for the detail: the backup is saved first, the push can be undone, how many Verified badges are lost, and whether the contributors list refreshes. The push button is a `HoldButton`: one second of pointer press or Space or Enter, with a progress fill. It cancels on release or leave. With `prefers-reduced-motion` the fill jumps, but the hold time stays. "Download instead" starts the download job.
+
+**Pushing.** `lib/steps.ts` maps the job's phases to steps: backup saved, cloned, rewriting N commits, push and refresh contributors. The page stamps the time each phase arrives, because the worker sends no clock, and shows each step as done, active or pending with its elapsed time. A finished push offers "View on GitHub" and "Undo push", which opens the backup that push made in the Backups view. Lease rejected, failed and no-op show as one line with Retry or Back.
+
+**Backups.** A timeline with "Live on GitHub" on top and one node per restore point. Choosing one expands it, with the count of commits that go back and a note that the live history is backed up first. "Hold to restore" confirms, and staged edits are discarded. The view stays mounted while hidden, because a running restore streams its progress into it.
+
+**Leave guard.** Switching repo or signing out with staged edits or a running job opens a one-line modal, and `beforeunload` warns on reload.
+
+**Themes and type.** Two themes share one set of CSS variables, mapped to Tailwind colors, so a component uses one class set with no `dark:` pairs. Paper (light) is the default in `:root`, and Railway (dark) is the `.dark` class on `html`. The toggle is a plain icon button and the choice lives in `localStorage`. Headings are IBM Plex Serif 500, text is Inter and code is JetBrains Mono, all self-hosted through fontsource. No theme color is green.
 
 The rules:
 
@@ -276,7 +312,7 @@ The token is deliberately never put in the redirect URL — it would land in bro
 
 - **PKCE** (`code_challenge` / `code_verifier`). GitHub now strongly recommends it for the web flow. Worth adding.
 - Rate limiting on the auth routes.
-- **Octokit.** `services/github.js` uses raw axios — no throttling, no retry. `@octokit/plugin-throttling` is not optional against an 80/min cap. `/user/repos` pages up to 1,000 repos; past that the picker needs search.
+- **Octokit.** `services/github.js` uses raw axios, with no throttling and no retry. `@octokit/plugin-throttling` is not optional against an 80/min cap. `/user/repos` pages up to 1,000 repos; the picker now filters what it has loaded, but it cannot search past them.
 
 **Verified on 2026-10-01: an end-to-end rewrite against a real repository.** `worker/test/live-github.js` drives the worker's own job code against a fresh private repo on GitHub. Every check passed:
 
@@ -501,7 +537,7 @@ The shape of this table is the point: because nothing reaches the remote until o
 | M4 | LLM message suggestions with diff pane | The differentiator | ✅ done |
 | M5 | Squash, author rewrite, Portfolio Prep preset, keyboard map | v1 complete | ✅ done |
 
-**What shipped differs from two rows above.** M3's timeline scrubber gave way to a date picker on each commit row plus a bulk toolbar that nudges or re-tags a selection. M5's keyboard map was dropped. Author editing lives in the commit list: per commit from the author name, or in bulk from the selection toolbar. Removing AI co-author trailers sits in Quick fixes.
+**What shipped differs from two rows above.** M3's timeline scrubber gave way to a date picker on each commit row plus a bulk toolbar that nudges or re-tags a selection. M5's keyboard map was dropped, then returned with the UX redesign as the fix queue keys (§2.4). Author editing lives in the commit list: per commit from the author name, or in bulk from the selection toolbar. Removing AI co-author trailers is part of "Fix all for me".
 
 **M1 ships before M2, always.** Shipping edit before undo is how you earn a bug report titled "it deleted my history."
 

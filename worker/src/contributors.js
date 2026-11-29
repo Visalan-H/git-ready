@@ -1,6 +1,7 @@
 // GitHub caches a repo's contributors list and rebuilds it only when the default
-// branch is renamed. After a rewrite strips AI co-authors, the list keeps showing
-// them until that happens, so the worker renames the branch away and straight back.
+// branch is renamed. After a rewrite changes who authored the commits, the list keeps
+// showing the old names until that happens, so the worker renames the branch away,
+// waits, and renames it back.
 //
 // The round trip is the one GitHub action here that the user did not click directly,
 // so it fails soft. A failure never fails the job, because the push already landed.
@@ -12,6 +13,11 @@ const API = 'https://api.github.com';
 // cannot be reused until it does. These waits give the second rename about half a
 // minute to get through.
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000, 8000];
+
+// A rename straight back was accepted but left the cached list stale, while a manual
+// rename with a pause between the steps cleared it. So the branch rests under the
+// temporary name first.
+const SETTLE_MS = 10000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -49,6 +55,7 @@ async function refreshContributors({
     branch,
     request = fetch,
     delays = RETRY_DELAYS_MS,
+    settleMs = SETTLE_MS,
     wait = sleep,
     now = Date.now,
 }) {
@@ -62,6 +69,8 @@ async function refreshContributors({
     } catch {
         return { status: 'failed' };
     }
+
+    await wait(settleMs);
 
     for (let attempt = 0; attempt <= delays.length; attempt++) {
         if (attempt > 0) await wait(delays[attempt - 1]);

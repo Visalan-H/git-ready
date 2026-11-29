@@ -1,21 +1,54 @@
+import { useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
+import { buttonClasses } from './button-classes';
+
+function resolvedDark(theme: string): boolean {
+    if (theme === 'system') return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return theme === 'dark';
+}
 
 export function ThemeToggle() {
     const { theme, setTheme } = useTheme();
+    const [switching, setSwitching] = useState(false);
+    const dark = resolvedDark(theme);
 
-    const nextTheme = theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark';
-    const glyph = theme === 'dark' ? '☾' : theme === 'light' ? '☼' : '◐';
+    function toggle() {
+        if (switching) return;
+        const next = dark ? 'light' : 'dark';
+        const root = document.documentElement;
+        const apply = () => {
+            root.classList.toggle('dark', next === 'dark');
+            root.style.colorScheme = next;
+            flushSync(() => setTheme(next));
+        };
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+        if (!document.startViewTransition) {
+            root.classList.add('theme-fading');
+            apply();
+            window.setTimeout(() => root.classList.remove('theme-fading'), 650);
+            return;
+        }
+
+        setSwitching(true);
+        const transition = document.startViewTransition(apply);
+        // A skipped transition rejects these, but the theme change has applied anyway.
+        transition.ready.catch(() => {});
+        transition.finished.catch(() => {}).finally(() => setSwitching(false));
+    }
 
     return (
         <button
             type="button"
-            onClick={() => setTheme(nextTheme)}
-            className="flex items-center justify-center h-8 px-2.5 rounded-md text-xs font-mono text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary hover:bg-canvas-soft dark:hover:bg-primary-deep border border-hairline dark:border-hairline-dark transition-all active:scale-95 cursor-pointer gap-1.5"
-            title={`Theme: ${theme}. Click to cycle.`}
-            aria-label="Toggle theme"
+            onClick={toggle}
+            data-busy={switching || undefined}
+            className={buttonClasses({ variant: 'ghost', size: 'icon' })}
+            title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
         >
-            <span className="text-sm leading-none">{glyph}</span>
-            <span className="capitalize text-[11px]">{theme}</span>
+            {dark ? <Sun key="sun" className="motion-icon h-4 w-4" /> : <Moon key="moon" className="motion-icon h-4 w-4" />}
         </button>
     );
 }

@@ -93,18 +93,17 @@ export function BulkToolbar({
         }
     }
 
-    const nudgeBtn = 'px-2.5 py-1.5 rounded-md text-xs font-mono bg-canvas-soft dark:bg-primary-deep border border-hairline dark:border-hairline-dark hover:bg-hairline/60 dark:hover:bg-hairline-strong text-ink dark:text-on-primary transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none';
-    // A label sits above its controls on phones and beside them from sm up.
-    const rowLabel = 'w-full sm:w-14 shrink-0 text-[11px] text-ink-mute dark:text-on-dark-mute';
+    const nudgeBtn = 'h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2.5 font-mono text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed';
+    const rowLabel = 'w-full sm:w-14 shrink-0 text-[11px] text-mute';
 
     return (
-        <div className={`flex flex-col gap-3 p-3.5 rounded-lg border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+        <div className={`flex flex-col gap-3 rounded-[10px] border border-acc-line bg-panel p-3.5 shadow-float ${disabled ? 'opacity-60 pointer-events-none' : ''}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3 text-xs">
-                    <span className="font-semibold uppercase tracking-wider text-ink-mute dark:text-on-dark-mute">
+                    <span className="font-semibold text-text">
                         Bulk edit
                     </span>
-                    <span className="text-ink-faint dark:text-on-dark-faint text-[11px]">
+                    <span className="rounded-full bg-acc-soft px-2 py-0.5 text-[11.5px] text-acc-txt">
                         {selectedShas.size > 0 ? `${selectedShas.size} selected` : `all ${commits.length}`}
                     </span>
                 </div>
@@ -113,9 +112,9 @@ export function BulkToolbar({
                     <button
                         type="button"
                         onClick={() => onSelectShas(new Set())}
-                        className="text-ink-mute hover:text-ink dark:text-on-dark-mute dark:hover:text-on-primary underline text-[11px] cursor-pointer"
+                        className="text-mute hover:text-text underline text-[11px] cursor-pointer"
                     >
-                        clear selection
+                        Clear selection
                     </button>
                 )}
             </div>
@@ -128,7 +127,8 @@ export function BulkToolbar({
                     value=""
                     onChange={(e) => applyTimezone(e.target.value)}
                     aria-label="Timezone"
-                    className="h-8 mr-2 rounded-md border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel px-2 text-xs text-ink dark:text-on-primary cursor-pointer focus-visible:border-teal-mid dark:focus-visible:border-teal-bright focus-visible:outline-none"
+                    disabled={disabled}
+                    className="mr-2 h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2 text-xs text-text cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     <option value="" disabled>
                         Set zone…
@@ -141,17 +141,17 @@ export function BulkToolbar({
                 </select>
                 {/* Grouped so the nudges wrap together on narrow screens. */}
                 <div className="flex items-center gap-1.5">
-                    <button type="button" onClick={() => shiftTime(-24 * 60)} className={nudgeBtn} title="1 day earlier">−1d</button>
-                    <button type="button" onClick={() => shiftTime(-60)} className={nudgeBtn} title="1 hour earlier">−1h</button>
-                    <button type="button" onClick={() => shiftTime(60)} className={nudgeBtn} title="1 hour later">+1h</button>
-                    <button type="button" onClick={() => shiftTime(24 * 60)} className={nudgeBtn} title="1 day later">+1d</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(-24 * 60)} className={nudgeBtn} title="1 day earlier">−1d</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(-60)} className={nudgeBtn} title="1 hour earlier">−1h</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(60)} className={nudgeBtn} title="1 hour later">+1h</button>
+                    <button type="button" disabled={disabled} onClick={() => shiftTime(24 * 60)} className={nudgeBtn} title="1 day later">+1d</button>
                 </div>
 
                 {changedDates.length > 0 && (
                     <button
                         type="button"
                         onClick={revertDates}
-                        className="ml-auto text-xs text-rose-500 hover:text-rose-600 underline cursor-pointer"
+                        className="ml-auto text-xs text-bad hover:text-bad underline cursor-pointer"
                     >
                         Revert {changedDates.length} {changedDates.length === 1 ? 'date' : 'dates'}
                     </button>
@@ -169,17 +169,17 @@ export function BulkToolbar({
                         <button
                             type="button"
                             disabled={disabled || authorTargets.length === 0}
-                            className="h-8 inline-flex items-center gap-1.5 rounded-md border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel px-2 text-xs text-ink dark:text-on-primary cursor-pointer hover:border-hairline-strong dark:hover:border-on-dark-faint disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-text cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             <span className="font-medium truncate max-w-[200px]">
                                 {shared ? shared.name : 'Mixed authors'}
                             </span>
-                            <span className="text-ink-faint dark:text-on-dark-faint">▾</span>
+                            <span className="text-faint">▾</span>
                         </button>
                     }
                 />
                 {authorTargets.length < activeSelected.length && (
-                    <span className="text-[11px] text-ink-faint dark:text-on-dark-faint">
+                    <span className="text-[11px] text-faint">
                         skips {activeSelected.length - authorTargets.length} squashed
                     </span>
                 )}
@@ -188,7 +188,7 @@ export function BulkToolbar({
                     <button
                         type="button"
                         onClick={revertAuthors}
-                        className="ml-auto text-xs text-rose-500 hover:text-rose-600 underline cursor-pointer"
+                        className="ml-auto text-xs text-bad hover:text-bad underline cursor-pointer"
                     >
                         Revert {changedAuthors.length} {changedAuthors.length === 1 ? 'author' : 'authors'}
                     </button>

@@ -86,13 +86,13 @@ export function DateTimePicker({
                     onSelect={(date) => date && commitDate(date)}
                     autoFocus
                 />
-                <div className="flex items-center gap-2 pt-3 mt-1 border-t border-hairline dark:border-hairline-dark">
-                    <span className="text-[11px] text-ink-mute dark:text-on-dark-mute">Time</span>
+                <div className="flex items-center gap-2 pt-3 mt-1 border-t border-line">
+                    <span className="text-[11px] text-mute">Time</span>
                     <input
                         type="time"
                         value={time}
                         onChange={(e) => commitTime(e.target.value)}
-                        className="h-8 flex-1 rounded-md border border-hairline dark:border-hairline-dark bg-canvas dark:bg-primary-panel px-2 text-xs font-mono text-ink dark:text-on-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-mid dark:focus-visible:ring-teal-bright"
+                        className="h-8 flex-1 rounded-md border border-line bg-panel px-2 text-xs font-mono text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-acc"
                     />
                 </div>
             </PopoverContent>
