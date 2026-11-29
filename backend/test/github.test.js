@@ -152,15 +152,28 @@ test('listCommits keeps the linked account and fetches the audit window', async 
     expect(commits.map((c) => c.author)).toEqual([{ id: 7, login: 'me' }, null]);
 });
 
-test('isBranchProtected reads the flag and encodes the branch name', async () => {
+const notFound = () => {
+    throw Object.assign(new Error('Not Found'), { response: { status: 404 } });
+};
+
+// [classic protection, ruleset rules, blocks]. notFound means none of that kind.
+test.each([
+    ['no protection at all', notFound, notFound, false],
+    ['classic protection', { allow_force_pushes: { enabled: false } }, [], true],
+    ['classic protection that allows force pushes', { allow_force_pushes: { enabled: true } }, [], false],
+    ['a ruleset that blocks force pushes', notFound, [{ type: 'non_fast_forward' }], true],
+    ['a ruleset with other rules only', notFound, [{ type: 'deletion' }], false],
+])('blocksForcePush with %s', async (_, protection, rules, blocks) => {
     const { service, calls } = github({
-        '/repos/me/app/branches/release%2F1': { protected: true },
-        '/repos/me/app/branches/main': { protected: false },
+        '/repos/me/app/branches/release%2F1/protection': protection,
+        '/repos/me/app/rules/branches/release%2F1': rules,
     });
 
-    expect(await service.isBranchProtected(stored, 'me', 'app', 'release/1')).toBe(true);
-    expect(await service.isBranchProtected(stored, 'me', 'app', 'main')).toBe(false);
-    expect(calls[0].url).toBe('/repos/me/app/branches/release%2F1');
+    expect(await service.blocksForcePush(stored, 'me', 'app', 'release/1')).toBe(blocks);
+    expect(calls.map((c) => c.url)).toEqual([
+        '/repos/me/app/branches/release%2F1/protection',
+        '/repos/me/app/rules/branches/release%2F1',
+    ]);
 });
 
 test('deleteBackupRef deletes git/refs/backup/<rest>', async () => {

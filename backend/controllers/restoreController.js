@@ -1,4 +1,4 @@
-const { getRepo, isBranchProtected, deleteBackupRef } = require('../services/github');
+const { getRepo, blocksForcePush, deleteBackupRef } = require('../services/github');
 const { listBackups, dispatchRestore, streamUrl } = require('../services/worker');
 const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
 
@@ -57,7 +57,7 @@ async function startRestore(req, res) {
     const target = branch || meta.default_branch;
 
     try {
-        if (await isBranchProtected(req.user.accessToken, owner, repo, target)) {
+        if (await blocksForcePush(req.user.accessToken, owner, repo, target)) {
             return res.status(409).json({ error: PROTECTED_BRANCH });
         }
     } catch (err) {

@@ -1,4 +1,4 @@
-const { getRepo, isBranchProtected } = require('../services/github');
+const { getRepo, blocksForcePush } = require('../services/github');
 const { dispatchRewrite, streamUrl, artifactUrl } = require('../services/worker');
 const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
 
@@ -38,7 +38,7 @@ async function startRewrite(req, res) {
     // run. A failed check does not block: GitHub still has the last word at push time.
     if (!download) {
         try {
-            if (await isBranchProtected(req.user.accessToken, owner, repo, target)) {
+            if (await blocksForcePush(req.user.accessToken, owner, repo, target)) {
                 return res.status(409).json({ error: PROTECTED_BRANCH });
             }
         } catch (err) {

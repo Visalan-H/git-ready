@@ -58,7 +58,7 @@ React (Vite, TS, Tailwind)          Vercel — Express (Bun) + MongoDB
   │                                    │     GET /repos/:o/:r              (size pre-flight)
   │                                    │     GET /repos/:o/:r/commits      (the window)
   │                                    │     GET /repos/:o/:r/commits/:sha (patch, for suggestions)
-  │                                    │     GET /repos/:o/:r/branches/:b  (protection pre-flight)
+  │                                    │     GET /repos/:o/:r/branches/:b/protection + /rules/branches/:b  (force-push pre-flight)
   │                                    │     GET /user/emails              (the email audit check)
   │                                    │
   │                                    ├── POST /jobs ───────────► the worker, below
@@ -438,14 +438,14 @@ The 50-commit cap this replaced existed for a reason that no longer applies: the
 
 Scope is **owned repos only** (`affiliation: owner`). Force-pushing a repo the user merely collaborates on rewrites history other people have already pulled; that blast radius is out of scope for v1. The picker lists owned repos only, and the API enforces it too: a rewrite or restore whose repo `owner.id` is not the signed-in user's GitHub id is refused with 403 before anything reaches the worker.
 
-Before a push the API checks ownership, **branch protection** (`GET /repos/:o/:r/branches/:b`, a protected branch gets a 409 with a plain reason), and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
+Before a push the API checks ownership, **branch protection** (`GET /repos/:o/:r/branches/:b/protection` and `GET /repos/:o/:r/rules/branches/:b`; a branch whose classic protection does not allow force pushes, or whose ruleset blocks them, gets a 409 with a plain reason), and **repository size** (`GET /repos/:o/:r` returns `size` in KB) checked against the disk budget before a clone starts.
 
 
 ### 4.5 Restoring
 
 Rolling a branch back is the same push in the other direction, so it reuses the same code rather than growing a second write path.
 
-**Listing costs one round trip and no clone.** `git ls-remote <url> 'refs/backup/*'` reads the restore points straight off the remote, which is why `POST /backups` on the worker answers inline instead of becoming a job. The ref name carries everything the panel shows: `refs/backup/<branch>-<ms>`, parsed back by taking the last dash as the split so a branch containing dashes or slashes survives the round trip.
+**Listing costs one round trip and no clone.** `git ls-remote <url> 'refs/backup/*'` reads the restore points straight off the remote, which is why `POST /backups` on the worker answers inline instead of becoming a job. The ref name carries everything the panel shows: `refs/backup/<branch>-<ms>`, or `<branch>-<ms>-restore` when a restore cut it. A trailing `-restore` marks the kind, because a push ref always ends in digits. The rest is parsed back by taking the last dash as the split, so a branch containing dashes or slashes survives the round trip.
 
 **Restoring runs as a job**, on the same stream a rewrite uses. The worker clones the branch, reads the tip to lease against, fetches the chosen backup ref, and hands the pair to the same `applyRewrite` from §4.2. Three properties fall out of that reuse:
 
@@ -469,7 +469,7 @@ The artifacts live under a dedicated root, not the temp clone, so they outlive t
 
 ## 5. Audit engine
 
-Runs on load over the last 100 commits of the default branch, the same commits the list shows. The email and name checks cover only the signed-in user's commits: those GitHub links to their account, those authored under a verified or noreply address, and unlinked ones under a name they already use. The name check flags only the commits under a minority name. Findings are ranked by impact, not count; the email check sits first whenever it fires, because it's the highest-value and least-known problem.
+Runs on load over the last 100 commits of the default branch, the same commits the list shows. The email and name checks cover only the signed-in user's commits: those GitHub links to their account, and every unlinked one except those under another account's noreply address. An unlinked email is the mistake the audit looks for, so its author name cannot decide. The name check flags only the commits under a minority name. Findings are ranked by impact, not count; the email check sits first whenever it fires, because it's the highest-value and least-known problem.
 
 | Check | Data source |
 |---|---|

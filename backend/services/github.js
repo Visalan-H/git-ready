@@ -106,13 +106,29 @@ async function getRepo(storedToken, owner, repo) {
     };
 }
 
-/** Whether GitHub protects the branch, which makes a force-push fail after the clone. */
-async function isBranchProtected(storedToken, owner, repo, branch) {
-    const { data } = await client(storedToken).get(
-        `/repos/${owner}/${repo}/branches/${encodeURIComponent(branch)}`,
-    );
+/**
+ * Whether GitHub would refuse a force-push to the branch, which fails only after the
+ * clone and rewrite have run. Classic protection blocks unless "Allow force pushes" is
+ * on. A ruleset blocks through its non_fast_forward rule. Each endpoint answers 404
+ * when the branch has none of its kind.
+ */
+async function blocksForcePush(storedToken, owner, repo, branch) {
+    const api = client(storedToken);
+    const path = `/repos/${owner}/${repo}`;
+    const name = encodeURIComponent(branch);
+    const orNone = (none) => (err) => {
+        if (err.response?.status === 404) return none;
+        throw err;
+    };
 
-    return data.protected === true;
+    const [protection, rules] = await Promise.all([
+        api.get(`${path}/branches/${name}/protection`).then(({ data }) => data, orNone(null)),
+        api.get(`${path}/rules/branches/${name}`).then(({ data }) => data, orNone([])),
+    ]);
+
+    if (rules.some((rule) => rule.type === 'non_fast_forward')) return true;
+
+    return protection != null && protection.allow_force_pushes?.enabled !== true;
 }
 
 /** Delete one restore point. `backupRef` is the full `refs/backup/...` name. */
@@ -165,7 +181,7 @@ module.exports = {
     listCommits,
     listEmails,
     getCommitPatch,
-    isBranchProtected,
+    blocksForcePush,
     deleteBackupRef,
     revokeStoredToken,
     tokenIsRevoked,

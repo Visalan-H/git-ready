@@ -1,5 +1,5 @@
 const PROTECTED_BRANCH =
-    'This branch is protected on GitHub. Turn off branch protection, or download the rewrite instead.';
+    'This branch blocks force pushes on GitHub. Allow force pushes in its protection rules, or download the rewrite instead.';
 
 /** A failed GitHub read: the statuses that mean something to the user, 502 otherwise. */
 function githubFailure(err, res) {

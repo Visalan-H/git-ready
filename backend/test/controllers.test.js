@@ -29,7 +29,7 @@ const github = (overrides = {}) => ({
     listEmails: async () => [],
     listRepos: async () => [],
     getCommitPatch: async () => ({ patch: '+x', filenames: ['a.js'], currentMessage: 'wip' }),
-    isBranchProtected: async () => false,
+    blocksForcePush: async () => false,
     deleteBackupRef: async () => {},
     ...overrides,
 });
@@ -161,13 +161,13 @@ test.each([
     }
 });
 
-const PROTECTED = 'This branch is protected on GitHub. Turn off branch protection, or download the rewrite instead.';
+const PROTECTED = 'This branch blocks force pushes on GitHub. Allow force pushes in its protection rules, or download the rewrite instead.';
 
 test('a push to a protected branch is a 409 and reaches no worker', async () => {
     let dispatched = false;
     const asked = [];
     const { startRewrite } = rewriteController(
-        github({ isBranchProtected: async (...args) => (asked.push(args), true) }),
+        github({ blocksForcePush: async (...args) => (asked.push(args), true) }),
         worker({ dispatchRewrite: async () => ((dispatched = true), JOB) }),
     );
     const res = fakeRes();
@@ -183,7 +183,7 @@ test('a push to a protected branch is a 409 and reaches no worker', async () => 
 test('a download never asks about branch protection', async () => {
     let asked = false;
     const { startRewrite } = rewriteController(
-        github({ isBranchProtected: async () => ((asked = true), true) }),
+        github({ blocksForcePush: async () => ((asked = true), true) }),
     );
     const res = fakeRes();
 
@@ -195,7 +195,7 @@ test('a download never asks about branch protection', async () => {
 
 test('a failed protection check does not block a rewrite', async () => {
     const { startRewrite } = rewriteController(
-        github({ isBranchProtected: async () => Promise.reject(httpError(404)) }),
+        github({ blocksForcePush: async () => Promise.reject(httpError(404)) }),
     );
     const res = fakeRes();
 
@@ -241,7 +241,7 @@ test('a restore answers 202 against the default branch', async () => {
 test('a restore onto a protected branch is a 409 and reaches no worker', async () => {
     let dispatched = false;
     const { startRestore } = restoreController(
-        github({ isBranchProtected: async () => true }),
+        github({ blocksForcePush: async () => true }),
         worker({ dispatchRestore: async () => ((dispatched = true), JOB) }),
     );
     const res = fakeRes();
@@ -255,7 +255,7 @@ test('a restore onto a protected branch is a 409 and reaches no worker', async (
 
 test('a failed protection check does not block a restore', async () => {
     const { startRestore } = restoreController(
-        github({ isBranchProtected: async () => Promise.reject(new Error('down')) }),
+        github({ blocksForcePush: async () => Promise.reject(new Error('down')) }),
     );
     const res = fakeRes();
 
