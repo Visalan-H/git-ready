@@ -1,4 +1,4 @@
-# Oracle's Always Free Ampere A1 is arm64 (PRD 2.1). Cross-building from an x86 dev
+# Oracle's Always Free Ampere A1 is arm64. Cross-building from an x86 dev
 # box needs `--platform linux/arm64`; building on the instance itself needs nothing.
 FROM oven/bun:1.3.5-alpine
 

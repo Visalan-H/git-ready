@@ -7,7 +7,7 @@
  *
  * Two checks from the design are missing on purpose. Off-hours clustering and the
  * timezone anomaly both need each commit's original UTC offset, and REST normalizes
- * every date to UTC before it reaches us (PRD 9). They need the clone, so they belong
+ * every date to UTC before it reaches us. They need the clone, so they belong
  * with a deep scan rather than here, where they would silently measure nothing.
  */
 

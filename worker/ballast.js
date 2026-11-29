@@ -1,6 +1,6 @@
 // Oracle reclaims an Always Free instance only when CPU p95, network AND memory all
 // sit under 20% across a 7-day window — the conditions are ANDed, so breaking one is
-// enough (PRD 2.1). Memory is the cheap one to break: this holds ~2.5 GB resident at
+// enough. Memory is the cheap one to break: this holds ~2.5 GB resident at
 // zero CPU cost, where the widely-circulated cron-burns-CPU alternative would have to
 // sustain roughly 0.8 OCPU continuously, forever, to move a 7-day 95th percentile.
 //

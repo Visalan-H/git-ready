@@ -128,7 +128,7 @@ export function ReviewView({
                 <BranchDiagram branch={branch} />
 
                 <ul className="flex flex-col gap-0.5">
-                    <Fact icon={Check} tipLabel="About the backup" tip="GitReady saves your current history as a backup ref before it rewrites anything.">
+                    <Fact icon={Check} tipLabel="About the backup" tip="GitReady saves your current history as a backup before it rewrites anything.">
                         Backup saved first
                     </Fact>
                     <Fact icon={Undo2} tipLabel="About undoing a push" tip="Backups tab, then Restore. The branch goes back to the backup, and the history it replaces is saved as a new backup.">
@@ -141,7 +141,7 @@ export function ReviewView({
                             tipLabel="About lost Verified badges"
                             tip="A rewritten commit is a new commit, and GitHub only shows Verified for commits signed with a key. Commits from the oldest edit up to the tip lose their badge."
                         >
-                            {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} lost
+                            {losingVerified} {losingVerified === 1 ? 'commit loses its' : 'commits lose their'} Verified badge
                         </Fact>
                     )}
                     {refreshesContributors && (

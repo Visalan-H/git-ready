@@ -36,8 +36,8 @@ test('each phase has its own line', () => {
     expect(lines.every((line) => line.length > 0)).toBe(true);
 });
 
-test('a finished push mentions the restore point', () => {
-    expect(describeJob({ type: 'done', output: 'push', newHead: 'a' })).toContain('restore point');
+test('a finished push mentions the backup', () => {
+    expect(describeJob({ type: 'done', output: 'push', newHead: 'a' })).toContain('backup');
 });
 
 test('a finished download says GitHub was left alone', () => {

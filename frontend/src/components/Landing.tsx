@@ -70,18 +70,18 @@ export function Landing() {
 
                 <div className="relative z-10 flex flex-col items-center text-center">
                     <h1 style={{ '--i': 0 } as React.CSSProperties} className="motion-rise font-serif font-medium text-[38px] sm:text-[52px] lg:text-[62px] leading-[1.1] text-balance">
-                        Ship a git history
+                        Rewrite history.
                         <br />
-                        worth reading
+                        Like it never happened.
                     </h1>
                     <p style={{ '--i': 1 } as React.CSSProperties} className="motion-rise mt-4 text-base sm:text-lg opacity-85">
-                        Fix messy commits before anyone opens them.
+                        Fix vague messages, wrong emails and AI co-authors.
                     </p>
 
                     <div style={{ '--i': 2 } as React.CSSProperties} className="motion-rise mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
                         <Button size="md" onClick={startLogin} className="h-11 px-5 text-[15px] gap-2.5">
                             <GitHubMark />
-                            Continue with GitHub
+                            Sign in with GitHub
                         </Button>
                         <Button
                             variant="secondary"
@@ -89,7 +89,7 @@ export function Landing() {
                             onClick={enterDemo}
                             className="h-11 px-5 text-[15px] border-glass-line bg-glass text-hero-ink backdrop-blur-md hover:bg-glass-hover"
                         >
-                            Try a demo repo
+                            Try the demo
                         </Button>
                     </div>
 

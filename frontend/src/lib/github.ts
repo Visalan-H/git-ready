@@ -166,5 +166,5 @@ export async function fetchCommitPatch(fullName: string, sha: string): Promise<P
 /** The API's own error message when it sent one, and a plain fallback when it did not. */
 export function apiError(err: unknown): string {
     const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
-    return message ?? 'Something went wrong';
+    return message ?? 'That failed. Try again.';
 }

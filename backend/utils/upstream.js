@@ -18,7 +18,7 @@ function githubFailure(err, res) {
 
 /**
  * A failed worker call. Only its 413 is meant for the user. A 401 or 400 from the worker
- * is a misconfiguration or a bug on this side, never the user's token (PRD 6).
+ * is a misconfiguration or a bug on this side, never the user's token.
  */
 function workerFailure(err, res, error) {
     if (err.response?.status === 413) {

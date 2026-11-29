@@ -13,7 +13,7 @@ const REQUIRED = [
     'WORKER_SHARED_SECRET',
     // GROQ_API_KEY is deliberately not required: message suggestions are opt-in, and
     // the app must boot and run without them. When the key is absent the suggest route
-    // reports the feature unavailable and every other feature works (PRD 6).
+    // reports the feature unavailable and every other feature works.
 ];
 
 function loadEnv() {

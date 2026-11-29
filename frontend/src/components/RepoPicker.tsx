@@ -211,7 +211,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
         body = (
             <div className="flex items-center gap-2.5 px-[18px] py-5 text-sm text-mute">
                 <Loader2 className="size-4 animate-spin text-faint" />
-                Fetching your repositories...
+                Fetching your repositories…
             </div>
         );
     } else if (repos.length === 0) {
@@ -261,7 +261,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
             />
             <div className="relative z-10 flex w-full max-w-[680px] flex-col pb-10 pt-8 sm:pt-[72px] motion-rise">
                 <h1 className="mb-6 text-center font-serif text-[34px] leading-tight text-text sm:mb-[26px] sm:text-[42px]">
-                    Pick a repo
+                    Pick a repo to clean up
                 </h1>
                 <div className="overflow-hidden rounded-[14px] border border-line2 bg-panel shadow-float">
                     <label className="flex h-14 items-center gap-3 border-b border-line px-[18px] text-[15px] focus-within:bg-acc-soft focus-within:shadow-[inset_0_-2px_0_var(--acc)]">
