@@ -32,6 +32,8 @@ export function HoldButton({
     const startRef = React.useRef<number | null>(null);
     const frameRef = React.useRef<number>(0);
     const onConfirmRef = React.useRef(onConfirm);
+    const nudgeTimer = React.useRef(0);
+    const [nudge, setNudge] = React.useState(false);
     const hintId = React.useId();
 
     React.useEffect(() => {
@@ -39,6 +41,11 @@ export function HoldButton({
     });
 
     const cancel = React.useCallback(() => {
+        if (startRef.current !== null) {
+            setNudge(true);
+            window.clearTimeout(nudgeTimer.current);
+            nudgeTimer.current = window.setTimeout(() => setNudge(false), 1500);
+        }
         startRef.current = null;
         cancelAnimationFrame(frameRef.current);
         setProgress(0);
@@ -53,6 +60,8 @@ export function HoldButton({
             setProgress(p);
             if (p >= 1) {
                 startRef.current = null;
+                window.clearTimeout(nudgeTimer.current);
+                setNudge(false);
                 onConfirmRef.current();
                 return;
             }
@@ -61,7 +70,13 @@ export function HoldButton({
         frameRef.current = requestAnimationFrame(tick);
     }, [durationMs]);
 
-    React.useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
+    React.useEffect(
+        () => () => {
+            cancelAnimationFrame(frameRef.current);
+            window.clearTimeout(nudgeTimer.current);
+        },
+        [],
+    );
 
     const shown = holdShown(progress, prefersReducedMotion());
 
@@ -92,7 +107,7 @@ export function HoldButton({
                 className={buttonClasses({
                     variant,
                     size,
-                    className: cn('relative overflow-hidden touch-none', className),
+                    className: cn('relative overflow-hidden touch-none select-none [-webkit-touch-callout:none]', className),
                 })}
             >
                 <span
@@ -100,7 +115,7 @@ export function HoldButton({
                     className="hold-fill absolute inset-y-0 left-0 bg-white/25 origin-left"
                     style={{ width: `${shown * 100}%` }}
                 />
-                <span className="relative">{label}</span>
+                <span className="relative">{nudge ? 'Keep holding' : label}</span>
             </button>
             <span id={hintId} className="sr-only">
                 {hint}

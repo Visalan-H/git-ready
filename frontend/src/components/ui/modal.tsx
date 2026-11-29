@@ -4,6 +4,8 @@ import { cn } from '../../lib/utils';
 const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const EXIT_MS = 150;
+
 export interface ModalProps {
     open: boolean;
     onClose: () => void;
@@ -27,14 +29,46 @@ export function Modal({
     const titleId = React.useId();
     const descriptionId = React.useId();
 
+    // Stay mounted for the exit animation after open turns false.
+    const [mounted, setMounted] = React.useState(open);
+    if (open && !mounted) setMounted(true);
+    React.useEffect(() => {
+        if (open || !mounted) return;
+        const id = window.setTimeout(() => setMounted(false), EXIT_MS);
+        return () => window.clearTimeout(id);
+    }, [open, mounted]);
+
     // Move focus into the dialog on open and hand it back to whatever had it on close,
-    // so keyboard and screen reader users stay where they were.
+    // so keyboard and screen reader users stay where they were. A caller picks the
+    // starting element with data-autofocus; otherwise it is the first control that is
+    // not the close button.
     React.useEffect(() => {
         if (!open) return;
         const previous = document.activeElement as HTMLElement | null;
         const dialog = dialogRef.current;
-        (dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus();
+        const target =
+            dialog?.querySelector<HTMLElement>('[data-autofocus]') ??
+            Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).find(
+                (el) => !el.hasAttribute('data-modal-close'),
+            ) ??
+            dialog;
+        target?.focus();
         return () => previous?.focus();
+    }, [open]);
+
+    // Freeze the page behind the dialog, and pad for the scrollbar that disappears.
+    React.useEffect(() => {
+        if (!open) return;
+        const { overflow, paddingRight } = document.body.style;
+        const gap = window.innerWidth - document.documentElement.clientWidth;
+        document.body.style.overflow = 'hidden';
+        if (gap > 0) {
+            document.body.style.paddingRight = `${(parseFloat(getComputedStyle(document.body).paddingRight) || 0) + gap}px`;
+        }
+        return () => {
+            document.body.style.overflow = overflow;
+            document.body.style.paddingRight = paddingRight;
+        };
     }, [open]);
 
     // Keep Tab inside the dialog. aria-modal tells assistive tech the page behind is
@@ -61,13 +95,14 @@ export function Modal({
     React.useEffect(() => {
         if (!open) return;
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape' && !e.defaultPrevented) onClose();
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [open, onClose]);
 
-    if (!open) return null;
+    if (!mounted) return null;
+    const closing = !open;
 
     const maxWidths = {
         sm: 'max-w-sm',
@@ -80,7 +115,10 @@ export function Modal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-scrim backdrop-blur-sm motion-fade"
+            className={cn(
+                'fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-scrim backdrop-blur-sm',
+                closing ? 'motion-fade-out pointer-events-none' : 'motion-fade',
+            )}
             onClick={onClose}
         >
             <div
@@ -96,7 +134,8 @@ export function Modal({
                     'w-full rounded-xl border border-line focus:outline-none',
                     'bg-panel text-text',
                     'shadow-float',
-                    'p-6 flex flex-col gap-4 max-h-[85vh] overflow-y-auto motion-dialog',
+                    'p-6 flex flex-col gap-4 max-h-[85vh] overflow-y-auto',
+                    closing ? 'motion-dialog-out' : 'motion-dialog',
                     maxWidths[maxWidth],
                     className,
                 )}
@@ -118,7 +157,8 @@ export function Modal({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="text-faint hover:text-text rounded-md p-1 hover:bg-panel2 transition-colors"
+                            data-modal-close
+                            className="-mr-1.5 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:text-text hover:bg-panel2 transition-colors"
                             aria-label="Close dialog"
                         >
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

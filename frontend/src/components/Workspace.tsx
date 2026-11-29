@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     apiError,
     fetchAudit,
     listBackups,
     startRewrite,
     type Audit,
+    type Commit,
     type Downloads,
     type Edit,
     type Edits,
@@ -16,6 +17,7 @@ import { mergeEdit } from '../lib/edits';
 import { cacheScore, scoreOf } from '../lib/picker';
 import { emptyHistory, record, sameEdits, undo, type History } from '../lib/history';
 import { filterCommits, problemsOf, progressOf, type Filter } from '../lib/queue';
+import { cn } from '../lib/utils';
 import { useLatest } from '../hooks/useLatest';
 import { useJobTimeline } from '../hooks/useJobTimeline';
 import { useQuickFixes } from '../hooks/useQuickFixes';
@@ -34,6 +36,15 @@ import { Toast } from './ui/toast';
 interface Patch {
     sha: string;
     patch: Edit;
+}
+
+const NO_COMMITS: Commit[] = [];
+
+// A function with a fixed identity that always calls the latest closure, so memoized
+// children skip renders without the callback going stale.
+function useStable<A extends unknown[], R>(fn: (...args: A) => R) {
+    const ref = useLatest(fn);
+    return useCallback((...args: A) => ref.current(...args), [ref]);
 }
 
 const isTextField = (el: EventTarget | null) =>
@@ -90,7 +101,7 @@ export function Workspace({
     const running = pushing || restoring;
     const editedCount = Object.keys(edits).length;
 
-    const commits = audit?.commits ?? [];
+    const commits = audit?.commits ?? NO_COMMITS;
     // Every commit from the oldest edited one up to the tip gets a new sha, edited or
     // not, and a new commit has no signature. Count the Verified badges that costs.
     const oldestEdited = commits.findLastIndex((commit) => commit.sha in edits);
@@ -100,9 +111,17 @@ export function Workspace({
     const refreshesContributors =
         audit?.branch === repo.default_branch && removesAiCoAuthors(commits, edits);
 
-    const problems = audit ? problemsOf(audit, edits) : [];
+    const problems = useMemo(() => (audit ? problemsOf(audit, edits) : []), [audit, edits]);
     const { total, left } = progressOf(problems);
-    const shown = filterCommits(commits, filter, problems, edits);
+    const shown = useMemo(
+        () => filterCommits(commits, filter, problems, edits),
+        [commits, filter, problems, edits],
+    );
+    const historyShas = useMemo(() => commits.map((commit) => commit.sha), [commits]);
+    const counts = useMemo(
+        () => ({ toFix: left, fixed: editedCount, all: commits.length }),
+        [left, editedCount, commits.length],
+    );
 
     function resetEdits() {
         editsRef.current = {};
@@ -196,7 +215,7 @@ export function Workspace({
         if (!typing) setToast(label);
     }
 
-    function undoLast() {
+    const undoLast = useStable(() => {
         if (running) return;
         const result = undo(historyRef.current);
         if (!result) return;
@@ -207,7 +226,7 @@ export function Workspace({
         setDownloads(null);
         setEvent((current) => (current?.type === 'progress' ? current : null));
         setToast(null);
-    }
+    });
 
     const undoRef = useLatest(() => {
         if (view === 'commits' || view === 'review') undoLast();
@@ -224,18 +243,22 @@ export function Workspace({
         return () => window.removeEventListener('keydown', onKey);
     }, [undoRef]);
 
-    const edit = (sha: string, message: string) =>
-        stage([{ sha, patch: { message } }], 'Message edited', `message:${sha}`);
-    const editDate = (sha: string, authorDate: string) =>
-        stage([{ sha, patch: { authorDate } }], 'Date changed', 'date');
-    const editAuthor = (sha: string, authorName: string, authorEmail: string) =>
-        stage([{ sha, patch: { authorName, authorEmail } }], 'Author changed', 'author');
-    const squash = (sha: string, value: boolean, notes: { sha: string; message: string }[]) =>
+    const edit = useStable((sha: string, message: string) =>
+        stage([{ sha, patch: { message } }], 'Message edited', `message:${sha}`),
+    );
+    const editDate = useStable((sha: string, authorDate: string) =>
+        stage([{ sha, patch: { authorDate } }], 'Date changed', 'date'),
+    );
+    const editAuthor = useStable((sha: string, authorName: string, authorEmail: string) =>
+        stage([{ sha, patch: { authorName, authorEmail } }], 'Author changed', 'author'),
+    );
+    const squash = useStable((sha: string, value: boolean, notes: { sha: string; message: string }[]) =>
         stage(
             [{ sha, patch: { squash: value } }, ...notes.map(({ sha: to, message }) => ({ sha: to, patch: { message } }))],
             value ? 'Squashed into the commit above' : 'Squash removed',
             'squash',
-        );
+        ),
+    );
 
     const quick = useQuickFixes({
         audit,
@@ -247,18 +270,18 @@ export function Workspace({
         onRunningChange: setSuggesting,
     });
 
-    function toggleSelect(sha: string) {
+    const toggleSelect = useCallback((sha: string) => {
         setSelectedShas((prev) => {
             const next = new Set(prev);
             if (next.has(sha)) next.delete(sha);
             else next.add(sha);
             return next;
         });
-    }
+    }, []);
 
     // A filter hides commits, so drop any selection it hides. Otherwise the
     // "N selected" count and bulk nudges include commits the user can't see.
-    function show(next: Filter) {
+    const show = useStable((next: Filter) => {
         setBackupToUndo(null);
         setView('commits');
         setFilter(next);
@@ -267,20 +290,15 @@ export function Workspace({
             filterCommits(commits, next, problems, edits).map((c) => c.sha),
         );
         setSelectedShas((prev) => new Set([...prev].filter((sha) => visible.has(sha))));
-    }
+    });
 
-    function undoPush() {
+    const undoPush = useStable(() => {
         if (event?.type !== 'done' || !event.backupRef) return;
         setBackupToUndo(event.backupRef);
         setView('backups');
-    }
+    });
 
-    function retry() {
-        if (job?.kind === 'download') void download();
-        else void apply();
-    }
-
-    async function apply() {
+    const apply = useStable(async () => {
         if (!audit?.branch) return;
 
         setDownloads(null);
@@ -311,11 +329,11 @@ export function Workspace({
         } catch (err) {
             setEvent({ type: 'failed', message: apiError(err) });
         }
-    }
+    });
 
     // A restore rewrote the branch, so the loaded commits and any staged edits point at
     // history that no longer exists. Start over from the restored branch.
-    function restored(done: JobEvent) {
+    const restored = useStable((done: JobEvent) => {
         setRestoring(false);
         setBackupToUndo(null);
         resetEdits();
@@ -325,9 +343,9 @@ export function Workspace({
         setEvent(done);
         setRestoreKey((key) => key + 1);
         load();
-    }
+    });
 
-    async function download() {
+    const download = useStable(async () => {
         if (!audit?.branch) return;
 
         setDownloads(null);
@@ -354,7 +372,26 @@ export function Workspace({
         } catch (err) {
             setEvent({ type: 'failed', message: apiError(err) });
         }
-    }
+    });
+
+    const retry = useStable(() => {
+        if (job?.kind === 'download') void download();
+        else void apply();
+    });
+
+    const showBackups = useCallback(() => setView('backups'), []);
+    const showGraphModal = useCallback(() => setShowGraph(true), []);
+    const hideGraphModal = useCallback(() => setShowGraph(false), []);
+    const reviewEdits = useCallback(() => setView('review'), []);
+    const backToCommits = useCallback(() => setView('commits'), []);
+    const dismissEvent = useCallback(() => setEvent(null), []);
+    const dismissStale = useCallback(() => setStaleContributors(null), []);
+    const dismissToast = useCallback(() => setToast(null), []);
+    const leaveJob = useCallback(() => {
+        setBackupToUndo(null);
+        setEvent((current) => (current?.type === 'progress' ? current : null));
+        setView('commits');
+    }, []);
 
     if (error) {
         return (
@@ -376,6 +413,7 @@ export function Workspace({
     }
 
     const busy = running || suggesting;
+    const dockShown = editedCount > 0 && view !== 'review' && view !== 'job';
     // The Backups panel reports its own restore, so the banner would say it twice there.
     const restoreShownInPanel = view === 'backups' && event?.type === 'done' && !!event.restoredFrom;
     const notices = (
@@ -386,8 +424,8 @@ export function Workspace({
             branch={audit.branch}
             fullName={repo.full_name}
             running={running}
-            onDismissEvent={() => setEvent(null)}
-            onDismissStale={() => setStaleContributors(null)}
+            onDismissEvent={dismissEvent}
+            onDismissStale={dismissStale}
         />
     );
 
@@ -396,19 +434,19 @@ export function Workspace({
             <Sidebar
                 view={view}
                 filter={filter}
-                counts={{ toFix: left, fixed: editedCount, all: commits.length }}
+                counts={counts}
                 problems={problems}
                 backupCount={backupCount}
                 commits={commits}
                 edits={edits}
                 onShow={show}
-                onShowBackups={() => setView('backups')}
-                onShowGraph={() => setShowGraph(true)}
+                onShowBackups={showBackups}
+                onShowGraph={showGraphModal}
             />
 
             <Modal
                 open={showGraph}
-                onClose={() => setShowGraph(false)}
+                onClose={hideGraphModal}
                 maxWidth="4xl"
                 title="Contribution graph"
             >
@@ -468,6 +506,7 @@ export function Workspace({
 
                     {(view === 'commits' || view === 'backups') && notices}
 
+                    <div key={view} className={view === 'backups' ? 'hidden' : 'motion-fade'}>
                     {view === 'commits' && (
                         <CommitsView
                             commits={shown}
@@ -496,7 +535,7 @@ export function Workspace({
                             busy={busy}
                             onPush={apply}
                             onDownload={download}
-                            onBack={() => setView('commits')}
+                            onBack={backToCommits}
                         />
                     )}
 
@@ -512,26 +551,23 @@ export function Workspace({
                             timeline={timeline}
                             onRetry={retry}
                             onUndoPush={undoPush}
-                            onDismissEvent={() => setEvent(null)}
-                            onDismissStale={() => setStaleContributors(null)}
-                            onBack={() => {
-                                setBackupToUndo(null);
-                                setEvent((current) => (current?.type === 'progress' ? current : null));
-                                setView('commits');
-                            }}
+                            onDismissEvent={dismissEvent}
+                            onDismissStale={dismissStale}
+                            onBack={leaveJob}
                         />
                     )}
+                    </div>
 
                     {/* Stays mounted while hidden: a restore streams its progress into this
                         view, and unmounting it on a view switch would drop that stream. */}
-                    <div className={view === 'backups' ? 'flex flex-col gap-6' : 'hidden'}>
+                    <div className={view === 'backups' ? 'flex flex-col gap-6 motion-fade' : 'hidden'}>
                         <BackupsView
                             openRef={backupToUndo}
                             repo={repo}
                             refreshKey={restoreKey}
                             disabled={pushing}
                             stagedCount={editedCount}
-                            historyShas={commits.map((commit) => commit.sha)}
+                            historyShas={historyShas}
                             onRunningChange={setRestoring}
                             onRestored={restored}
                         />
@@ -539,14 +575,13 @@ export function Workspace({
                 </div>
             </div>
 
-            {editedCount > 0 && view !== 'review' && view !== 'job' && (
-                <Dock
-                    count={editedCount}
-                    disabled={busy}
-                    onDownload={download}
-                    onReview={() => setView('review')}
-                />
-            )}
+            <Dock
+                show={dockShown}
+                count={editedCount}
+                disabled={busy}
+                onDownload={download}
+                onReview={reviewEdits}
+            />
 
             {toast && canUndo && (
                 <Toast
@@ -554,8 +589,8 @@ export function Workspace({
                     actionLabel="Undo"
                     actionHint="Ctrl Z"
                     onAction={undoLast}
-                    onDismiss={() => setToast(null)}
-                    className="bottom-24 md:left-[248px] min-[1500px]:bottom-6"
+                    onDismiss={dismissToast}
+                    className={cn('md:left-[232px]', dockShown ? 'bottom-[88px]' : 'bottom-6')}
                 />
             )}
         </div>

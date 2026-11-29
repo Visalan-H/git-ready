@@ -55,9 +55,9 @@
   --line: rgba(40, 30, 10, 0.1);
   --line2: rgba(40, 30, 10, 0.18);
   --text: #1d1a15;
-  --mute: #6f675b;
-  --faint: #9c9282;
-  --acc: #c4572e;
+  --mute: #655d51;
+  --faint: #766c5c;
+  --acc: #bb5129;
   --acc-ink: #fff;
   --acc-soft: rgba(196, 87, 46, 0.09);
   --acc-line: rgba(196, 87, 46, 0.4);
@@ -92,7 +92,7 @@
   --line2: rgba(255, 255, 255, 0.14);
   --text: #f2eff7;
   --mute: #a39cb3;
-  --faint: #6c6580;
+  --faint: #8c8599;
   --acc: #7c5cd6;
   --acc-ink: #fff;
   --acc-soft: rgba(124, 92, 214, 0.16);
@@ -187,18 +187,20 @@ html {
   }
 }
 
-button, a, input, textarea {
-  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  transition-duration: 150ms;
+@layer base {
+  button, a, input, textarea {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    transition-duration: 150ms;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 1px;
+  }
 }
 
-:focus-visible {
-  outline: 2px solid var(--acc-line);
-  outline-offset: 1px;
-}
-
-.rdp-theme {
+.rdp-root.rdp-theme {
   --rdp-accent-color: var(--acc);
   --rdp-accent-background-color: var(--acc-soft);
   --rdp-today-color: var(--acc-txt);
@@ -212,23 +214,23 @@ button, a, input, textarea {
   color: var(--text);
 }
 
-.rdp-theme .rdp-month_caption {
+.rdp-root.rdp-theme .rdp-month_caption {
   font-size: 12px;
   font-weight: 600;
   height: auto;
   padding-bottom: 0.5rem;
 }
 
-.rdp-theme .rdp-weekday {
+.rdp-root.rdp-theme .rdp-weekday {
   color: var(--faint);
   font-size: 10px;
 }
 
-.rdp-theme .rdp-day_button:hover:not([disabled]) {
+.rdp-root.rdp-theme .rdp-day_button:hover:not([disabled]) {
   background: var(--panel2);
 }
 
-.rdp-theme .rdp-selected .rdp-day_button {
+.rdp-root.rdp-theme .rdp-selected .rdp-day_button {
   background: var(--acc);
   color: var(--acc-ink);
   border-color: transparent;
@@ -271,3 +273,26 @@ button, a, input, textarea {
     transition-duration: 1ms !important;
   }
 }
+
+/* Height reveal without measuring: wrap content in .expand > div and toggle data-open. */
+.expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 260ms var(--ease-out), opacity 200ms var(--ease-out);
+}
+.expand[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.expand > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Exit counterparts, for components that delay unmount until the animation ends. */
+.motion-fade-out { animation: fade-out 140ms var(--ease-in) forwards; }
+@keyframes sink-out { to { opacity: 0; transform: translateY(8px); } }
+.motion-sink-out { animation: sink-out 160ms var(--ease-in) forwards; }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.motion-dialog-out { animation: dialog-out 140ms var(--ease-in) forwards; }
