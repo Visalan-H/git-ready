@@ -439,6 +439,7 @@ export function Workspace({
                         <CommitsView
                             commits={shown}
                             history={commits}
+                            problems={problems}
                             edits={edits}
                             disabled={running}
                             fullName={repo.full_name}
