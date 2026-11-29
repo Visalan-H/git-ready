@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AtSign, Check, Loader2 } from 'lucide-react';
 import { EMAIL, sameIdentity, type Identity } from '../lib/authors';
+import { cleanLogin, lookupGithubUser, type LookupResult } from '../lib/githubUser';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -8,7 +9,7 @@ import { Input } from './ui/input';
 /**
  * Picks an author for one commit or a selection. Identities already in the history
  * come first, since reassigning to someone who's already there is the common case.
- * A new identity goes in through the form underneath.
+ * A GitHub username fills in a new identity; the name and email form covers anyone else.
  */
 export function AuthorPicker({
     trigger,
@@ -31,6 +32,29 @@ export function AuthorPicker({
     const [open, setOpen] = useState(false);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
+    const [username, setUsername] = useState('');
+    const [lookup, setLookup] = useState<{ login: string; result: LookupResult } | null>(null);
+
+    const login = cleanLogin(username);
+    const result = login && lookup?.login === login ? lookup.result : null;
+    const searching = login !== null && result === null;
+
+    useEffect(() => {
+        if (!login) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            lookupGithubUser(login, controller.signal)
+                .then((found) => setLookup({ login, result: found }))
+                .catch(() => {
+                    if (controller.signal.aborted) return;
+                    setLookup({ login, result: { status: 'error', message: 'Could not reach GitHub. Try again.' } });
+                });
+        }, 350);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [login]);
 
     const emailValid = EMAIL.test(email.trim());
     const ready = name.trim() !== '' && emailValid;
@@ -38,6 +62,12 @@ export function AuthorPicker({
     function pick(who: Identity) {
         onPick(who);
         setOpen(false);
+        setUsername('');
+    }
+
+    function submitUsername(e: React.FormEvent) {
+        e.preventDefault();
+        if (result?.status === 'found') pick({ name: result.user.name, email: result.user.email });
     }
 
     function submit(e: React.FormEvent) {
@@ -87,22 +117,74 @@ export function AuthorPicker({
                     })}
                 </div>
 
+                <form onSubmit={submitUsername} className="flex flex-col gap-2 p-3 border-t border-line">
+                    <label htmlFor="author-gh-login" className="text-[11px] font-medium text-mute">
+                        GitHub username
+                    </label>
+                    <div className="relative">
+                        <AtSign className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-faint" />
+                        <Input
+                            id="author-gh-login"
+                            value={username}
+                            placeholder="octocat"
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(e) => setUsername(e.target.value)}
+                            className="h-8 pl-7 pr-7 text-xs font-mono"
+                        />
+                        {searching && (
+                            <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-faint animate-spin" />
+                        )}
+                    </div>
+                    <div aria-live="polite" className="empty:hidden">
+                        {username.trim() !== '' && login === null && (
+                            <p className="text-[11px] text-faint">That is not a valid GitHub username.</p>
+                        )}
+                        {result?.status === 'missing' && (
+                            <p className="text-[11px] text-faint">No GitHub account is called {login}.</p>
+                        )}
+                        {result?.status === 'error' && <p className="text-[11px] text-bad">{result.message}</p>}
+                        {result?.status === 'found' && (
+                            <button
+                                type="submit"
+                                className="motion-fade flex w-full items-center gap-2.5 rounded-md border border-line bg-panel2/60 px-2 py-1.5 text-left cursor-pointer transition-colors hover:border-acc/50 hover:bg-acc/5"
+                            >
+                                <img
+                                    src={`${result.user.avatarUrl}&s=64`}
+                                    alt=""
+                                    width={24}
+                                    height={24}
+                                    className="w-6 h-6 shrink-0 rounded-full bg-panel"
+                                />
+                                <span className="flex flex-col min-w-0 flex-1">
+                                    <span className="text-xs font-medium text-text truncate">{result.user.name}</span>
+                                    <span className="text-[11px] font-mono text-faint truncate" title={result.user.email}>{result.user.email}</span>
+                                </span>
+                                <span className="text-[11px] font-medium text-acc-txt">Use</span>
+                            </button>
+                        )}
+                    </div>
+                </form>
+
                 <form
                     onSubmit={submit}
                     className="flex flex-col gap-2 p-3 border-t border-line"
                 >
                     <span className="text-[11px] font-medium text-mute">
-                        Someone else
+                        Or type a name and email
                     </span>
                     <Input
                         value={name}
                         placeholder="Name"
+                        aria-label="Author name"
                         onChange={(e) => setName(e.target.value)}
                         className="h-8 text-xs"
                     />
                     <Input
                         value={email}
+                        type="email"
                         placeholder="email@example.com"
+                        aria-label="Author email"
                         onChange={(e) => setEmail(e.target.value)}
                         className={`h-8 text-xs font-mono ${email.trim() && !emailValid ? 'border-bad/40' : ''}`}
                     />
