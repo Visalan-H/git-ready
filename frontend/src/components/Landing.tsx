@@ -1,5 +1,6 @@
 import { enterDemo } from '../lib/demo';
 import { loginError, startLogin } from '../lib/auth';
+import { loginErrorMessage } from '../lib/loginError';
 import { Button } from './ui/button';
 
 type Row = { sha: string; old?: string; next: string; removed?: boolean };
@@ -54,7 +55,7 @@ function ProductWindow() {
 }
 
 export function Landing() {
-    const error = loginError();
+    const error = loginErrorMessage(loginError());
 
     return (
         <div className="w-full flex-1 px-3 sm:px-4 pb-3 sm:pb-4 flex">
@@ -95,7 +96,7 @@ export function Landing() {
                     <p style={{ '--i': 3 } as React.CSSProperties} className="motion-rise mt-3 rounded-full bg-bg/60 px-3 py-0.5 text-xs text-text/80 backdrop-blur-sm">A restore point is cut before every push.</p>
                     {error && (
                         <p role="alert" className="mt-2 rounded-md bg-panel px-2.5 py-1 text-xs font-medium text-bad">
-                            Login failed: {error}
+                            {error}
                         </p>
                     )}
                 </div>
