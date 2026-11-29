@@ -1,7 +1,9 @@
+import { ArrowLeft, Check, RefreshCw, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Commit, Edits } from '../../lib/github';
 import { cn } from '../../lib/utils';
 import { ReviewPane } from '../ReviewPane';
+import { Button } from '../ui/button';
 import { HoldButton } from '../ui/hold-button';
 import { InfoTip } from '../ui/info-tip';
 
@@ -21,13 +23,15 @@ export interface ReviewViewProps {
 }
 
 function Fact({
-    icon,
+    icon: Icon,
     warn,
+    tipLabel,
     tip,
     children,
 }: {
-    icon: string;
+    icon: LucideIcon;
     warn?: boolean;
+    tipLabel: string;
     tip: ReactNode;
     children: ReactNode;
 }) {
@@ -41,14 +45,14 @@ function Fact({
             <span
                 aria-hidden="true"
                 className={cn(
-                    'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[7px] text-[13px]',
+                    'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[7px]',
                     warn ? 'bg-warn-soft text-warn' : 'bg-acc-soft text-acc-txt',
                 )}
             >
-                {icon}
+                <Icon size={14} strokeWidth={2} />
             </span>
             <span className="min-w-0">{children}</span>
-            <InfoTip className="ml-auto h-5 w-5" label="More info">
+            <InfoTip className="ml-auto h-5 w-5" label={tipLabel}>
                 {tip}
             </InfoTip>
         </li>
@@ -102,13 +106,10 @@ export function ReviewView({
     return (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="flex min-w-0 flex-col gap-1.5">
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="mb-1 w-fit cursor-pointer text-xs text-faint hover:text-text"
-                >
-                    ← Back to commits
-                </button>
+                <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2.5 mb-1 min-h-8 w-fit">
+                    <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
+                    Back to commits
+                </Button>
                 <h1 className="font-serif text-[28px] leading-tight text-text">Before and after</h1>
                 <p className="text-sm text-mute">
                     {count} {count === 1 ? 'commit changes' : 'commits change'}. Your files stay the same.
@@ -124,16 +125,17 @@ export function ReviewView({
                 <BranchDiagram branch={branch} />
 
                 <ul className="flex flex-col gap-0.5">
-                    <Fact icon="✓" tip="GitReady saves your current history as a backup ref before it rewrites anything.">
+                    <Fact icon={Check} tipLabel="About the backup" tip="GitReady saves your current history as a backup ref before it rewrites anything.">
                         Backup saved first
                     </Fact>
-                    <Fact icon="⟲" tip="Backups tab, then Restore. The branch goes back to the backup, and the history it replaces is saved as a new backup.">
+                    <Fact icon={Undo2} tipLabel="About undoing a push" tip="Backups tab, then Restore. The branch goes back to the backup, and the history it replaces is saved as a new backup.">
                         Undo with one click
                     </Fact>
                     {losingVerified > 0 && (
                         <Fact
-                            icon="!"
+                            icon={TriangleAlert}
                             warn
+                            tipLabel="About lost Verified badges"
                             tip="A rewritten commit is a new commit, and GitHub only shows Verified for commits signed with a key. Commits from the oldest edit up to the tip lose their badge."
                         >
                             {losingVerified} Verified {losingVerified === 1 ? 'badge' : 'badges'} lost
@@ -141,7 +143,8 @@ export function ReviewView({
                     )}
                     {refreshesContributors && (
                         <Fact
-                            icon="↻"
+                            icon={RefreshCw}
+                            tipLabel="About the contributors list"
                             tip="GitHub caches the contributors list and only rebuilds it when the default branch is renamed. After the push, GitReady renames it and back so the removed AI co-authors drop off."
                         >
                             Contributors list refreshes
@@ -157,8 +160,8 @@ export function ReviewView({
                     onConfirm={onPush}
                     className="mt-2 h-[52px] w-full rounded-[10px] border-0 bg-danger text-[15px] text-white hover:bg-danger hover:brightness-110"
                 />
-                <div className="flex items-center justify-between text-[12.5px] text-faint">
-                    <span>Hold for 1 second</span>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12.5px] text-mute">
+                    <span>Hold 1 second, or hold Space or Enter.</span>
                     <button
                         type="button"
                         disabled={none}

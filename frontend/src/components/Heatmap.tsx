@@ -1,7 +1,6 @@
 import type { Commit, Edits } from '../lib/github';
 import { bucket, countToLevel, dayToMs, msToDay, MS_PER_DAY } from '../lib/graph';
-import { Calendar } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 interface Cell {
     key: string;
@@ -12,6 +11,28 @@ interface Cell {
 const MAX_WEEKS = 53;
 
 const SHADES = ['bg-heat0', 'bg-heat1', 'bg-heat2', 'bg-heat3', 'bg-heat4'];
+
+const CELL_MIN = 10;
+const CELL_MAX = 18;
+const GAP = 3;
+const LABEL_COL = 28;
+const DAY_LABELS: Record<number, string> = { 1: 'Mon', 3: 'Wed', 5: 'Fri' };
+
+const monthOf = (key: string) =>
+    new Date(dayToMs(key)).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+
+function monthLabels(weeks: Cell[][]): Map<number, string> {
+    const labels = new Map<number, string>();
+    let last = -3;
+    weeks.forEach((week, i) => {
+        const month = monthOf(week[0].key);
+        if (i > 0 && month === monthOf(weeks[i - 1][0].key)) return;
+        if (i - last < 3) return;
+        labels.set(i, month);
+        last = i;
+    });
+    return labels;
+}
 
 function buildWeeks(counts: Map<string, number>, startMs: number, endMs: number): Cell[][] {
     const weeks: Cell[][] = [];
@@ -45,10 +66,17 @@ function Grid({
     const weeks = buildWeeks(counts, startMs, endMs);
     const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
     const activeDays = counts.size;
+    const months = monthLabels(weeks);
+    const scroller = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const el = scroller.current;
+        if (el) el.scrollLeft = el.scrollWidth;
+    }, []);
 
     return (
-        <div className="flex flex-col gap-2 p-4 rounded-lg border border-line bg-panel">
-            <div className="flex items-center justify-between">
+        <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-panel p-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-text">
                         {label}
@@ -64,23 +92,37 @@ function Grid({
                 </span>
             </div>
 
-            <div className="flex gap-1 overflow-x-auto pb-1 pt-1">
-                {weeks.map((week, i) => (
-                    <div key={i} className="flex flex-col gap-1 shrink-0">
-                        {week.map((cell) => {
-                            const level = countToLevel(cell.count, max);
-                            return (
-                                <div
-                                    key={cell.key}
-                                    title={`${cell.count} ${
-                                        cell.count === 1 ? 'commit' : 'commits'
-                                    } on ${cell.key}`}
-                                    className={`h-2.5 w-2.5 rounded-[2px] transition-transform hover:scale-125 ${SHADES[level]}`}
-                                />
-                            );
-                        })}
-                    </div>
-                ))}
+            <div ref={scroller} className="overflow-x-auto pb-1">
+                <div
+                    className="grid text-[10px] leading-none text-faint"
+                    style={{
+                        gridTemplateColumns: `${LABEL_COL}px repeat(${weeks.length}, minmax(${CELL_MIN}px, ${CELL_MAX}px))`,
+                        gap: GAP,
+                        justifyContent: 'center',
+                        minWidth: LABEL_COL + weeks.length * (CELL_MIN + GAP),
+                    }}
+                >
+                    {[...months].map(([i, month]) => (
+                        <span key={i} className="whitespace-nowrap pb-1" style={{ gridRow: 1, gridColumn: i + 2 }}>
+                            {month}
+                        </span>
+                    ))}
+                    {Object.entries(DAY_LABELS).map(([day, name]) => (
+                        <span key={day} className="self-center" style={{ gridRow: Number(day) + 2, gridColumn: 1 }}>
+                            {name}
+                        </span>
+                    ))}
+                    {weeks.map((week, i) =>
+                        week.map((cell, day) => (
+                            <div
+                                key={cell.key}
+                                title={`${cell.count} ${cell.count === 1 ? 'commit' : 'commits'} on ${cell.key}`}
+                                className={`aspect-square rounded-[2px] ${SHADES[countToLevel(cell.count, max)]}`}
+                                style={{ gridRow: day + 2, gridColumn: i + 2 }}
+                            />
+                        )),
+                    )}
+                </div>
             </div>
         </div>
     );
@@ -93,6 +135,56 @@ const VIEWS: { id: View; label: string }[] = [
     { id: 'before', label: 'Original' },
     { id: 'after', label: 'Rewritten' },
 ];
+
+function ViewTabs({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+    const index = VIEWS.findIndex(({ id }) => id === view);
+    const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+
+    function onKeyDown(e: KeyboardEvent) {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        const edge = e.key === 'Home' ? 0 : e.key === 'End' ? VIEWS.length - 1 : null;
+        if (!step && edge === null) return;
+        e.preventDefault();
+        const next = edge ?? (index + step + VIEWS.length) % VIEWS.length;
+        onChange(VIEWS[next].id);
+        tabs.current[next]?.focus();
+    }
+
+    return (
+        <div
+            role="tablist"
+            aria-label="Graph view"
+            onKeyDown={onKeyDown}
+            className="relative grid w-full grid-cols-3 rounded-lg border border-line bg-panel2 p-0.5 text-xs font-medium sm:w-auto"
+        >
+            <span
+                aria-hidden="true"
+                className="absolute inset-y-0.5 left-0.5 w-[calc((100%-4px)/3)] rounded-md bg-text transition-transform duration-200 ease-out"
+                style={{ transform: `translateX(${index * 100}%)` }}
+            />
+            {VIEWS.map(({ id, label }, i) => (
+                <button
+                    key={id}
+                    ref={(el) => {
+                        tabs.current[i] = el;
+                    }}
+                    id={`graph-tab-${id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === id}
+                    aria-controls="graph-panel"
+                    tabIndex={view === id ? 0 : -1}
+                    onClick={() => onChange(id)}
+                    className={`relative z-10 h-7 cursor-pointer rounded-md px-3 transition-colors duration-200 ${
+                        view === id ? 'font-semibold text-bg' : 'text-mute hover:text-text'
+                    }`}
+                >
+                    {label}
+                </button>
+            ))}
+        </div>
+    );
+}
 
 export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits }) {
     const [view, setView] = useState<View>('both');
@@ -119,50 +211,20 @@ export function Heatmap({ commits, edits }: { commits: Commit[]; edits: Edits })
     const max = Math.max(0, ...before.values(), ...after.values());
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-faint" />
-                    <h2 className="section-eyebrow text-mute">
-                        Contribution graph
-                    </h2>
+        <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] text-faint">
+                    <span>Less</span>
+                    {[0, 1, 2, 3, 4].map((lvl) => (
+                        <span key={lvl} className={`h-2.5 w-2.5 rounded-[2px] ${SHADES[lvl]}`} />
+                    ))}
+                    <span>More</span>
                 </div>
 
-                <div className="flex items-center gap-4">
-                    {/* Legend */}
-                    <div className="flex items-center gap-1.5 text-[10px] text-faint">
-                        <span>Less</span>
-                        {[0, 1, 2, 3, 4].map((lvl) => (
-                            <span
-                                key={lvl}
-                                className={`h-2 w-2 rounded-[2px] ${SHADES[lvl]}`}
-                            />
-                        ))}
-                        <span>More</span>
-                    </div>
-
-                    {/* View Switcher */}
-                    <div className="inline-flex rounded-lg p-0.5 bg-panel2 border border-line text-[11px] font-medium">
-                        {VIEWS.map(({ id, label }) => (
-                            <button
-                                key={id}
-                                type="button"
-                                onClick={() => setView(id)}
-                                aria-pressed={view === id}
-                                className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
-                                    view === id
-                                        ? 'bg-text text-bg font-semibold'
-                                        : 'text-mute hover:text-text'
-                                }`}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                <ViewTabs view={view} onChange={setView} />
             </div>
 
-            <div className="flex flex-col gap-3">
+            <div id="graph-panel" role="tabpanel" aria-labelledby={`graph-tab-${view}`} className="flex flex-col gap-3">
                 {(view === 'both' || view === 'before') && (
                     <Grid label="Original (Current)" counts={before} startMs={minMs} endMs={endSaturday} max={max} />
                 )}

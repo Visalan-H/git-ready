@@ -145,7 +145,7 @@ function stream(event: { type: string; [key: string]: unknown }): string {
 }
 
 // Match the small set of routes the UI reads. Writes (rewrite/restore) return a fake
-// job handle whose stream reports done straight away, without changing the canned data.
+// job handle whose stream reports done straight away. A rewrite adds the backup it would cut.
 export function installMock(api: AxiosInstance) {
     api.defaults.adapter = (config) => {
         const url = config.url ?? '';
@@ -188,6 +188,8 @@ export function installMock(api: AxiosInstance) {
                     ? { status: 'forbidden' }
                     : { status: 'refreshed' };
 
+            const createdAt = Date.now();
+            backups.unshift({ ref: `refs/backup/main-${createdAt}`, sha: 'ee55ff66', branch: 'main', createdAt });
             return reply(
                 { jobId: 'job1', streamUrl: stream({ type: 'done', backupRef: backups[0].ref, contributors }) },
                 config,

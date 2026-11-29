@@ -8,6 +8,7 @@ import { HoldButton } from './ui/hold-button';
 
 const DOTS = 12;
 
+
 export interface RestorePanelProps {
     repo: Repo;
     refreshKey?: number;
@@ -113,7 +114,7 @@ export function RestorePanel({
                             : 'border-line bg-panel2 text-text',
                     )}
                 >
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
+                    <span className={cn('h-2 w-2 rounded-full bg-current', running && 'animate-pulse')} />
                     <span>{describeJob(event)}</span>
                 </div>
             )}
@@ -187,15 +188,14 @@ export function RestorePanel({
                                             size="sm"
                                             disabled={running || disabled}
                                             onClick={() => setPendingRef(backup.ref)}
-                                            className="sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                                            className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                                         >
                                             Restore
                                         </Button>
                                     )
                                 }
                                 detail={
-                                    open && (
-                                        <>
+                                    <>
                                             {back !== null ? (
                                                 <>
                                                     <span>
@@ -218,8 +218,7 @@ export function RestorePanel({
                                                         : `Your ${stagedCount} staged edits will be discarded`}
                                                 </span>
                                             )}
-                                        </>
-                                    )
+                                    </>
                                 }
                             />
                         );
@@ -248,7 +247,7 @@ function Node({
     return (
         <li
             className={cn(
-                'group relative grid grid-cols-[40px_1fr] items-center gap-x-3 gap-y-3 rounded-xl py-3.5 pr-4 sm:grid-cols-[40px_1fr_auto]',
+                'group relative grid grid-cols-[40px_1fr] items-center gap-x-3 rounded-xl py-3.5 pr-4 sm:grid-cols-[40px_1fr_auto]',
                 !live && 'focus-within:bg-panel hover:bg-panel hover:shadow-[inset_0_0_0_1px_var(--line2)]',
                 open && 'bg-panel shadow-[inset_0_0_0_1px_var(--acc-line)] hover:shadow-[inset_0_0_0_1px_var(--acc-line)]',
             )}
@@ -264,10 +263,16 @@ function Node({
                 <div className="flex items-center gap-2.5 text-[15px] font-medium text-text">{title}</div>
                 <div className="mt-0.5 flex gap-3 font-mono text-[12.5px] text-faint">{meta}</div>
             </div>
-            {action && <div className="col-start-2 flex items-center gap-2 sm:col-start-3 sm:row-start-1">{action}</div>}
+            {action && (
+                <div className="col-start-2 mt-3 flex items-center gap-2 sm:col-start-3 sm:row-start-1 sm:mt-0">{action}</div>
+            )}
             {detail && (
-                <div className="col-start-2 flex flex-col gap-2 border-t border-line pt-3 text-[12.5px] text-mute sm:col-[2/4] sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
-                    {detail}
+                <div className="expand col-start-2 sm:col-[2/4]" data-open={open ? 'true' : 'false'} inert={!open}>
+                    <div>
+                        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3 text-[12.5px] text-mute sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+                            {detail}
+                        </div>
+                    </div>
                 </div>
             )}
         </li>

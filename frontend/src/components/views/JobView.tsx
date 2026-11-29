@@ -1,3 +1,4 @@
+import { ArrowLeft, Check, ExternalLink, Undo2, X } from 'lucide-react';
 import type { Commit, Downloads, Edits } from '../../lib/github';
 import { describeJob, type JobEvent, type StaleContributors } from '../../lib/jobs';
 import { jobSteps, type JobKind, type Step, type Timeline } from '../../lib/steps';
@@ -59,14 +60,14 @@ function StepRow({ step }: { step: Step }) {
             <span
                 aria-hidden="true"
                 className={cn(
-                    'relative z-10 grid h-6 w-6 place-items-center rounded-full border-2 border-line2 bg-panel text-xs text-faint',
+                    'relative z-10 grid h-6 w-6 place-items-center rounded-full border-2 border-line2 bg-panel text-faint',
                     state === 'done' && 'border-acc bg-acc text-acc-ink',
                     state === 'active' && 'border-acc shadow-[0_0_0_5px_var(--acc-soft)]',
                     state === 'failed' && 'border-bad text-bad',
                 )}
             >
-                {state === 'done' && '✓'}
-                {state === 'failed' && '!'}
+                {state === 'done' && <Check size={14} strokeWidth={3} />}
+                {state === 'failed' && <X size={14} strokeWidth={3} />}
                 {state === 'active' && <span className="h-2 w-2 animate-pulse rounded-full bg-acc" />}
             </span>
             <span>
@@ -116,12 +117,28 @@ export function JobView({
         <div className="flex flex-col gap-4">
             <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-6', showTable && 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
                 {showTable && (
-                    <div className={cn('flex min-w-0 flex-col gap-1.5', running && 'opacity-45')}>
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={onBack}
+                            disabled={running}
+                            aria-hidden={running || undefined}
+                            tabIndex={running ? -1 : undefined}
+                            className={cn('-ml-2.5 mb-1 min-h-8 w-fit', running && 'invisible')}
+                        >
+                            <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
+                            Back to commits
+                        </Button>
                         <h1 className="font-serif text-[28px] leading-tight text-text">Before and after</h1>
                         <p className="text-sm text-mute">
                             {edited} {edited === 1 ? 'commit changes' : 'commits change'}. Your files stay the same.
                         </p>
-                        <ReviewPane commits={job.commits} edits={job.edits} className="mt-4" />
+                        <ReviewPane
+                            commits={job.commits}
+                            edits={job.edits}
+                            className={cn('mt-4 transition-opacity duration-200', running && 'opacity-45')}
+                        />
                     </div>
                 )}
 
@@ -132,7 +149,9 @@ export function JobView({
                         !showTable && 'max-w-md',
                     )}
                 >
-                    <h2 className="font-serif text-2xl text-text">{title}</h2>
+                    <h2 key={title} className="motion-fade font-serif text-2xl text-text">
+                        {title}
+                    </h2>
 
                     {steps.length > 0 && (
                         <ol className="flex flex-col" aria-label="Progress">
@@ -153,24 +172,36 @@ export function JobView({
                         </p>
                     )}
 
-                    {running && <p className="text-[12.5px] text-faint">Safe to leave this page</p>}
+                    {running && <p className="text-[13px] text-mute">Safe to leave this page</p>}
 
                     {finished && kind === 'push' && (
                         <div className="flex flex-col gap-2">
-                            <a
-                                href={`https://github.com/${fullName}/commits/${(branch ?? '').split('/').map(encodeURIComponent).join('/')}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={buttonClasses({ variant: 'primary', className: 'h-[46px] w-full' })}
-                            >
-                                View on GitHub ↗
-                            </a>
+                            {isDemo ? (
+                                <>
+                                    <Button variant="primary" className="h-[46px] w-full" disabled>
+                                        View on GitHub
+                                        <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+                                    </Button>
+                                    <p className="text-center text-[13px] text-mute">Not in the demo</p>
+                                </>
+                            ) : (
+                                <a
+                                    href={`https://github.com/${fullName}/commits/${(branch ?? '').split('/').map(encodeURIComponent).join('/')}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={buttonClasses({ variant: 'primary', className: 'h-[46px] w-full gap-2' })}
+                                >
+                                    View on GitHub
+                                    <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+                                </a>
+                            )}
                             {backupRef && (
                                 <>
                                     <Button variant="secondary" className="h-[46px] w-full" onClick={onUndoPush}>
-                                        ⟲ Undo push
+                                        <Undo2 size={14} strokeWidth={2} aria-hidden="true" />
+                                        Undo push
                                     </Button>
-                                    <p className="text-center text-[12.5px] text-faint">Hold to confirm on the next screen</p>
+                                    <p className="text-center text-[13px] text-mute">Hold to confirm on the next screen</p>
                                 </>
                             )}
                         </div>
@@ -183,20 +214,23 @@ export function JobView({
                     {finished && kind === 'download' && downloads && (
                         <div className="flex flex-col gap-2">
                             <DownloadLinks downloads={downloads} stacked />
-                            <p className="text-center text-[12.5px] text-faint">GitHub was left untouched.</p>
+                            <p className="text-center text-[13px] text-mute">GitHub was left untouched.</p>
                         </div>
                     )}
 
-                    {!running && (
+                    {!running && (showTable ? event?.type === 'failed' : true) && (
                         <div className="flex items-center gap-2">
                             {event?.type === 'failed' && (
                                 <Button variant="primary" size="sm" onClick={onRetry}>
                                     Retry
                                 </Button>
                             )}
-                            <Button variant="ghost" size="sm" onClick={onBack}>
-                                {failed ? 'Back' : 'Back to commits'}
-                            </Button>
+                            {!showTable && (
+                                <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2.5 min-h-8">
+                                    <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
+                                    Back to commits
+                                </Button>
+                            )}
                         </div>
                     )}
                 </section>
