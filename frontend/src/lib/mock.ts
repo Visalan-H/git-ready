@@ -144,6 +144,17 @@ function stream(event: { type: string; [key: string]: unknown }): string {
     return `data:text/event-stream,${encodeURIComponent(frame)}`;
 }
 
+// One suggestion per vague commit, so "Fix all" reads like a real history.
+const SUGGESTIONS: Record<string, string> = {
+    a1b2c3d: 'feat(auth): add email and password login',
+    b2c3d4e: 'fix(auth): reject empty passwords on sign up',
+    c3d4e5f: 'fix(api): stop logging request bodies',
+    d4e5f6a: 'feat(auth): keep the session in a 7 day cookie',
+    b8c9d0e: 'style(login): align the form fields',
+    c9d0e1f: 'fix(login): show the error under the password field',
+    e1f2a3b: 'fix(auth): refresh the token before it expires',
+};
+
 // Match the small set of routes the UI reads. Writes (rewrite/restore) return a fake
 // job handle whose stream reports done straight away. A rewrite adds the backup it would cut.
 export function installMock(api: AxiosInstance) {
@@ -158,13 +169,8 @@ export function installMock(api: AxiosInstance) {
         if (url.endsWith('/backups')) return reply(backups, config);
 
         if (url.endsWith('/suggest')) {
-            return reply(
-                {
-                    message: 'feat(auth): add email + password login form with client-side validation',
-                    source: 'diff',
-                },
-                config,
-            );
+            const { sha } = JSON.parse(String(config.data ?? '{}')) as { sha?: string };
+            return reply({ message: SUGGESTIONS[sha ?? ''] ?? 'chore: tidy up', source: 'diff' }, config);
         }
         if (url.endsWith('/patch')) {
             return reply(
