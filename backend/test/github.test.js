@@ -30,6 +30,7 @@ const repo = (n) => ({
     full_name: `me/r${n}`,
     default_branch: 'main',
     private: false,
+    pushed_at: '2024-06-01T00:00:00Z',
     extra: 'dropped',
 });
 
@@ -49,7 +50,14 @@ test('listRepos pages until a short page, and keeps only the fields the UI uses'
 
     expect(calls.map((c) => c.params.page)).toEqual([1, 2]);
     expect(repos).toHaveLength(103);
-    expect(repos[0]).toEqual({ id: 1000, name: 'r1000', full_name: 'me/r1000', default_branch: 'main', private: false });
+    expect(repos[0]).toEqual({
+        id: 1000,
+        name: 'r1000',
+        full_name: 'me/r1000',
+        default_branch: 'main',
+        private: false,
+        pushed_at: '2024-06-01T00:00:00Z',
+    });
 });
 
 test('listRepos stops at ten pages even when every page is full', async () => {
