@@ -4,7 +4,7 @@ export function Logo({ className, labelClassName }: { className?: string; labelC
     const cut = `gr-cut-${useId().replace(/:/g, '')}`;
     return (
         <span className={`inline-flex items-center gap-2 text-[15px] text-text ${className ?? ''}`}>
-            <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true" className="shrink-0">
+            <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true" className="shrink-0 -translate-y-[0.5px]">
                 <defs>
                     <mask id={cut} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
                         <rect width="64" height="64" fill="#fff" />
