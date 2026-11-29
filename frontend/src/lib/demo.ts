@@ -15,9 +15,9 @@ export function pageMockMode(): MockMode {
 export const isDemo = pageMockMode() === 'demo';
 
 export function enterDemo() {
-    window.location.href = `${window.location.pathname}?demo`;
+    window.location.href = '/?demo';
 }
 
 export function exitDemo() {
-    window.location.href = window.location.pathname;
+    window.location.href = '/';
 }

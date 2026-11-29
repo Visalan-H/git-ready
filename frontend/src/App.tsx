@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { fetchUser, logout, type User } from './lib/auth';
 import { exitDemo, isDemo } from './lib/demo';
 import { Landing } from './components/Landing';
 import { RepoPicker } from './components/RepoPicker';
-import { Workspace } from './components/Workspace';
 import { Navbar } from './components/Navbar';
-import type { Repo } from './lib/github';
+import { findRepo, type Repo } from './lib/github';
+import { parseRepoPath, repoPath, setPath } from './lib/route';
 import { Loader2, LogOut, WifiOff } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Modal } from './components/ui/modal';
+
+// Only a signed-in user opens a repo, so the date picker and the rest of the workspace
+// stay out of the landing page bundle.
+const Workspace = lazy(() => import('./components/Workspace').then((m) => ({ default: m.Workspace })));
 
 type Status = 'loading' | 'loggedIn' | 'loggedOut' | 'error';
 
@@ -29,9 +33,22 @@ function App() {
 
     const onArt = status === 'loggedIn' && !repo;
 
+    const dirty = editedCount > 0 || jobRunning;
+    const guard = useRef({ dirty, repo });
+    useEffect(() => {
+        guard.current = { dirty, repo };
+    }, [dirty, repo]);
+
     function checkSession() {
         fetchUser()
-            .then((found) => {
+            .then(async (found) => {
+                // A reload on /r/owner/name goes back into that repo.
+                const wanted = found ? parseRepoPath(window.location.pathname) : null;
+                if (wanted) {
+                    const opened = await findRepo(wanted);
+                    setRepo(opened);
+                    if (!opened) setPath('/', 'replace');
+                }
                 setUser(found);
                 setStatus(found ? 'loggedIn' : 'loggedOut');
             })
@@ -40,10 +57,50 @@ function App() {
 
     useEffect(checkSession, []);
 
+    function openRepo(next: Repo) {
+        setRepo(next);
+        setPath(repoPath(next.full_name));
+    }
+
+    function closeRepo() {
+        setRepo(null);
+        setPath('/');
+    }
+
+    // The back and forward buttons follow the path. Leaving a repo with staged edits or a
+    // running job puts the repo's address back and asks first, like the other ways out.
+    useEffect(() => {
+        function onPop() {
+            const target = window.location.pathname;
+            const wanted = parseRepoPath(target);
+            const { dirty: guarded, repo: current } = guard.current;
+
+            const follow = async () => {
+                const next = wanted ? await findRepo(wanted) : null;
+                setRepo(next);
+                if (wanted && !next) setPath('/', 'replace');
+            };
+
+            if (guarded && current && wanted !== current.full_name) {
+                setPath(repoPath(current.full_name), 'replace');
+                setPendingLeave(() => () => {
+                    void follow();
+                    setPath(target, 'replace');
+                });
+            } else {
+                void follow();
+            }
+        }
+
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
+
     async function handleLogout() {
         await logout();
         setUser(null);
         setRepo(null);
+        setPath('/', 'replace');
         setStatus('loggedOut');
     }
 
@@ -52,7 +109,7 @@ function App() {
             <Navbar
                 user={user}
                 repo={repo}
-                onSwitchRepo={() => guardLeave(() => setRepo(null))}
+                onSwitchRepo={() => guardLeave(closeRepo)}
                 onLogout={() => guardLeave(handleLogout)}
                 transparent={onArt}
             >
@@ -146,7 +203,7 @@ function App() {
                             Try again
                         </Button>
                         {!isDemo && (
-                            <a href="?demo" className="text-sm text-acc-txt underline-offset-4 hover:underline">
+                            <a href="/?demo" className="text-sm text-acc-txt underline-offset-4 hover:underline">
                                 Or look around the demo
                             </a>
                         )}
@@ -158,14 +215,17 @@ function App() {
                 {status === 'loggedIn' && user && (
                     <div className="w-full flex flex-1 flex-col items-center">
                         {repo ? (
-                            <Workspace
-                                repo={repo}
-                                onEditedCountChange={setEditedCount}
-                                onRunningChange={setJobRunning}
-                            />
+                            <Suspense fallback={null}>
+                                <Workspace
+                                    key={repo.full_name}
+                                    repo={repo}
+                                    onEditedCountChange={setEditedCount}
+                                    onRunningChange={setJobRunning}
+                                />
+                            </Suspense>
                         ) : (
                             <div className="flex w-full justify-center">
-                                <RepoPicker onSelect={setRepo} />
+                                <RepoPicker onSelect={openRepo} />
                             </div>
                         )}
                     </div>
