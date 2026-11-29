@@ -81,6 +81,15 @@ function StepRow({ step }: { step: Step }) {
     );
 }
 
+// A contributors refresh renames the default branch away and back, and GitHub keeps
+// redirecting the branch URL to the temporary name for a while. The bare commits page
+// always shows the default branch, so it skips that redirect.
+function commitsUrl(fullName: string, branch: string | null, event: JobEvent | null): string {
+    const renamed = event?.type === 'done' && event.contributors !== undefined;
+    if (renamed || !branch) return `https://github.com/${fullName}/commits`;
+    return `https://github.com/${fullName}/commits/${branch.split('/').map(encodeURIComponent).join('/')}`;
+}
+
 export function JobView({
     event,
     downloads,
@@ -186,7 +195,7 @@ export function JobView({
                                 </>
                             ) : (
                                 <a
-                                    href={`https://github.com/${fullName}/commits/${(branch ?? '').split('/').map(encodeURIComponent).join('/')}`}
+                                    href={commitsUrl(fullName, branch, event)}
                                     target="_blank"
                                     rel="noreferrer"
                                     className={buttonClasses({ variant: 'primary', className: 'h-[46px] w-full gap-2' })}
