@@ -143,7 +143,11 @@ function App() {
 
             <main
                 className={`flex-1 w-full mx-auto flex flex-col items-center ${
-                    status === 'loggedOut' ? 'max-w-4xl px-6 sm:px-10' : 'max-w-6xl px-4 sm:px-6 py-8'
+                    status === 'loggedOut'
+                        ? 'max-w-4xl px-6 sm:px-10'
+                        : status === 'loggedIn' && repo
+                          ? 'items-stretch'
+                          : 'max-w-6xl px-4 sm:px-6 py-8'
                 }`}
             >
                 {status === 'loading' && (
@@ -210,7 +214,7 @@ function App() {
                 )}
 
                 {status === 'loggedIn' && user && (
-                    <div className="w-full flex flex-col items-center">
+                    <div className="w-full flex flex-1 flex-col items-center">
                         {repo ? (
                             <Workspace
                                 repo={repo}
