@@ -57,7 +57,6 @@ export function Workspace({
     const [view, setView] = useState<ViewName>('commits');
     const [filter, setFilter] = useState<Filter>('to-fix');
     const [edits, setEdits] = useState<Edits>({});
-    // Mirrors `edits` so staging can read the current value without a state updater.
     const editsRef = useRef<Edits>({});
     const historyRef = useRef<History>(emptyHistory);
     const [canUndo, setCanUndo] = useState(false);

@@ -93,7 +93,6 @@ export function Modal({
                 onKeyDown={trapTab}
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
-                    // modal dialogs use rounded.xl (16px) per DESIGN.md's shape scale
                     'w-full rounded-xl border border-line focus:outline-none',
                     'bg-panel text-text',
                     'shadow-float',

@@ -5,7 +5,6 @@ import { Kbd } from '../ui/kbd';
 import type { Problem } from '../../lib/queue';
 
 export interface CommitsViewProps {
-    /** The commits to show, already narrowed by the sidebar filter. */
     commits: Commit[];
     /** The whole branch. Squash targets depend on real neighbours. */
     history: Commit[];

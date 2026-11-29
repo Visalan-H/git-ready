@@ -210,7 +210,6 @@ export function CommitList({
             const { commits: list, openSha: opened, focusSha: focused } = live.current;
             const h = handlers.current;
 
-            // Pickers and the modal keep their own keys.
             if (target?.closest('[role="dialog"], [data-radix-popper-content-wrapper]')) return;
             const action = keyAction({
                 key: e.key,
@@ -230,7 +229,6 @@ export function CommitList({
                 const next = list[moveIndex(index, action === 'next' ? 1 : -1, list.length)];
                 if (next) h.focusRow(next.sha);
             } else if (action === 'toggle') {
-                // A focused button already turns Enter into a click.
                 if (target?.closest('button, a, summary')) return;
                 if (!current) return;
                 e.preventDefault();

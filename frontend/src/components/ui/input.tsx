@@ -12,7 +12,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 ref={ref}
                 type={type}
                 className={cn(
-                    // text-input: rounded.sm (6px) per DESIGN.md
                     'h-9 w-full rounded-md border border-line bg-panel px-3 py-1 text-sm text-text placeholder:text-faint transition-colors focus-visible:border-acc focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-acc disabled:cursor-not-allowed disabled:opacity-50',
                     isMono && 'font-mono text-xs',
                     className,

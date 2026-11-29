@@ -94,7 +94,6 @@ export function BulkToolbar({
     }
 
     const nudgeBtn = 'h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2.5 font-mono text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:opacity-50 disabled:pointer-events-none';
-    // A label sits above its controls on phones and beside them from sm up.
     const rowLabel = 'w-full sm:w-14 shrink-0 text-[11px] text-mute';
 
     return (
