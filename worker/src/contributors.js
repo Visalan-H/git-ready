@@ -1,6 +1,7 @@
 // GitHub caches a repo's contributors list and rebuilds it only when the default
-// branch is renamed. After a rewrite strips AI co-authors, the list keeps showing
-// them until that happens, so the worker renames the branch away and straight back.
+// branch is renamed. After a rewrite changes who authored the commits, the list keeps
+// showing the old names until that happens, so the worker renames the branch away,
+// waits, and renames it back.
 //
 // The round trip is the one GitHub action here that the user did not click directly,
 // so it fails soft. A failure never fails the job, because the push already landed.

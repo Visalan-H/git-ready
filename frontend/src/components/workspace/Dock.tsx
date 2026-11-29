@@ -41,7 +41,7 @@ export const Dock = React.memo(function Dock({
         >
             <div
                 className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded-xl border border-line2 bg-panel px-3 py-2 sm:gap-3 sm:px-4 text-text shadow-float md:w-auto md:justify-start md:gap-5',
+                    'flex w-full items-center justify-between gap-2 rounded-xl border border-line2 bg-panel px-3 py-2 text-text shadow-float sm:gap-3 sm:px-4 md:w-auto md:justify-start md:gap-5',
                     show && 'pointer-events-auto',
                 )}
             >
