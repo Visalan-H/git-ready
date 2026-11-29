@@ -14,12 +14,28 @@ export async function listRepos(): Promise<Repo[]> {
     return data;
 }
 
+/** The repo the signed-in user can open under this name, or null when there is none or the list will not load. */
+export async function findRepo(fullName: string): Promise<Repo | null> {
+    try {
+        const repos = await listRepos();
+        return repos.find((repo) => repo.full_name.toLowerCase() === fullName.toLowerCase()) ?? null;
+    } catch {
+        return null;
+    }
+}
+
 /** A point the worker can roll a branch back to, as cut by an earlier rewrite. */
 export interface Backup {
     ref: string;
     sha: string;
     branch: string;
+    /** Whether a push or a restore cut it. */
+    kind: 'push' | 'restore';
     createdAt: number | null;
+}
+
+export async function deleteBackup(fullName: string, backupRef: string): Promise<void> {
+    await api.post(`/api/repos/${fullName}/backups/delete`, { backupRef });
 }
 
 export async function listBackups(fullName: string): Promise<Backup[]> {

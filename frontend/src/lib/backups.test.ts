@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { backupDate, backupTitle, commitsGoingBack } from './backups';
+import { backupDate, backupTitle, commitsGoingBack, groupBackups } from './backups';
+import type { Backup } from './github';
 
 describe('backupDate', () => {
     const now = new Date(2026, 10, 29, 20, 0);
@@ -19,11 +20,47 @@ describe('backupDate', () => {
 
 describe('backupTitle', () => {
     test('a push backup', () => {
-        expect(backupTitle('refs/backup/main-1717500000000')).toBe('Before your push');
+        expect(backupTitle({ ref: 'refs/backup/main-1717500000000', kind: 'push' })).toBe('Before your push');
     });
 
-    test('a restore backup is named by the ref', () => {
-        expect(backupTitle('refs/backup/restore/main-1717500000000')).toBe('Before a restore');
+    test('a restore backup', () => {
+        expect(backupTitle({ ref: 'refs/backup/main-restore-1717500000000', kind: 'restore' })).toBe('Before a restore');
+    });
+
+    test('the kind wins over the name', () => {
+        expect(backupTitle({ ref: 'refs/backup/restore-fix-1717500000000', kind: 'push' })).toBe('Before your push');
+        expect(backupTitle({ ref: 'refs/backup/main-1717500000000', kind: 'restore' })).toBe('Before a restore');
+    });
+
+    test('without a kind, only the restore suffix counts', () => {
+        expect(backupTitle({ ref: 'refs/backup/main-restore-1717500000000' })).toBe('Before a restore');
+        expect(backupTitle({ ref: 'refs/backup/restore-notes-1717500000000' })).toBe('Before your push');
+    });
+});
+
+describe('groupBackups', () => {
+    const make = (branch: string, at: number): Backup => ({
+        ref: `refs/backup/${branch}-${at}`,
+        sha: String(at),
+        branch,
+        kind: 'push',
+        createdAt: at,
+    });
+
+    test('puts the current branch first and keeps the order within a group', () => {
+        const list = [make('dev', 4), make('main', 3), make('dev', 2), make('main', 1)];
+        const groups = groupBackups(list, 'main');
+        expect(groups.map((g) => g.branch)).toEqual(['main', 'dev']);
+        expect(groups[0].backups.map((b) => b.createdAt)).toEqual([3, 1]);
+        expect(groups[1].backups.map((b) => b.createdAt)).toEqual([4, 2]);
+    });
+
+    test('has no current group when the current branch has no backups', () => {
+        expect(groupBackups([make('dev', 1)], 'main').map((g) => g.branch)).toEqual(['dev']);
+    });
+
+    test('is empty for no backups', () => {
+        expect(groupBackups([], 'main')).toEqual([]);
     });
 });
 

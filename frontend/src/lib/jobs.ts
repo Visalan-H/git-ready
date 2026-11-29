@@ -53,9 +53,11 @@ export type JobEvent =
       }
     | { type: 'noop' }
     | { type: 'lease-rejected' }
-    | { type: 'failed'; message: string };
+    | { type: 'failed'; message: string }
+    // The event stream dropped for good. The job may still have finished on the worker.
+    | { type: 'lost' };
 
-const TERMINAL = ['done', 'noop', 'lease-rejected', 'failed'];
+const TERMINAL = ['done', 'noop', 'lease-rejected', 'failed', 'lost'];
 
 export function isTerminal(event: JobEvent): boolean {
     return TERMINAL.includes(event.type);
@@ -88,7 +90,7 @@ export function watchJob(streamUrl: string, onEvent: (event: JobEvent) => void):
     source.onerror = () => {
         // Only a dropped connection reaches this, because a finished job closes above.
         if (source.readyState === EventSource.CLOSED) {
-            onEvent({ type: 'failed', message: 'Lost the connection to the worker' });
+            onEvent({ type: 'lost' });
         }
     };
 
@@ -124,5 +126,7 @@ export function describeJob(event: JobEvent): string {
             return 'The branch moved while this was running. Nothing was changed, reload and try again.';
         case 'failed':
             return `Failed: ${event.message}`;
+        case 'lost':
+            return 'We lost track of this job. It may still have finished, so reload the history before retrying.';
     }
 }

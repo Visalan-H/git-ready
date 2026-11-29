@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { apiError, listBackups, startRestore, type Backup, type Repo } from '../lib/github';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { apiError, deleteBackup, listBackups, startRestore, type Backup, type Repo } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
-import { backupDate, backupTitle, commitsGoingBack } from '../lib/backups';
+import { backupDate, backupTitle, commitsGoingBack, groupBackups } from '../lib/backups';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { HoldButton } from './ui/hold-button';
+import { Modal } from './ui/modal';
+import { useLatest } from '../hooks/useLatest';
 
 const DOTS = 12;
 
 
 export interface RestorePanelProps {
     repo: Repo;
+    /** The branch the live history belongs to. Defaults to the repo's default branch. */
+    branch?: string;
     refreshKey?: number;
     // True while another job is moving the branch, so a restore would race it.
     disabled?: boolean;
@@ -21,10 +25,12 @@ export interface RestorePanelProps {
     openRef?: string | null;
     onRunningChange?: (running: boolean) => void;
     onRestored?: (done: JobEvent) => void;
+    onCountChange?: (count: number | null) => void;
 }
 
 export function RestorePanel({
     repo,
+    branch = repo.default_branch,
     refreshKey = 0,
     disabled = false,
     stagedCount = 0,
@@ -32,6 +38,7 @@ export function RestorePanel({
     openRef = null,
     onRunningChange,
     onRestored,
+    onCountChange,
 }: RestorePanelProps) {
     const [backups, setBackups] = useState<Backup[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -39,7 +46,11 @@ export function RestorePanel({
     const [pendingRef, setPendingRef] = useState<string | null>(null);
     const [seenOpenRef, setSeenOpenRef] = useState<string | null>(null);
     const [event, setEvent] = useState<JobEvent | null>(null);
+    const [deleting, setDeleting] = useState<Backup | null>(null);
+    const [deleteBusy, setDeleteBusy] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const close = useRef<(() => void) | null>(null);
+    const reportCount = useLatest(onCountChange);
 
     const running = event?.type === 'progress';
 
@@ -55,12 +66,17 @@ export function RestorePanel({
                 if (!live) return;
                 setError(null);
                 setBackups(list);
+                reportCount.current?.(list.length);
             })
-            .catch((err) => live && setError(apiError(err)));
+            .catch((err) => {
+                if (!live) return;
+                setError(apiError(err));
+                reportCount.current?.(null);
+            });
         return () => {
             live = false;
         };
-    }, [repo.full_name, refreshKey, retry]);
+    }, [repo.full_name, refreshKey, retry, reportCount]);
 
     useEffect(() => {
         if (!running) return;
@@ -96,6 +112,27 @@ export function RestorePanel({
         }
     }
 
+    async function confirmDelete(backup: Backup) {
+        setDeleteBusy(true);
+        setDeleteError(null);
+        try {
+            await deleteBackup(repo.full_name, backup.ref);
+            setDeleting(null);
+            setRetry((n) => n + 1);
+        } catch (err) {
+            // A 404 means it is already gone, so the list only needs a refresh.
+            const gone = (err as { response?: { status?: number } }).response?.status === 404;
+            if (gone) {
+                setDeleting(null);
+                setRetry((n) => n + 1);
+            } else {
+                setDeleteError(apiError(err));
+            }
+        } finally {
+            setDeleteBusy(false);
+        }
+    }
+
     const liveSha = historyShas[0];
 
     return (
@@ -104,6 +141,12 @@ export function RestorePanel({
                 <h1 className="font-serif text-[28px] leading-tight text-text">Backups</h1>
                 <span className="text-sm text-mute">One is saved before every push</span>
             </div>
+
+            {!repo.private && (
+                <p className="max-w-[900px] rounded-lg border border-line bg-panel2 p-3 text-[13px] text-mute">
+                    This repo is public, so anyone can read its backups. Delete them once you are happy with the push.
+                </p>
+            )}
 
             {event && (
                 <div
@@ -154,77 +197,129 @@ export function RestorePanel({
 
                     {backups.length === 0 && <li className="py-4 pl-[52px] text-sm text-faint">No backups yet</li>}
 
-                    {backups.map((backup) => {
-                        const open = pendingRef === backup.ref;
-                        const back = commitsGoingBack(historyShas, backup.sha);
-                        return (
-                            <Node
-                                key={backup.ref}
-                                open={open}
-                                title={backupTitle(backup.ref)}
-                                meta={
-                                    <>
-                                        <span>{backup.sha.slice(0, 7)}</span>
-                                        <span>{backupDate(backup.createdAt)}</span>
-                                    </>
-                                }
-                                action={
-                                    open ? (
-                                        <>
-                                            <Button variant="ghost" size="sm" onClick={() => setPendingRef(null)}>
-                                                Cancel
-                                            </Button>
-                                            <HoldButton
-                                                label="Hold to restore"
-                                                hint="Hold to restore this backup"
-                                                size="md"
-                                                disabled={disabled || running}
-                                                onConfirm={() => confirmRestore(backup)}
-                                            />
-                                        </>
-                                    ) : (
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            disabled={running || disabled}
-                                            onClick={() => setPendingRef(backup.ref)}
-                                            className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
-                                        >
-                                            Restore
-                                        </Button>
-                                    )
-                                }
-                                detail={
-                                    <>
-                                            {back !== null ? (
+                    {groupBackups(backups, branch).map((group) => (
+                        <Fragment key={group.branch}>
+                            {group.branch !== branch && (
+                                <li className="mt-3 pl-[52px] text-xs font-medium text-faint">
+                                    Branch <span className="font-mono">{group.branch}</span>
+                                </li>
+                            )}
+                            {group.backups.map((backup) => {
+                                const open = pendingRef === backup.ref;
+                                const current = group.branch === branch;
+                                const back = current ? commitsGoingBack(historyShas, backup.sha) : null;
+                                return (
+                                    <Node
+                                        key={backup.ref}
+                                        open={open}
+                                        title={backupTitle(backup)}
+                                        meta={
+                                            <>
+                                                <span>{backup.sha.slice(0, 7)}</span>
+                                                <span>{backupDate(backup.createdAt)}</span>
+                                            </>
+                                        }
+                                        action={
+                                            open ? (
                                                 <>
-                                                    <span>
-                                                        <b className="font-medium text-text">{back}</b> commits go back
-                                                    </span>
-                                                    <Dots filled={back} total={historyShas.length} />
+                                                    <Button variant="ghost" size="sm" onClick={() => setPendingRef(null)}>
+                                                        Cancel
+                                                    </Button>
+                                                    <HoldButton
+                                                        label="Hold to restore"
+                                                        hint="Hold to restore this backup"
+                                                        size="md"
+                                                        disabled={disabled || running}
+                                                        onConfirm={() => confirmRestore(backup)}
+                                                    />
                                                 </>
                                             ) : (
-                                                liveSha && (
-                                                    <span className="font-mono">
-                                                        {backup.sha.slice(0, 7)} replaces {liveSha.slice(0, 7)}
+                                                <>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        disabled={running}
+                                                        onClick={() => {
+                                                            setDeleteError(null);
+                                                            setDeleting(backup);
+                                                        }}
+                                                        className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                                                    >
+                                                        Delete
+                                                    </Button>
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        disabled={running || disabled}
+                                                        onClick={() => setPendingRef(backup.ref)}
+                                                        className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                                                    >
+                                                        Restore
+                                                    </Button>
+                                                </>
+                                            )
+                                        }
+                                        detail={
+                                            <>
+                                                {back !== null ? (
+                                                    <>
+                                                        <span>
+                                                            <b className="font-medium text-text">{back}</b> commits go back
+                                                        </span>
+                                                        <Dots filled={back} total={historyShas.length} />
+                                                    </>
+                                                ) : (
+                                                    current &&
+                                                    liveSha && (
+                                                        <span className="font-mono">
+                                                            {backup.sha.slice(0, 7)} replaces {liveSha.slice(0, 7)}
+                                                        </span>
+                                                    )
+                                                )}
+                                                <span>Live history is backed up first</span>
+                                                {stagedCount > 0 && (
+                                                    <span className="text-warn">
+                                                        {stagedCount === 1
+                                                            ? 'Your staged edit will be discarded'
+                                                            : `Your ${stagedCount} staged edits will be discarded`}
                                                     </span>
-                                                )
-                                            )}
-                                            <span>Live history is backed up first</span>
-                                            {stagedCount > 0 && (
-                                                <span className="text-warn">
-                                                    {stagedCount === 1
-                                                        ? 'Your staged edit will be discarded'
-                                                        : `Your ${stagedCount} staged edits will be discarded`}
-                                                </span>
-                                            )}
-                                    </>
-                                }
-                            />
-                        );
-                    })}
+                                                )}
+                                            </>
+                                        }
+                                    />
+                                );
+                            })}
+                        </Fragment>
+                    ))}
                 </ol>
             )}
+
+            <Modal
+                open={deleting !== null}
+                onClose={() => !deleteBusy && setDeleting(null)}
+                maxWidth="md"
+                title="Delete this backup?"
+            >
+                <div className="flex flex-col gap-4">
+                    <p className="text-sm text-mute">
+                        This cannot be undone. You will no longer be able to restore the history it holds.
+                    </p>
+                    {deleteError && <p className="text-sm text-bad">{deleteError}</p>}
+                    <div className="flex items-center justify-end gap-2">
+                        <Button variant="ghost" size="sm" disabled={deleteBusy} onClick={() => setDeleting(null)}>
+                            Keep it
+                        </Button>
+                        <Button
+                            variant="danger"
+                            size="sm"
+                            isLoading={deleteBusy}
+                            onClick={() => deleting && confirmDelete(deleting)}
+                        >
+                            Delete backup
+                        </Button>
+                    </div>
+                </div>
+            </Modal>
         </div>
     );
 }

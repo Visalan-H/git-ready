@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     apiError,
     fetchAudit,
-    listBackups,
     startRewrite,
     type Audit,
     type Commit,
@@ -152,16 +151,6 @@ export function Workspace({
     }
 
     useEffect(fetchHistory, [fetchHistory]);
-
-    useEffect(() => {
-        let live = true;
-        listBackups(repo.full_name)
-            .then((list) => live && setBackupCount(list.length))
-            .catch(() => live && setBackupCount(null));
-        return () => {
-            live = false;
-        };
-    }, [repo.full_name, restoreKey]);
 
     useEffect(() => {
         onEditedCountChange?.(editedCount);
@@ -392,6 +381,10 @@ export function Workspace({
         setEvent((current) => (current?.type === 'progress' ? current : null));
         setView('commits');
     }, []);
+    const reloadHistory = useStable(() => {
+        leaveJob();
+        load();
+    });
 
     if (error) {
         return (
@@ -533,6 +526,7 @@ export function Workspace({
                             losingVerified={losingVerified}
                             refreshesContributors={refreshesContributors}
                             busy={busy}
+                            publicRepo={!repo.private}
                             onPush={apply}
                             onDownload={download}
                             onBack={backToCommits}
@@ -550,6 +544,7 @@ export function Workspace({
                             job={job}
                             timeline={timeline}
                             onRetry={retry}
+                            onReload={reloadHistory}
                             onUndoPush={undoPush}
                             onDismissEvent={dismissEvent}
                             onDismissStale={dismissStale}
@@ -564,12 +559,14 @@ export function Workspace({
                         <BackupsView
                             openRef={backupToUndo}
                             repo={repo}
+                            branch={audit.branch ?? undefined}
                             refreshKey={restoreKey}
                             disabled={pushing}
                             stagedCount={editedCount}
                             historyShas={historyShas}
                             onRunningChange={setRestoring}
                             onRestored={restored}
+                            onCountChange={setBackupCount}
                         />
                     </div>
                 </div>

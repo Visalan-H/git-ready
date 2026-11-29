@@ -44,6 +44,14 @@ test('a finished download says GitHub was left alone', () => {
     expect(describeJob({ type: 'done', output: 'download' })).toContain('GitHub was left untouched');
 });
 
+test('a lost stream is its own state, not a failure', () => {
+    expect(isTerminal({ type: 'lost' })).toBe(true);
+    const text = describeJob({ type: 'lost' });
+    expect(text).toContain('lost track');
+    expect(text).toContain('reload the history');
+    expect(text).not.toStartWith('Failed');
+});
+
 test('a finished restore is described as a restore, not a rewrite', () => {
     expect(describeJob({ type: 'done', restoredFrom: 'refs/backup/main-1' })).toStartWith('Restored.');
 });
