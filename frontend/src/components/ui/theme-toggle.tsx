@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
@@ -10,31 +11,57 @@ function resolvedDark(theme: string): boolean {
 
 export function ThemeToggle() {
     const { theme, setTheme } = useTheme();
+    const [switching, setSwitching] = useState(false);
     const dark = resolvedDark(theme);
 
     function toggle() {
+        if (switching) return;
         const next = dark ? 'light' : 'dark';
-        const swap = () => {
-            const root = document.documentElement;
+        const root = document.documentElement;
+        const apply = () => {
             root.classList.toggle('dark', next === 'dark');
             root.style.colorScheme = next;
             flushSync(() => setTheme(next));
         };
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
-        if (document.startViewTransition) {
-            document.startViewTransition(swap);
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+        if (!document.startViewTransition) {
+            root.classList.add('theme-fading');
+            apply();
+            window.setTimeout(() => root.classList.remove('theme-fading'), 650);
             return;
         }
-        const root = document.documentElement;
-        root.classList.add('theme-fading');
-        swap();
-        window.setTimeout(() => root.classList.remove('theme-fading'), 650);
+
+        setSwitching(true);
+        // A triangle from the top-left corner whose long edge sweeps to the bottom-right.
+        // At width + height its edge passes the far corner, so the new theme covers all.
+        const reach = window.innerWidth + window.innerHeight;
+        const transition = document.startViewTransition(apply);
+
+        transition.ready
+            .then(() => {
+                root.animate(
+                    {
+                        clipPath: [
+                            'polygon(0px 0px, 0px 0px, 0px 0px)',
+                            `polygon(0px 0px, ${reach}px 0px, 0px ${reach}px)`,
+                        ],
+                    },
+                    { duration: 700, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
+                );
+            })
+            .catch(() => {
+                // The transition was skipped or superseded. The theme change already applied.
+            });
+
+        transition.finished.finally(() => setSwitching(false));
     }
 
     return (
         <button
             type="button"
             onClick={toggle}
+            data-busy={switching || undefined}
             className={buttonClasses({ variant: 'ghost', size: 'icon' })}
             title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
             aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
