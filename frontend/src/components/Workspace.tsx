@@ -13,6 +13,7 @@ import {
 import { afterPush, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
 import { removesAiCoAuthors } from '../lib/trailers';
 import { mergeEdit } from '../lib/edits';
+import { cacheScore, scoreOf } from '../lib/picker';
 import { emptyHistory, record, sameEdits, undo, type History } from '../lib/history';
 import { filterCommits, problemsOf, progressOf, type Filter } from '../lib/queue';
 import { useLatest } from '../hooks/useLatest';
@@ -117,17 +118,17 @@ export function Workspace({
             .then((next) => {
                 latestAudit.current = next;
                 setAudit(next);
+                cacheScore(repo.full_name, scoreOf(next));
                 setFilter(progressOf(problemsOf(next, {})).left > 0 ? 'to-fix' : 'all');
             })
             .catch((err) => setError(apiError(err)));
     }, [repo.full_name]);
 
-    // A reload starts from a blank history. The first load needs no reset, because the
-    // state starts blank and a new repo mounts a new Workspace.
+    // Keeps the shown audit while the fresh one loads, so open views keep their state.
+    // Clearing latestAudit stops late suggestions from landing on the old history.
     function load() {
         setError(null);
         latestAudit.current = null;
-        setAudit(null);
         fetchHistory();
     }
 
@@ -203,14 +204,19 @@ export function Workspace({
         editsRef.current = result.edits;
         setEdits(result.edits);
         setCanUndo(result.history.past.length > 0);
+        setDownloads(null);
+        setEvent((current) => (current?.type === 'progress' ? current : null));
         setToast(null);
     }
 
-    const undoRef = useLatest(undoLast);
+    const undoRef = useLatest(() => {
+        if (view === 'commits' || view === 'review') undoLast();
+    });
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
             if (isTextField(e.target)) return;
+            if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
             e.preventDefault();
             undoRef.current();
         };
@@ -311,6 +317,7 @@ export function Workspace({
     // history that no longer exists. Start over from the restored branch.
     function restored(done: JobEvent) {
         setRestoring(false);
+        setBackupToUndo(null);
         resetEdits();
         setDownloads(null);
         // The restored history has its co-authors back, so the rename advice is moot.
