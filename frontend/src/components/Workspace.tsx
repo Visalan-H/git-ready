@@ -471,7 +471,7 @@ export function Workspace({
                                         aria-label="Problems fixed"
                                     >
                                         <div
-                                            className="h-full bg-acc transition-all duration-300"
+                                            className="h-full bg-acc transition-[width] duration-300"
                                             style={{ width: `${((total - left) / total) * 100}%` }}
                                         />
                                     </div>

@@ -169,7 +169,12 @@ export function installMock(api: AxiosInstance) {
         if (url.endsWith('/backups')) return reply(backups, config);
 
         if (url.endsWith('/suggest')) {
-            const { sha } = JSON.parse(String(config.data ?? '{}')) as { sha?: string };
+            let sha: string | undefined;
+            try {
+                sha = (JSON.parse(String(config.data)) as { sha?: string }).sha;
+            } catch {
+                sha = undefined;
+            }
             return reply({ message: SUGGESTIONS[sha ?? ''] ?? 'chore: tidy up', source: 'diff' }, config);
         }
         if (url.endsWith('/patch')) {

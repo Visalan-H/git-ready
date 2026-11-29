@@ -90,6 +90,7 @@ export function DateTimePicker({
                     <span className="text-[11px] text-mute">Time</span>
                     <input
                         type="time"
+                        aria-label="Time"
                         value={time}
                         onChange={(e) => commitTime(e.target.value)}
                         className="h-8 flex-1 rounded-md border border-line bg-panel px-2 text-xs font-mono text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-acc"

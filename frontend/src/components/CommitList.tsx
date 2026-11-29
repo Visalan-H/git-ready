@@ -128,8 +128,9 @@ export function CommitList({
         }
 
         const noteEdits: { sha: string; message: string }[] = [];
+        const bySha = new Map(history.map((c) => [c.sha, c]));
         for (const [survivorSha, { add, remove }] of notes) {
-            const survivor = history.find((c) => c.sha === survivorSha);
+            const survivor = bySha.get(survivorSha);
             if (!survivor) continue;
 
             const original = survivor.commit.message;
