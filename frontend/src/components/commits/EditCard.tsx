@@ -3,7 +3,7 @@ import type { Commit, Edits, Patch } from '../../lib/github';
 import { fromPickerValue, offsetOf, toPickerValue } from '../../lib/dates';
 import { effectiveAuthor, type Identity } from '../../lib/authors';
 import { ghostFor } from '../../lib/commitKeys';
-import { body, LONG_BODY, subject, withSubject } from '../../lib/messages';
+import { body, hasSubject, LONG_BODY, subject, withSubject } from '../../lib/messages';
 import { AuthorPicker } from '../AuthorPicker';
 import { Button } from '../ui/button';
 import { AutoTextarea } from '../ui/input';
@@ -63,12 +63,12 @@ export function EditCard({
 }) {
     const edit = edits[commit.sha];
     const original = commit.commit.message;
-    // A cleared field stays blank on screen but stages nothing, so the commit keeps its message.
+    // A cleared subject stays blank on screen but stages nothing, so the commit keeps its message.
     const [blank, setBlank] = useState<string | null>(null);
     const value = blank ?? edit?.message ?? original;
     const change = (next: string) => {
-        setBlank(next.trim() === '' ? next : null);
-        onMessage(next.trim() === '' ? original : next);
+        setBlank(hasSubject(next) ? null : next);
+        onMessage(hasSubject(next) ? next : original);
     };
     const short = commit.sha.slice(0, 7);
     const author = effectiveAuthor(commit, edits);

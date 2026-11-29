@@ -50,10 +50,11 @@ function requireSharedSecret(req, res, next) {
 }
 
 const edit = z.object({
-    // Checked trimmed but kept as sent, so a body and trailing newline survive.
+    // Checked on the first line but kept as sent, so a body and trailing newline survive.
+    // An empty first line would make git show the body's first line as the subject.
     message: z
         .string()
-        .refine((value) => value.trim().length > 0, 'message must not be blank')
+        .refine((value) => value.split('\n')[0].trim().length > 0, 'message must have a subject line')
         .optional(),
     authorName: z.string().optional(),
     authorEmail: z

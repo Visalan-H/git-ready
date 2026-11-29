@@ -7,6 +7,11 @@ export function subject(message: string): string {
     return message.split('\n')[0];
 }
 
+/** False when the first line is empty: git would show the body's first line as the subject. */
+export function hasSubject(message: string): boolean {
+    return subject(message).trim() !== '';
+}
+
 /** Everything after the subject line, without the blank separator or trailing space. */
 export function body(message: string): string {
     const newline = message.indexOf('\n');

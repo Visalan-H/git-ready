@@ -167,8 +167,8 @@ test('a caller without the secret gets a 401 before its body is parsed', async (
     expect((await post('/jobs', 'not json at all', null)).status).toBe(401);
 });
 
-test('a blank message is a 400', async () => {
-    for (const message of ['', '   \n ']) {
+test('a message with no subject line is a 400', async () => {
+    for (const message of ['', '   \n ', '\n\nbody kept', '  \r\nbody']) {
         const res = await post('/jobs', { ...valid, edits: { [SHA]: { message } } });
         expect(res.status).toBe(400);
     }

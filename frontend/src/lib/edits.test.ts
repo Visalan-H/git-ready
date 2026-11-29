@@ -32,8 +32,9 @@ test('a change for a commit no longer in the history is dropped', () => {
     expect(mergeEdit(staged, undefined, 'a1', { message: 'late' })).toBe(staged);
 });
 
-test('a blank message is not a change, and clears an earlier message edit', () => {
+test('a message with no subject line is not a change, and clears an earlier message edit', () => {
     expect(mergeEdit({}, [commit], 'a1', { message: '' })).toEqual({});
+    expect(mergeEdit({}, [commit], 'a1', { message: '\n\nthe body stays' })).toEqual({});
     expect(mergeEdit({}, [commit], 'a1', { message: '  \n ' })).toEqual({});
     expect(mergeEdit({ a1: { message: 'feat: x' } }, [commit], 'a1', { message: '' })).toEqual({});
 });

@@ -1,4 +1,5 @@
 import type { Commit, Edit, Edits } from './github';
+import { hasSubject } from './messages';
 
 /**
  * Fold one change into the staged edits. Fields set back to the commit's original
@@ -12,8 +13,10 @@ export function mergeEdit(current: Edits, commits: Commit[] | undefined, sha: st
 
     const merged: Edit = { ...current[sha], ...patch };
 
-    // A blank message is not a change: git would refuse it.
-    if (merged.message === commit.commit.message || merged.message?.trim() === '') delete merged.message;
+    // A message with no subject line is not a change.
+    if (merged.message === commit.commit.message || (merged.message !== undefined && !hasSubject(merged.message))) {
+        delete merged.message;
+    }
     if (merged.authorDate === commit.commit.author.date) delete merged.authorDate;
     if (merged.authorName === commit.commit.author.name) delete merged.authorName;
     if (merged.authorEmail === commit.commit.author.email) delete merged.authorEmail;
