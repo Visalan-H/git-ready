@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Loader2, Search } from 'lucide-react';
+import { isDemo } from '../lib/demo';
 import { fetchAudit, listRepos, type Repo } from '../lib/github';
 import {
     cacheScore,
@@ -18,6 +19,8 @@ import { Kbd } from './ui/kbd';
 const SCORED_REPOS = 10;
 const SCORE_CONCURRENCY = 3;
 const PAGE_STEP = 8;
+const MAX_STAGGER = 8;
+const PASTED_LINK = /^(https?:\/\/|www\.|github\.com\/)/i;
 type Scores = Record<string, Score | null>;
 
 const SEGMENT_CLASS: Record<Segment, string> = {
@@ -54,6 +57,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
     const [query, setQuery] = useState('');
     const [focusedIndex, setFocusedIndex] = useState(0);
     const [fresh, setFresh] = useState<Scores>({});
+    const [intro, setIntro] = useState(true);
     const keyMoved = useRef(false);
     const listRef = useRef<HTMLDivElement>(null);
 
@@ -113,6 +117,12 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
         return groupRepos(matchRepos(repos, query), scores);
     }, [repos, query, scores]);
 
+    useEffect(() => {
+        if (!repos) return;
+        const t = setTimeout(() => setIntro(false), 900);
+        return () => clearTimeout(t);
+    }, [repos]);
+
     const flat = useMemo(() => [...groups.needsWork, ...groups.clean], [groups]);
     const focused = Math.min(focusedIndex, Math.max(0, flat.length - 1));
 
@@ -163,7 +173,8 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                 data-focused={isFocused}
                 onClick={() => onSelect(repo)}
                 onMouseEnter={() => setFocusedIndex(idx)}
-                className={`mx-1.5 flex h-[54px] w-[calc(100%-0.75rem)] cursor-pointer items-center gap-3 rounded-[9px] px-3 text-left text-sm sm:px-[18px] ${
+                style={intro ? ({ '--i': Math.min(idx, MAX_STAGGER) } as React.CSSProperties) : undefined}
+                className={`${intro ? 'motion-rise ' : ''}mx-1.5 flex h-[54px] w-[calc(100%-0.75rem)] cursor-pointer items-center gap-3 rounded-[9px] px-3 text-left text-sm sm:px-[18px] ${
                     isFocused ? 'bg-acc-soft ring-1 ring-inset ring-acc-line' : ''
                 } ${clean ? 'text-mute' : 'text-text'}`}
             >
@@ -206,7 +217,17 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
     } else if (repos.length === 0) {
         body = <p className="px-[18px] py-5 text-sm text-mute">No repositories on this account yet.</p>;
     } else if (flat.length === 0) {
-        body = <p className="px-[18px] py-5 text-sm text-mute">No repo matches &ldquo;{query.trim()}&rdquo;.</p>;
+        const pasted = isDemo && PASTED_LINK.test(query.trim());
+        body = (
+            <div className="motion-fade flex min-h-[200px] flex-col items-center justify-center gap-1 px-[18px] py-8 text-center">
+                <p className="text-[15px] text-text">
+                    {pasted ? 'Opening other repos is not available in the demo' : <>No repo matches &ldquo;{query.trim()}&rdquo;</>}
+                </p>
+                <p className="text-sm text-mute">
+                    {pasted ? 'Pick one of the sample repos, or clear the search.' : 'Check the spelling, or paste a full GitHub link.'}
+                </p>
+            </div>
+        );
     } else {
         body = (
             <div ref={listRef} className="no-scrollbar max-h-[min(52vh,430px)] overflow-y-auto pb-2">
@@ -263,7 +284,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                     </label>
                     {body}
                     <div className="flex items-center justify-between gap-3 border-t border-line px-[18px] py-3 text-xs text-faint">
-                        <span className="hidden items-center gap-1.5 sm:flex">
+                        <span className="hidden items-center gap-1.5 [@media(hover:hover)_and_(pointer:fine)]:flex">
                             <Kbd>↑</Kbd>
                             <Kbd>↓</Kbd>
                             move

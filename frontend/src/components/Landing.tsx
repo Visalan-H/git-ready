@@ -59,7 +59,7 @@ export function Landing() {
     return (
         <div className="w-full flex-1 px-3 sm:px-4 pb-3 sm:pb-4 flex">
             <section
-                className="relative w-full overflow-hidden rounded-2xl border border-line flex flex-col items-center gap-8 sm:gap-10 px-4 pt-14 sm:pt-24 pb-8 sm:pb-12 bg-cover bg-[position:center_62%] text-hero-ink"
+                className="relative w-full overflow-hidden rounded-2xl border border-line flex flex-col items-center gap-8 sm:gap-8 px-4 pt-14 sm:pt-[clamp(2.5rem,8vh,6rem)] pb-8 sm:pb-8 bg-cover bg-[position:center_62%] text-hero-ink"
                 style={{ backgroundImage: 'var(--art)' }}
             >
                 <div
@@ -68,16 +68,16 @@ export function Landing() {
                 />
 
                 <div className="relative z-10 flex flex-col items-center text-center">
-                    <h1 className="font-serif font-medium text-[38px] sm:text-[52px] lg:text-[62px] leading-[1.1] text-balance">
+                    <h1 style={{ '--i': 0 } as React.CSSProperties} className="motion-rise font-serif font-medium text-[38px] sm:text-[52px] lg:text-[62px] leading-[1.1] text-balance">
                         Ship a git history
                         <br />
                         worth reading
                     </h1>
-                    <p className="mt-4 text-base sm:text-lg opacity-85">
+                    <p style={{ '--i': 1 } as React.CSSProperties} className="motion-rise mt-4 text-base sm:text-lg opacity-85">
                         Fix messy commits before anyone opens them.
                     </p>
 
-                    <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                    <div style={{ '--i': 2 } as React.CSSProperties} className="motion-rise mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
                         <Button size="md" onClick={startLogin} className="h-11 px-5 text-[15px] gap-2.5">
                             <GitHubMark />
                             Continue with GitHub
@@ -92,7 +92,7 @@ export function Landing() {
                         </Button>
                     </div>
 
-                    <p className="mt-3 rounded-full bg-bg/60 px-3 py-0.5 text-xs text-text/80 backdrop-blur-sm">A restore point is cut before every push.</p>
+                    <p style={{ '--i': 3 } as React.CSSProperties} className="motion-rise mt-3 rounded-full bg-bg/60 px-3 py-0.5 text-xs text-text/80 backdrop-blur-sm">A restore point is cut before every push.</p>
                     {error && (
                         <p role="alert" className="mt-2 rounded-md bg-panel px-2.5 py-1 text-xs font-medium text-bad">
                             Login failed: {error}
@@ -100,7 +100,7 @@ export function Landing() {
                     )}
                 </div>
 
-                <div className="relative z-10 w-full flex justify-center text-text">
+                <div style={{ '--i': 4 } as React.CSSProperties} className="motion-rise relative z-10 w-full flex justify-center text-text">
                     <ProductWindow />
                 </div>
             </section>

@@ -6,7 +6,7 @@ import { RepoPicker } from './components/RepoPicker';
 import { Workspace } from './components/Workspace';
 import { Navbar } from './components/Navbar';
 import type { Repo } from './lib/github';
-import { Loader2 } from 'lucide-react';
+import { Loader2, LogOut, WifiOff } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Modal } from './components/ui/modal';
 
@@ -26,6 +26,8 @@ function App() {
         if (editedCount > 0 || jobRunning) setPendingLeave(() => leave);
         else leave();
     }
+
+    const onArt = status === 'loggedIn' && !repo;
 
     function checkSession() {
         fetchUser()
@@ -52,15 +54,26 @@ function App() {
                 repo={repo}
                 onSwitchRepo={() => guardLeave(() => setRepo(null))}
                 onLogout={() => guardLeave(handleLogout)}
-                transparent={status === 'loggedIn' && !repo}
+                transparent={onArt}
             >
                 {isDemo && (
-                    <span className="flex items-center gap-1.5">
+                    <span
+                        className={`flex items-center gap-1.5 ${
+                            onArt ? 'rounded-lg border border-glass-line bg-glass p-0.5 pl-1.5 backdrop-blur-md' : ''
+                        }`}
+                    >
                         <span className="rounded-md border border-acc-line bg-acc-soft px-2 py-px text-xs font-medium text-acc-txt">
                             Demo
                         </span>
-                        <Button variant="ghost" size="sm" onClick={() => guardLeave(exitDemo)}>
-                            Exit demo
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            title="Exit demo"
+                            onClick={() => guardLeave(exitDemo)}
+                            className="max-sm:size-10 max-sm:px-0"
+                        >
+                            <LogOut className="size-4 sm:hidden" aria-hidden="true" />
+                            <span className="max-sm:sr-only">Exit demo</span>
                         </Button>
                     </span>
                 )}
@@ -115,13 +128,16 @@ function App() {
                 )}
 
                 {status === 'error' && (
-                    <div className="py-32 px-4 flex flex-col items-center justify-center gap-3 text-xs text-center">
-                        <p className="text-bad font-medium">
-                            Could not reach GitReady. Your session may still be fine.
-                        </p>
+                    <div role="alert" className="motion-fade flex flex-1 flex-col items-center justify-center gap-4 px-4 py-24 text-center">
+                        <WifiOff className="size-7 text-faint" aria-hidden="true" />
+                        <div className="flex flex-col gap-1">
+                            <h1 className="font-serif text-2xl text-text">Could not reach GitReady</h1>
+                            <p className="max-w-sm text-sm text-mute">
+                                The server is not answering. Your session may still be fine.
+                            </p>
+                        </div>
                         <Button
-                            variant="secondary"
-                            size="sm"
+                            size="md"
                             onClick={() => {
                                 setStatus('loading');
                                 checkSession();
@@ -129,6 +145,11 @@ function App() {
                         >
                             Try again
                         </Button>
+                        {!isDemo && (
+                            <a href="?demo" className="text-sm text-acc-txt underline-offset-4 hover:underline">
+                                Or look around the demo
+                            </a>
+                        )}
                     </div>
                 )}
 

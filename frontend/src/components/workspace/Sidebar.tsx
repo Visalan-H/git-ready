@@ -1,10 +1,10 @@
+import { memo, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { Commit, Edits } from '../../lib/github';
 import { miniGrid } from '../../lib/graph';
 import type { Filter, Problem, Tone } from '../../lib/queue';
 import { cn } from '../../lib/utils';
 import { InfoTip } from '../ui/info-tip';
-import { useState } from 'react';
 
 export type ViewName = 'commits' | 'backups' | 'review' | 'job';
 
@@ -17,29 +17,34 @@ function Row({
     children,
     count,
     dot,
+    tip,
 }: {
     active: boolean;
     onClick: () => void;
     children: React.ReactNode;
     count?: React.ReactNode;
     dot?: string;
+    tip?: React.ReactNode;
 }) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-                'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-left text-[13px] cursor-pointer transition-colors md:w-full md:border-transparent',
-                active
-                    ? 'border-line2 bg-panel2 text-text md:border-line2'
-                    : 'border-line text-mute hover:bg-panel2/60 hover:text-text',
-            )}
-        >
-            {dot && <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} aria-hidden="true" />}
-            <span className="min-w-0 flex-1 truncate">{children}</span>
-            {count !== undefined && <span className="text-xs tabular-nums text-mute">{count}</span>}
-        </button>
+        <div className="flex min-w-0 shrink-0 items-center gap-1 md:w-full">
+            <button
+                type="button"
+                onClick={onClick}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                    'flex min-w-0 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-left text-[13px] cursor-pointer transition-colors duration-150 md:flex-1 md:shrink md:border-transparent',
+                    active
+                        ? 'border-line2 bg-panel2 text-text md:border-line2'
+                        : 'border-line text-mute hover:bg-panel2/60 hover:text-text',
+                )}
+            >
+                {dot && <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} aria-hidden="true" />}
+                <span className="min-w-0 flex-1 truncate">{children}</span>
+                {count !== undefined && <span className="text-xs tabular-nums text-mute">{count}</span>}
+            </button>
+            {tip ?? <span className="hidden w-5 shrink-0 md:block" aria-hidden="true" />}
+        </div>
     );
 }
 
@@ -51,7 +56,7 @@ function Heading({ children }: { children: React.ReactNode }) {
     );
 }
 
-function MiniGraph({ commits, edits, onOpen }: { commits: Commit[]; edits: Edits; onOpen: () => void }) {
+const MiniGraph = memo(function MiniGraph({ commits, edits, onOpen }: { commits: Commit[]; edits: Edits; onOpen: () => void }) {
     const [after, setAfter] = useState(true);
     const grid = miniGrid(commits, after ? edits : {}, 18);
 
@@ -92,9 +97,9 @@ function MiniGraph({ commits, edits, onOpen }: { commits: Commit[]; edits: Edits
             </button>
         </div>
     );
-}
+});
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
     view,
     filter,
     counts,
@@ -139,8 +144,8 @@ export function Sidebar({
 
                 <Heading>Problems</Heading>
                 {problems.map((p) => (
-                    <div key={p.id} className="flex shrink-0 items-center gap-1 md:w-full">
                     <Row
+                        key={p.id}
                         dot={DOT[p.tone]}
                         active={onCommits && typeof filter === 'object' && filter.problem === p.id}
                         onClick={() => onShow({ problem: p.id })}
@@ -151,15 +156,16 @@ export function Sidebar({
                                 `${p.fixed} of ${p.shas.length}`
                             )
                         }
+                        tip={
+                            p.detail ? (
+                                <InfoTip label={`About ${p.title}`} className="max-md:h-6 max-md:w-6">
+                                    {p.detail}
+                                </InfoTip>
+                            ) : undefined
+                        }
                     >
                         {p.title}
                     </Row>
-                    {p.detail && (
-                        <InfoTip label={`About ${p.title}`} className="hidden md:inline-flex">
-                            {p.detail}
-                        </InfoTip>
-                    )}
-                    </div>
                 ))}
 
                 <Heading>History</Heading>
@@ -179,4 +185,4 @@ export function Sidebar({
             <MiniGraph commits={commits} edits={edits} onOpen={onShowGraph} />
         </aside>
     );
-}
+});
