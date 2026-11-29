@@ -16,6 +16,36 @@ test.each([
     expect(hasAiTrailer(`feat: x\n\n${line}`)).toBe(true);
 });
 
+test.each([
+    'Co-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>',
+    'Co-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>',
+    'Co-authored-by: devin-ai-integration[bot] <158243242+devin-ai-integration[bot]@users.noreply.github.com>',
+    'Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>',
+    'Co-authored-by: google-labs-jules[bot] <161369871+google-labs-jules[bot]@users.noreply.github.com>',
+    'Co-authored-by: Cursor Agent <cursoragent@cursor.com>',
+    'Co-authored-by: aider (gpt-4o) <aider@aider.chat>',
+    'Co-authored-by: Codex <codex@openai.com>',
+    'Co-authored-by: Assistant <NoReply@Anthropic.com>',
+])('"%s" is an AI trailer by address', (line) => {
+    expect(hasAiTrailer(`feat: x
+
+${line}`)).toBe(true);
+});
+
+test.each([
+    'Co-authored-by: Devin Patel <devin@acme.io>',
+    'Co-authored-by: Ana Cursor <ana@x.io>',
+    'Co-authored-by: Jo <bard@poets.org>',
+    'Co-authored-by: Claude Monet <claude@louvre.fr>',
+    'Co-authored-by: Jane Dev',
+])('the human trailer "%s" survives', (line) => {
+    const message = `feat: x
+
+${line}`;
+    expect(hasAiTrailer(message)).toBe(false);
+    expect(stripAiTrailers(message)).toBe(message);
+});
+
 test('a human co-author is not an AI trailer', () => {
     expect(hasAiTrailer('feat: x\n\nCo-authored-by: Jane Dev <jane@example.com>')).toBe(false);
 });
