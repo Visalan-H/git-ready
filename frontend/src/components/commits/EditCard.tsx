@@ -14,7 +14,7 @@ export type Suggesting = 'loading' | { error: string } | { offer: string };
 export type DiffState = 'loading' | { error: string } | { patch: Patch };
 
 const pill =
-    'inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-mute transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc cursor-pointer disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:cursor-not-allowed disabled:opacity-60';
 
 export function EditCard({
     commit,
@@ -135,6 +135,7 @@ export function EditCard({
                                         onKeyDown={onFieldKey}
                                         aria-label={`Subject for ${short}`}
                                         spellCheck={false}
+                                        style={{ outline: 'none' }}
                                         className="relative z-10 block w-full bg-transparent p-0 font-mono text-[14px] text-text outline-none disabled:cursor-not-allowed disabled:opacity-60"
                                     />
                                     {ghost && (

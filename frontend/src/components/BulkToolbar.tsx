@@ -93,7 +93,7 @@ export function BulkToolbar({
         }
     }
 
-    const nudgeBtn = 'h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2.5 font-mono text-xs text-mute transition-colors hover:text-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc disabled:opacity-50 disabled:pointer-events-none';
+    const nudgeBtn = 'h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2.5 font-mono text-xs text-mute transition-colors hover:text-text cursor-pointer disabled:opacity-50 disabled:pointer-events-none';
     // A label sits above its controls on phones and beside them from sm up.
     const rowLabel = 'w-full sm:w-14 shrink-0 text-[11px] text-mute';
 
@@ -128,7 +128,7 @@ export function BulkToolbar({
                     value=""
                     onChange={(e) => applyTimezone(e.target.value)}
                     aria-label="Timezone"
-                    className="mr-2 h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2 text-xs text-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc"
+                    className="mr-2 h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2 text-xs text-text cursor-pointer"
                 >
                     <option value="" disabled>
                         Set zone…
@@ -169,7 +169,7 @@ export function BulkToolbar({
                         <button
                             type="button"
                             disabled={disabled || authorTargets.length === 0}
-                            className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line2 bg-panel2 px-2.5 text-xs text-text cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <span className="font-medium truncate max-w-[200px]">
                                 {shared ? shared.name : 'Mixed authors'}

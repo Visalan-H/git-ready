@@ -254,7 +254,7 @@ export function CommitList({
 
     return (
         <ul className="relative flex flex-col gap-0.5">
-            <span aria-hidden className="absolute bottom-6 left-[33px] top-6 w-0.5 bg-line" />
+            <span aria-hidden className="absolute bottom-6 left-[43px] top-6 w-0.5 bg-line" />
             {commits.map((commit) => {
                 const edit = edits[commit.sha];
                 const original = commit.commit.message;
@@ -340,7 +340,7 @@ export function CommitList({
                                 aria-expanded={false}
                                 aria-label={`Edit ${short}: ${subject(value)}`}
                                 title={`${author.name}, press Enter to edit`}
-                                className="flex min-h-10 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc"
+                                className="flex min-h-10 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md text-left"
                             >
                                 {changed && (
                                     <span className="max-w-full truncate font-mono text-xs text-bad line-through">
@@ -376,7 +376,7 @@ export function CommitList({
                                 onClick={() => copySha(commit.sha)}
                                 title="Copy full SHA"
                                 aria-label={`Copy full SHA ${short}`}
-                                className="cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc"
+                                className="cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text"
                             >
                                 {copiedSha === commit.sha ? (
                                     <span className="font-sans text-acc-txt">copied</span>

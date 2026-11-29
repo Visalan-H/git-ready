@@ -86,7 +86,7 @@ export function CommitsView({
                 onToggleSelect={onToggleSelect}
             />
 
-            <div className="fixed bottom-9 right-9 hidden items-center gap-3 text-xs text-faint xl:flex" aria-hidden>
+            <div className="fixed bottom-9 right-9 hidden items-center gap-3 rounded-lg bg-bg/90 px-2 py-1 text-xs text-faint xl:flex" aria-hidden>
                 <span className="flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> move</span>
                 <span className="flex items-center gap-1"><Kbd>↵</Kbd> edit</span>
                 <span className="flex items-center gap-1"><Kbd>S</Kbd> squash</span>
