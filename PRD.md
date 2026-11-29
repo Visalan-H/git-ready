@@ -308,7 +308,7 @@ The token is deliberately never put in the redirect URL — it would land in bro
 
 - **PKCE** (`code_challenge` / `code_verifier`). GitHub now strongly recommends it for the web flow. Worth adding.
 - Rate limiting on the auth routes.
-- **Octokit.** `services/github.js` uses raw axios — no throttling, no retry. `@octokit/plugin-throttling` is not optional against an 80/min cap. `/user/repos` pages up to 1,000 repos; the picker now filters what it has loaded, but it cannot search past them.
+- **Octokit.** `services/github.js` uses raw axios, with no throttling and no retry. `@octokit/plugin-throttling` is not optional against an 80/min cap. `/user/repos` pages up to 1,000 repos; the picker now filters what it has loaded, but it cannot search past them.
 
 **Verified on 2026-10-01: an end-to-end rewrite against a real repository.** `worker/test/live-github.js` drives the worker's own job code against a fresh private repo on GitHub. Every check passed:
 
