@@ -113,23 +113,26 @@ export function Workspace({
         setSelectedShas(new Set());
     }
 
-    const load = useCallback(() => {
-        setError(null);
-        const show = (next: Audit | null) => {
-            latestAudit.current = next;
-            setAudit(next);
-        };
-
-        show(null);
+    const fetchHistory = useCallback(() => {
         fetchAudit(repo.full_name)
             .then((next) => {
-                show(next);
+                latestAudit.current = next;
+                setAudit(next);
                 setFilter(progressOf(problemsOf(next, {})).left > 0 ? 'to-fix' : 'all');
             })
             .catch((err) => setError(apiError(err)));
     }, [repo.full_name]);
 
-    useEffect(load, [load]);
+    // A reload starts from a blank history. The first load needs no reset, because the
+    // state starts blank and a new repo mounts a new Workspace.
+    function load() {
+        setError(null);
+        latestAudit.current = null;
+        setAudit(null);
+        fetchHistory();
+    }
+
+    useEffect(fetchHistory, [fetchHistory]);
 
     useEffect(() => {
         let live = true;
@@ -222,8 +225,12 @@ export function Workspace({
         stage([{ sha, patch: { authorDate } }], 'Date changed', 'date');
     const editAuthor = (sha: string, authorName: string, authorEmail: string) =>
         stage([{ sha, patch: { authorName, authorEmail } }], 'Author changed', 'author');
-    const squash = (sha: string, value: boolean) =>
-        stage([{ sha, patch: { squash: value } }], value ? 'Squashed into the next commit' : 'Squash removed', 'squash');
+    const squash = (sha: string, value: boolean, notes: { sha: string; message: string }[]) =>
+        stage(
+            [{ sha, patch: { squash: value } }, ...notes.map(({ sha: to, message }) => ({ sha: to, patch: { message } }))],
+            value ? 'Squashed into the commit above' : 'Squash removed',
+            'squash',
+        );
 
     const quick = useQuickFixes({
         audit,
@@ -363,9 +370,11 @@ export function Workspace({
     }
 
     const busy = running || suggesting;
+    // The Backups panel reports its own restore, so the banner would say it twice there.
+    const restoreShownInPanel = view === 'backups' && event?.type === 'done' && !!event.restoredFrom;
     const notices = (
         <JobNotices
-            event={event}
+            event={restoreShownInPanel ? null : event}
             downloads={downloads}
             stale={staleContributors}
             branch={audit.branch}
@@ -540,7 +549,7 @@ export function Workspace({
                     actionHint="Ctrl Z"
                     onAction={undoLast}
                     onDismiss={() => setToast(null)}
-                    className="bottom-24 md:bottom-6"
+                    className="bottom-24 md:left-[248px] min-[1400px]:bottom-6"
                 />
             )}
         </div>

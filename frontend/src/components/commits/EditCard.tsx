@@ -83,8 +83,10 @@ export function EditCard({
     const ghost = showFull ? null : ghostFor(subject(value), offer, original);
 
     const inputRef = useRef<HTMLInputElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    // A message with a body opens as a textarea, which has no ref of its own here.
     useEffect(() => {
-        inputRef.current?.focus();
+        (inputRef.current ?? rootRef.current?.querySelector('textarea'))?.focus();
     }, []);
 
     function onKeyDown(e: React.KeyboardEvent) {
@@ -108,7 +110,7 @@ export function EditCard({
         'font-mono text-[14px] leading-normal border-acc-line bg-input text-text focus-within:ring-2 focus-within:ring-acc';
 
     return (
-        <div className="flex min-w-0 flex-col gap-2.5" onKeyDown={onKeyDown}>
+        <div ref={rootRef} className="flex min-w-0 flex-col gap-2.5" onKeyDown={onKeyDown}>
             {squashed ? (
                 <p className="truncate font-mono text-[14px] text-mute">{subject(original)}</p>
             ) : (

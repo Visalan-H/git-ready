@@ -68,7 +68,7 @@ export function CommitList({
     onEdit: (sha: string, message: string) => void;
     onEditDate: (sha: string, iso: string) => void;
     onEditAuthor: (sha: string, name: string, email: string) => void;
-    onSquash?: (sha: string, squash: boolean) => void;
+    onSquash?: (sha: string, squash: boolean, notes: { sha: string; message: string }[]) => void;
     disabled: boolean;
     fullName: string;
     selectedShas: Set<string>;
@@ -97,8 +97,6 @@ export function CommitList({
     // one splits its run in two), so diff the before and after survivor maps and move
     // exactly the lines of the commits that changed hands.
     function toggleSquash(sha: string, squash: boolean) {
-        onSquash(sha, squash);
-
         const before = survivors;
         const after = survivorMap(history, { ...edits, [sha]: { ...edits[sha], squash } });
         const notes = new Map<string, { add: string[]; remove: string[] }>();
@@ -117,6 +115,7 @@ export function CommitList({
             if (to && to !== commit.sha) notesFor(to).add.push(line);
         }
 
+        const noteEdits: { sha: string; message: string }[] = [];
         for (const [survivorSha, { add, remove }] of notes) {
             const survivor = history.find((c) => c.sha === survivorSha);
             if (!survivor) continue;
@@ -125,8 +124,11 @@ export function CommitList({
             const next = foldNotes(edits[survivorSha]?.message ?? original, add, remove);
             // Removing the last note should land back on the untouched message, so the
             // survivor stops counting as edited.
-            onEdit(survivorSha, next === original.trimEnd() ? original : next);
+            noteEdits.push({ sha: survivorSha, message: next === original.trimEnd() ? original : next });
         }
+
+        // One call, so the squash and its note lines undo as a single step.
+        onSquash(sha, squash, noteEdits);
     }
 
     function squashState(commit: Commit) {

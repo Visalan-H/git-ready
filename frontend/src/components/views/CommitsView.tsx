@@ -20,7 +20,7 @@ export interface CommitsViewProps {
     onEdit: (sha: string, message: string) => void;
     onEditDate: (sha: string, iso: string) => void;
     onEditAuthor: (sha: string, name: string, email: string) => void;
-    onSquash: (sha: string, squash: boolean) => void;
+    onSquash: (sha: string, squash: boolean, notes: { sha: string; message: string }[]) => void;
 }
 
 export function CommitsView({
@@ -45,7 +45,7 @@ export function CommitsView({
     }
 
     return (
-        <div className="flex flex-col gap-2 min-w-0">
+        <div className="flex min-w-0 flex-col gap-2 pb-28">
             <div className="flex h-5 items-center justify-end gap-3">
                 <button
                     type="button"
