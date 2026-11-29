@@ -3,7 +3,18 @@
 
 import { test, expect } from 'bun:test';
 import type { Audit, Repo } from './github';
-import { groupRepos, meterOf, parseRepoInput, relativeTime, scoreOf, type Score } from './picker';
+import {
+    cacheScore,
+    cachedScore,
+    groupRepos,
+    matchRepos,
+    meterOf,
+    parseRepoInput,
+    relativeTime,
+    scoreOf,
+    type Score,
+    type ScoreStore,
+} from './picker';
 
 function audit(findings: Array<[string, number]>, aiCommits = 0): Audit {
     const commits = Array.from({ length: aiCommits }, (_, i) => ({
@@ -104,4 +115,51 @@ test('relativeTime gives the short form', () => {
     expect(relativeTime('2024-04-20T12:00:00Z', now)).toBe('2mo');
     expect(relativeTime('2022-06-30T12:00:00Z', now)).toBe('2y');
     expect(relativeTime(null, now)).toBe('');
+});
+
+test('matchRepos lets an exact full name win over longer names', () => {
+    const repos = [repo('app-old', null), repo('app', null), repo('app2', null)];
+    expect(matchRepos(repos, 'me/app').map((r) => r.name)).toEqual(['app']);
+    expect(matchRepos(repos, 'https://github.com/ME/App').map((r) => r.name)).toEqual(['app']);
+});
+
+test('matchRepos falls back to a substring for typed text', () => {
+    const repos = [repo('app-old', null), repo('app', null), repo('zed', null)];
+    expect(matchRepos(repos, 'app').map((r) => r.name)).toEqual(['app-old', 'app']);
+    expect(matchRepos(repos, '')).toHaveLength(3);
+});
+
+test('matchRepos shows nothing for a pasted link to a repo that is not listed', () => {
+    const repos = [repo('app-old', null)];
+    expect(matchRepos(repos, 'https://github.com/me/app')).toEqual([]);
+    expect(matchRepos(repos, 'github.com/me/app/tree/main')).toEqual([]);
+});
+
+function memoryStore(): ScoreStore {
+    const data = new Map<string, string>();
+    return {
+        getItem: (k) => data.get(k) ?? null,
+        setItem: (k, v) => void data.set(k, v),
+    };
+}
+
+test('cacheScore overwrites a stale entry so the picker reads the new score', () => {
+    const store = memoryStore();
+    cacheScore('me/app', sc(5), store);
+    expect(cachedScore('me/app', store)).toEqual(sc(5));
+    cacheScore('me/app', sc(0), store);
+    expect(cachedScore('me/app', store)).toEqual(sc(0));
+});
+
+test('the score cache shrugs off a broken store', () => {
+    const broken: ScoreStore = {
+        getItem: () => {
+            throw new Error('blocked');
+        },
+        setItem: () => {
+            throw new Error('full');
+        },
+    };
+    expect(cachedScore('me/app', broken)).toBeUndefined();
+    expect(() => cacheScore('me/app', sc(1), broken)).not.toThrow();
 });

@@ -88,6 +88,54 @@ export function parseRepoInput(input: string): string | null {
     return m ? `${m[1]}/${m[2]}` : null;
 }
 
+const PASTED_LINK = /^(https?:\/\/|www\.|github\.com\/)/i;
+
+/**
+ * The repos a search box shows. An exact owner/name match wins, so pasting a link never
+ * opens a longer name that contains it. A pasted link to an unlisted repo matches nothing.
+ */
+export function matchRepos(repos: Repo[], input: string): Repo[] {
+    const parsed = parseRepoInput(input);
+    const q = (parsed ?? input).trim().toLowerCase();
+    if (!q) return repos;
+    const exact = repos.find((r) => r.full_name.toLowerCase() === q);
+    if (exact) return [exact];
+    if (parsed && PASTED_LINK.test(input.trim())) return [];
+    return repos.filter((r) => r.full_name.toLowerCase().includes(q));
+}
+
+export interface ScoreStore {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+const CACHE_PREFIX = 'gitready:score:';
+
+function sessionStore(): ScoreStore | undefined {
+    try {
+        return globalThis.sessionStorage;
+    } catch {
+        return undefined;
+    }
+}
+
+export function cachedScore(fullName: string, store: ScoreStore | undefined = sessionStore()): Score | undefined {
+    try {
+        const raw = store?.getItem(CACHE_PREFIX + fullName);
+        return raw ? (JSON.parse(raw) as Score) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function cacheScore(fullName: string, score: Score, store: ScoreStore | undefined = sessionStore()) {
+    try {
+        store?.setItem(CACHE_PREFIX + fullName, JSON.stringify(score));
+    } catch {
+        // A full or blocked store only costs a re-score.
+    }
+}
+
 export function relativeTime(iso: string | null, now = Date.now()): string {
     if (!iso) return '';
     const s = Math.max(0, (now - Date.parse(iso)) / 1000);

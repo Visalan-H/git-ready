@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Loader2, Search } from 'lucide-react';
 import { fetchAudit, listRepos, type Repo } from '../lib/github';
 import {
+    cacheScore,
+    cachedScore,
     groupRepos,
+    matchRepos,
     meterOf,
-    parseRepoInput,
     relativeTime,
     scoreOf,
     type Score,
@@ -16,26 +18,7 @@ import { Kbd } from './ui/kbd';
 const SCORED_REPOS = 10;
 const SCORE_CONCURRENCY = 3;
 const PAGE_STEP = 8;
-const CACHE_PREFIX = 'gitready:score:';
-
 type Scores = Record<string, Score | null>;
-
-function cachedScore(fullName: string): Score | undefined {
-    try {
-        const raw = sessionStorage.getItem(CACHE_PREFIX + fullName);
-        return raw ? (JSON.parse(raw) as Score) : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-function cacheScore(fullName: string, score: Score) {
-    try {
-        sessionStorage.setItem(CACHE_PREFIX + fullName, JSON.stringify(score));
-    } catch {
-        // A full or blocked store only costs a re-score.
-    }
-}
 
 const SEGMENT_CLASS: Record<Segment, string> = {
     bad: 'bg-bad',
@@ -127,9 +110,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
 
     const groups = useMemo(() => {
         if (!repos) return { needsWork: [], clean: [] };
-        const q = (parseRepoInput(query) ?? query).trim().toLowerCase();
-        const matched = q ? repos.filter((r) => r.full_name.toLowerCase().includes(q)) : repos;
-        return groupRepos(matched, scores);
+        return groupRepos(matchRepos(repos, query), scores);
     }, [repos, query, scores]);
 
     const flat = useMemo(() => [...groups.needsWork, ...groups.clean], [groups]);
@@ -254,7 +235,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
         <>
             <div
                 aria-hidden
-                className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[520px] bg-cover bg-[center_58%] opacity-60 dark:opacity-50 [-webkit-mask-image:linear-gradient(180deg,#000_10%,transparent)] [mask-image:linear-gradient(180deg,#000_10%,transparent)]"
+                className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[520px] bg-cover bg-[center_58%] opacity-[var(--art-opacity)][-webkit-mask-image:linear-gradient(180deg,#000_10%,transparent)] [mask-image:linear-gradient(180deg,#000_10%,transparent)]"
                 style={{ backgroundImage: 'var(--art)' }}
             />
             <div className="relative z-10 flex w-full max-w-[680px] flex-col pb-10 pt-8 sm:pt-[72px] animate-in fade-in slide-in-from-bottom-2 duration-200">
@@ -262,7 +243,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                     Pick a repo
                 </h1>
                 <div className="overflow-hidden rounded-[14px] border border-line2 bg-panel shadow-float">
-                    <label className="flex h-14 items-center gap-3 border-b border-line px-[18px] text-[15px]">
+                    <label className="flex h-14 items-center gap-3 border-b border-line px-[18px] text-[15px] focus-within:bg-acc-soft focus-within:shadow-[inset_0_-2px_0_var(--acc)]">
                         <Search className="size-4 shrink-0 text-faint" />
                         <input
                             type="text"
@@ -274,7 +255,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                             onKeyDown={handleKey}
                             placeholder="Search, or paste a GitHub link"
                             aria-label="Search repositories"
-                            className="h-full min-w-0 flex-1 bg-transparent text-text caret-acc outline-none! placeholder:text-faint"
+                            className="h-full min-w-0 flex-1 bg-transparent text-text caret-acc outline-none placeholder:text-faint"
                             autoFocus
                             autoComplete="off"
                             spellCheck={false}
