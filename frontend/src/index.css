@@ -2,38 +2,39 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  /* Geist Sans for the UI, Geist Mono for display headings and code. Terminal-minimal
-     register: bold mono identity, plain sans for body and component titles. */
-  --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+@theme inline {
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'IBM Plex Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* DESIGN.md tokens — light register uses canvas/ink (the brand's white body),
-     dark register uses primary/primary-deep (the brand's indigo hero) so the
-     app's light/dark toggle maps onto the brand's two existing canvases
-     instead of an arbitrary third grayscale. */
-  --color-primary: #131313;
-  --color-primary-deep: #0a0a0a;
-  --color-primary-panel: #141414;
-  --color-primary-raised: #1f1f1f;
-  --color-on-primary: #fafafa;
-  --color-ink: #18181b;
-  --color-ink-mute: #57534e;
-  --color-ink-faint: #8c877d;
-  --color-canvas: #f4f2ec;
-  --color-canvas-soft: #e9e5db;
-  --color-violet-soft: #4ade80;
-  --color-teal-deep: #14532d;
-  --color-teal-mid: #15803d;
-  --color-teal-bright: #4ade80;
-  --color-hairline: #e2ddd1;
-  --color-hairline-dark: #262626;
-  --color-hairline-strong: #a8a29a;
-  --color-on-dark-mute: #a1a1a1;
-  --color-on-dark-faint: #6b6b6b;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel2);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-text: var(--text);
+  --color-mute: var(--mute);
+  --color-faint: var(--faint);
+  --color-acc: var(--acc);
+  --color-acc-ink: var(--acc-ink);
+  --color-acc-soft: var(--acc-soft);
+  --color-acc-line: var(--acc-line);
+  --color-acc-txt: var(--acc-txt);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ai: var(--ai);
+  --color-input: var(--input);
+  --color-scrim: var(--scrim);
+  --color-heat0: var(--heat0);
+  --color-heat1: var(--heat1);
+  --color-heat2: var(--heat2);
+  --color-heat3: var(--heat3);
+  --color-heat4: var(--heat4);
 
-  /* DESIGN.md radius scale, keyed to its own token names */
+  --shadow-float: var(--shadow);
+
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -41,7 +42,73 @@
   --radius-xl: 16px;
 }
 
-/* Custom minimal scrollbar */
+/* Paper (light) is the default; .dark is Railway. */
+:root {
+  --bg: #f5f0e6;
+  --panel: #fffdf8;
+  --panel2: #f9f4ea;
+  --line: rgba(40, 30, 10, 0.1);
+  --line2: rgba(40, 30, 10, 0.18);
+  --text: #1d1a15;
+  --mute: #6f675b;
+  --faint: #9c9282;
+  --acc: #c4572e;
+  --acc-ink: #fff;
+  --acc-soft: rgba(196, 87, 46, 0.09);
+  --acc-line: rgba(196, 87, 46, 0.4);
+  --acc-txt: #a8441f;
+  --bad: #b42318;
+  --bad-soft: rgba(180, 35, 24, 0.07);
+  --warn: #9a5c00;
+  --warn-soft: rgba(154, 92, 0, 0.08);
+  --ai: #4a6fa5;
+  --input: #fff;
+  --shadow: 0 30px 80px rgba(60, 40, 10, 0.16);
+  --scrim: rgba(40, 30, 15, 0.3);
+  --heat0: #ece4d4;
+  --heat1: #efc9b4;
+  --heat2: #e09a76;
+  --heat3: #c4572e;
+  --heat4: #8e3a1b;
+  --art: url(/wave.svg);
+}
+
+.dark {
+  --bg: #13111c;
+  --panel: #1a1726;
+  --panel2: #211d30;
+  --line: rgba(255, 255, 255, 0.08);
+  --line2: rgba(255, 255, 255, 0.14);
+  --text: #f2eff7;
+  --mute: #a39cb3;
+  --faint: #6c6580;
+  --acc: #7c5cd6;
+  --acc-ink: #fff;
+  --acc-soft: rgba(124, 92, 214, 0.16);
+  --acc-line: rgba(157, 127, 240, 0.45);
+  --acc-txt: #cbbcff;
+  --bad: #ff8a7a;
+  --bad-soft: rgba(255, 138, 122, 0.12);
+  --warn: #ffc07a;
+  --warn-soft: rgba(255, 192, 122, 0.1);
+  --ai: #9d7ff0;
+  --input: #0f0d16;
+  --shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(8, 6, 14, 0.6);
+  --heat0: #221e2f;
+  --heat1: #3b2f63;
+  --heat2: #5a44a3;
+  --heat3: #7c5cd6;
+  --heat4: #b49cff;
+  --art: url(/dusk.svg);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -52,24 +119,14 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.25);
+  background: var(--line2);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(161, 161, 170, 0.45);
+  background: var(--faint);
 }
 
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-/* For the mobile tab strip: a horizontal-scroll affordance without a visible
-   scrollbar cluttering a small control. */
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -79,38 +136,25 @@
   display: none;
 }
 
-/* DESIGN.md typography scale — sub-default Inter Variable weights (460/540/600/700)
-   instead of the default 400/500/700 stack.
-
-   These only carry family/weight/line-height/letter-spacing. Font *size* is not set
-   here: a plain CSS class like `lg:text-display-xl` is invisible to Tailwind's variant
-   scanner (it only generates responsive CSS for utilities it recognizes), so a
-   breakpoint-prefixed custom class silently does nothing. Responsive sizing goes on the
-   element itself via Tailwind's own text-[…] arbitrary values, which real breakpoint
-   prefixes do apply to. */
 .font-display-heading {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 
 .text-heading-lg {
-  font-family: var(--font-sans);
-  font-optical-sizing: auto;
+  font-family: var(--font-serif);
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
   letter-spacing: -0.01em;
 }
 
 .text-body-strong {
-  font-weight: 700;
+  font-weight: 600;
 }
 
-/* One consistent section eyebrow, replacing the ad-hoc all-caps mono labels that
-   sat on top of every panel. Sans, tracked, quiet — a label, not code. */
 .section-eyebrow {
   font-size: 11px;
   font-weight: 600;
@@ -119,39 +163,26 @@
   text-transform: uppercase;
 }
 
-/* The one card surface used across the app, so panels stop each inventing their own
-   border/background combination. */
 .panel {
-  background: var(--color-canvas);
-  border: 1px solid var(--color-hairline);
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 }
 
-.dark .panel {
-  background: var(--color-primary-panel);
-  border-color: var(--color-hairline-dark);
-}
-
 .text-button {
-  font-weight: 700;
-}
-
-.text-button-cap {
   font-weight: 600;
 }
 
-/* Base HTML smoothness */
+.text-button-cap {
+  font-weight: 500;
+}
+
 html {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Every Tailwind utility here (text-*, p-*, gap-*, h-*, w-*, rounded-*) is rem-based,
-   so nudging the root size scales the whole app proportionally — text, spacing, icons,
-   buttons together — instead of hunting down individual components. Mobile is
-   untouched. Kept modest: this is a 100%-OS-zoom desktop reading a bit bigger, not a
-   redesign. */
 @media (min-width: 1024px) {
   html {
     font-size: 17px;
@@ -164,7 +195,6 @@ html {
   }
 }
 
-/* Tactile button active states and focus visible */
 button, a, input, textarea {
   transition-property: color, background-color, border-color, box-shadow, transform, opacity;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
@@ -172,19 +202,14 @@ button, a, input, textarea {
 }
 
 :focus-visible {
-  outline: 2px solid rgb(27 25 56 / 0.7);
+  outline: 2px solid var(--acc-line);
   outline-offset: 1px;
 }
 
-.dark :focus-visible {
-  outline-color: rgb(53 201 181 / 0.8);
-}
-
-/* react-day-picker, re-themed onto the app's own tokens instead of its blue default. */
 .rdp-theme {
-  --rdp-accent-color: var(--color-teal-mid);
-  --rdp-accent-background-color: color-mix(in srgb, var(--color-teal-mid) 15%, transparent);
-  --rdp-today-color: var(--color-teal-mid);
+  --rdp-accent-color: var(--acc);
+  --rdp-accent-background-color: var(--acc-soft);
+  --rdp-today-color: var(--acc-txt);
   --rdp-day-width: 32px;
   --rdp-day-height: 32px;
   --rdp-day_button-width: 30px;
@@ -192,14 +217,7 @@ button, a, input, textarea {
   --rdp-nav_button-width: 1.75rem;
   --rdp-nav_button-height: 1.75rem;
   --rdp-nav-height: 2rem;
-  color: var(--color-ink);
-}
-
-.dark .rdp-theme {
-  --rdp-accent-color: var(--color-teal-bright);
-  --rdp-accent-background-color: color-mix(in srgb, var(--color-teal-bright) 18%, transparent);
-  --rdp-today-color: var(--color-teal-bright);
-  color: var(--color-on-primary);
+  color: var(--text);
 }
 
 .rdp-theme .rdp-month_caption {
@@ -210,28 +228,22 @@ button, a, input, textarea {
 }
 
 .rdp-theme .rdp-weekday {
-  color: var(--color-ink-faint);
+  color: var(--faint);
   font-size: 10px;
 }
 
-.dark .rdp-theme .rdp-weekday {
-  color: var(--color-on-dark-faint);
-}
-
 .rdp-theme .rdp-day_button:hover:not([disabled]) {
-  background: var(--color-canvas-soft);
-}
-
-.dark .rdp-theme .rdp-day_button:hover:not([disabled]) {
-  background: var(--color-primary-raised);
+  background: var(--panel2);
 }
 
 .rdp-theme .rdp-selected .rdp-day_button {
-  background: var(--rdp-accent-color);
-  color: var(--color-canvas);
+  background: var(--acc);
+  color: var(--acc-ink);
   border-color: transparent;
 }
 
-.dark .rdp-theme .rdp-selected .rdp-day_button {
-  color: var(--color-primary-deep);
+@media (prefers-reduced-motion: reduce) {
+  .hold-fill {
+    transition: none !important;
+  }
 }
