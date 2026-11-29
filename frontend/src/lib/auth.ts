@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { mockMode } from './demo';
+import { pageMockMode } from './demo';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -25,7 +25,7 @@ export const api = axios.create({
 // `?demo` (any build) or `?mock` (dev only) serves canned data so the workspace renders
 // with no backend. The mock loads on demand, so it stays its own chunk and a plain
 // visit never downloads it.
-const mockReady = mockMode(import.meta.env.DEV, window.location.search)
+const mockReady = pageMockMode()
     ? import('./mock').then(({ installMock }) => installMock(api))
     : Promise.resolve();
 

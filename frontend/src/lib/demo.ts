@@ -7,8 +7,12 @@ export function mockMode(dev: boolean, search: string): MockMode {
     return null;
 }
 
-export const isDemo =
-    typeof window !== 'undefined' && mockMode(import.meta.env.DEV, window.location.search) === 'demo';
+export function pageMockMode(): MockMode {
+    if (typeof window === 'undefined') return null;
+    return mockMode(import.meta.env.DEV, window.location.search);
+}
+
+export const isDemo = pageMockMode() === 'demo';
 
 export function enterDemo() {
     window.location.href = `${window.location.pathname}?demo`;
