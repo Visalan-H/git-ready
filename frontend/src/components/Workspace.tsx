@@ -304,7 +304,7 @@ export function Workspace({
         setDownloads(null);
         setJob({ kind: 'push', refreshes: refreshesContributors, commits: audit.commits, edits });
         setView('job');
-        setEvent({ type: 'progress', phase: 'cloning' });
+        setEvent({ type: 'progress', phase: 'queued' });
 
         // Read now: the edits are cleared by the time the job reports done.
         const stripsAi = removesAiCoAuthors(audit.commits, edits);
@@ -351,7 +351,7 @@ export function Workspace({
         setDownloads(null);
         setJob({ kind: 'download', refreshes: false, commits: audit.commits, edits });
         setView('job');
-        setEvent({ type: 'progress', phase: 'cloning' });
+        setEvent({ type: 'progress', phase: 'queued' });
 
         const stripsAi = removesAiCoAuthors(audit.commits, edits);
 
@@ -484,7 +484,7 @@ export function Workspace({
                                 <Button
                                     variant="secondary"
                                     size="sm"
-                                    className="ml-auto"
+                                    className="ml-auto pointer-coarse:min-h-10"
                                     disabled={running || quick.running}
                                     onClick={quick.run}
                                 >

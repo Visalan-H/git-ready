@@ -123,3 +123,10 @@ describe('restore', () => {
         expect(states(list)).toEqual(['done', 'done', 'active']);
     });
 });
+
+test('a push the worker never started claims no backup', () => {
+    const failed: JobEvent = { type: 'failed', message: 'Could not start the rewrite' };
+    const timeline = run([[1000, { type: 'progress', phase: 'queued' }], [1200, failed]]);
+
+    expect(states(steps('push', timeline, failed, 1300))).toEqual(['failed', 'pending', 'pending', 'pending']);
+});
