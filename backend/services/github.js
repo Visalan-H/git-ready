@@ -37,6 +37,7 @@ async function listRepos(storedToken) {
         full_name: repo.full_name,
         default_branch: repo.default_branch,
         private: repo.private,
+        pushed_at: repo.pushed_at,
     }));
 }
 

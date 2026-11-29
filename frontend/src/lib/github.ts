@@ -6,6 +6,7 @@ export interface Repo {
     full_name: string;
     default_branch: string;
     private: boolean;
+    pushed_at: string | null;
 }
 
 export async function listRepos(): Promise<Repo[]> {
