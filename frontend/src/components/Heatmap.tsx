@@ -1,5 +1,5 @@
 import type { Commit, Edits } from '../lib/github';
-import { authorDate, dayKey } from '../lib/dates';
+import { bucket, countToLevel, dayToMs, msToDay, MS_PER_DAY } from '../lib/graph';
 import { Calendar } from 'lucide-react';
 import { useState } from 'react';
 
@@ -10,36 +10,8 @@ interface Cell {
 }
 
 const MAX_WEEKS = 53;
-const MS_PER_DAY = 86_400_000;
 
 const SHADES = ['bg-heat0', 'bg-heat1', 'bg-heat2', 'bg-heat3', 'bg-heat4'];
-
-function dayToMs(key: string): number {
-    return Date.parse(`${key}T00:00:00Z`);
-}
-
-function msToDay(ms: number): string {
-    const d = new Date(ms);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
-
-function bucket(commits: Commit[], edits: Edits): Map<string, number> {
-    const counts = new Map<string, number>();
-    for (const commit of commits) {
-        // A squashed commit folds into its neighbour and never reaches GitHub.
-        if (edits[commit.sha]?.squash) continue;
-        const iso = authorDate(commit, edits[commit.sha]?.authorDate);
-        const key = dayKey(iso);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-}
-
-function countToLevel(count: number, max: number): number {
-    if (count === 0 || max === 0) return 0;
-    return Math.min(4, Math.ceil((count / max) * 4));
-}
 
 function buildWeeks(counts: Map<string, number>, startMs: number, endMs: number): Cell[][] {
     const weeks: Cell[][] = [];
