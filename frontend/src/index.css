@@ -296,3 +296,13 @@ html {
 .motion-sink-out { animation: sink-out 160ms var(--ease-in) forwards; }
 @keyframes dialog-out { to { opacity: 0; transform: translateY(4px) scale(0.98); } }
 .motion-dialog-out { animation: dialog-out 140ms var(--ease-in) forwards; }
+
+/* Theme switch: the whole page cross-fades instead of snapping. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease-out);
+}
+
+@keyframes icon-in { from { opacity: 0; transform: rotate(-90deg) scale(0.6); } }
+.motion-icon { animation: icon-in 320ms var(--ease-out) both; }
