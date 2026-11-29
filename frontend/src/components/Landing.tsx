@@ -59,7 +59,7 @@ export function Landing() {
     return (
         <div className="w-full flex-1 px-3 sm:px-4 pb-3 sm:pb-4 flex">
             <section
-                className="relative w-full overflow-hidden rounded-2xl border border-line flex flex-col items-center gap-8 sm:gap-10 px-4 pt-14 sm:pt-24 pb-8 sm:pb-12 bg-cover bg-[position:center_62%] dark:text-white"
+                className="relative w-full overflow-hidden rounded-2xl border border-line flex flex-col items-center gap-8 sm:gap-10 px-4 pt-14 sm:pt-24 pb-8 sm:pb-12 bg-cover bg-[position:center_62%] text-hero-ink"
                 style={{ backgroundImage: 'var(--art)' }}
             >
                 <div
@@ -86,7 +86,7 @@ export function Landing() {
                             variant="secondary"
                             size="md"
                             onClick={enterDemo}
-                            className="h-11 px-5 text-[15px] dark:bg-[rgba(10,8,18,0.5)] dark:text-white dark:border-white/20 dark:backdrop-blur-md dark:hover:bg-[rgba(10,8,18,0.65)]"
+                            className="h-11 px-5 text-[15px] border-glass-line bg-glass text-hero-ink backdrop-blur-md hover:bg-glass-hover"
                         >
                             Try a demo repo
                         </Button>

@@ -155,7 +155,7 @@ export function ReviewView({
                     variant="danger"
                     disabled={none}
                     onConfirm={onPush}
-                    className="mt-2 h-[52px] w-full rounded-[10px] border-0 bg-bad text-[15px] text-white hover:bg-bad dark:bg-[#c93a31] dark:hover:bg-[#c93a31]"
+                    className="mt-2 h-[52px] w-full rounded-[10px] border-0 bg-danger text-[15px] text-white hover:bg-danger hover:brightness-110"
                 />
                 <div className="flex items-center justify-between text-[12.5px] text-faint">
                     <span>Hold for 1 second</span>
