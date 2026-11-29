@@ -71,24 +71,18 @@ function isMyNoreply(email, login) {
  * The commits that belong to the signed-in user, so a collaborator's or a bot's commits
  * are never flagged as the user's own mistakes.
  *
- * GitHub's own link between commit and account decides first. Only a commit with no
- * linked account falls back to its email, then to a name the user is known by.
+ * GitHub's link between commit and account decides when it exists. An unlinked commit
+ * is the user's unless it carries another account's noreply address. An unlinked email
+ * is the very mistake the audit looks for, so the author name cannot decide either.
  */
-function mine(commits, { githubId, login, emails = [] }) {
+function mine(commits, { githubId, login }) {
     const id = githubId == null ? null : String(githubId);
-    const verified = new Set(emails);
-    const linked = (commit) => commit.author?.id != null;
-
-    const names = new Set(login ? [login] : []);
-    for (const commit of commits) {
-        if (linked(commit) && String(commit.author.id) === id) names.add(commit.commit.author.name);
-    }
 
     return commits.filter((commit) => {
-        if (linked(commit)) return String(commit.author.id) === id;
+        if (commit.author?.id != null) return String(commit.author.id) === id;
 
         const email = authorEmail(commit);
-        return verified.has(email) || isMyNoreply(email, login) || names.has(commit.commit.author.name);
+        return !email.endsWith(NOREPLY) || isMyNoreply(email, login);
     });
 }
 

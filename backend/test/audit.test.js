@@ -171,23 +171,18 @@ test('a bot is not flagged', () => {
     expect(byId(result, 'unlinked-email')).toBeUndefined();
 });
 
-test('an unlinked commit counts as mine through a name used on my linked commits', () => {
+test('unlinked commits count as mine whatever name they carry', () => {
+    // No commit is linked and no name matches the login: the app's main use case.
+    const me = { ...ME, login: 'Visalan-H' };
     const commits = [
-        commit('a', 'feat: a'),
-        commit('b', 'feat: b', { email: 'old@work.example', author: null }),
-        commit('c', 'feat: c', { name: 'Stranger', email: 'x@other.example', author: null }),
+        commit('a', 'feat: a', { email: 'me@work.local', author: null }),
+        commit('b', 'feat: b', { email: 'me@work.local', author: null }),
+        commit('c', 'feat: c', { name: 'visalan', email: 'me@work.local', author: null }),
     ];
-    const result = audit(commits, ME);
+    const result = audit(commits, me);
 
-    expect(byId(result, 'unlinked-email').shas).toEqual(['b']);
-    // Stranger is nobody I know, so the name check never sees it.
-    expect(byId(result, 'inconsistent-name')).toBeUndefined();
-});
-
-test('an unlinked commit counts as mine through my login', () => {
-    const commits = [commit('a', 'feat: a', { name: 'visalan', email: 'old@work.example', author: null })];
-
-    expect(byId(audit(commits, ME), 'unlinked-email').shas).toEqual(['a']);
+    expect(byId(result, 'unlinked-email').shas).toEqual(['a', 'b', 'c']);
+    expect(byId(result, 'inconsistent-name').shas).toEqual(['c']);
 });
 
 test.each(['visalan@users.noreply.github.com', '7+visalan@users.noreply.github.com'])(

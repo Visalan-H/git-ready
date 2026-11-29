@@ -31,7 +31,7 @@ Git makes the two most-regretted parts of a commit — its **message** and its *
 
 ## What Git-Ready does
 
-**It audits first.** You don't have to know what's wrong. Connect a repo and Git-Ready scans your last 100 commits and ranks the problems. The email and name checks look only at commits you wrote, so a collaborator's or a bot's commits are never flagged as yours:
+**It audits first.** You don't have to know what's wrong. Connect a repo and Git-Ready scans your last 100 commits and ranks the problems. The email and name checks skip every commit GitHub links to another account, so a collaborator's or a bot's linked commits are never flagged as yours:
 
 | It finds | It tells you |
 |---|---|
@@ -72,13 +72,13 @@ Keys stay quiet while you type in a field.
 
 Every rewrite is a force-push. Git-Ready is built as if you'll want it back:
 
-- **The restore point lands in the same push as the rewrite** — `refs/backup/<branch>-<timestamp>`, in your repo, or `<branch>-restore-<timestamp>` when a restore cut it. The push is atomic: both refs move or neither does, so there is no moment where your history has changed and the backup doesn't exist yet. Rolling back is one click.
+- **The restore point lands in the same push as the rewrite** — `refs/backup/<branch>-<timestamp>`, in your repo, or `<branch>-<timestamp>-restore` when a restore cut it. The push is atomic: both refs move or neither does, so there is no moment where your history has changed and the backup doesn't exist yet. Rolling back is one click.
 - **Rolling back is itself undoable.** The Backups view is a timeline: "Live on GitHub" on top, then one node per restore point. Pick one and hold "Hold to restore" for a second. A restore saves the state it replaced as a new restore point before it moves anything, so changing your mind twice costs nothing.
 - **Backups on a public repo are public.** Anyone can list and download a backup ref, and it keeps your old messages and emails reachable. The review page warns about this, and the Backups view has a Delete button on each backup.
 - **Nothing applies until the last step.** The rewrite happens in a throwaway clone on the server; a failure or a closed tab leaves nothing half-applied and nothing to undo.
 - **Head-moved detection.** If you pushed from your laptop while the tab sat open, the rewrite is rejected — Git-Ready pushes with `--force-with-lease`, so GitHub itself verifies your branch hasn't moved. It isn't a hopeful re-read that a race could slip through.
 - **Your file contents are never touched.** Only messages, authors, and dates are rebuilt; every commit keeps its original tree, so a rewrite provably cannot change a single line of your code.
-- **Protected branches are respected.** Before a push or a restore, Git-Ready asks GitHub whether the branch is protected and stops with a plain message if it is. It will never offer to turn the rule off.
+- **Protected branches are respected.** Before a push or a restore, Git-Ready asks GitHub whether the branch blocks force pushes, through classic protection or a ruleset, and stops with a plain message if it does. It will never offer to turn the rule off.
 - **Your GitHub token never reaches your browser.** It's encrypted at rest and used only server-side; your browser holds nothing but a session cookie referencing it. Logging out ends every session on your account and revokes the token at GitHub; signing in again mints a new one. **Disconnect GitHub** goes further: it also deletes your account, so Git-Ready keeps no way to act on your behalf.
 - **Restore points live in your repo, not ours.** The only thing Git-Ready stores about you is your GitHub account record and the encrypted token needed to act on your behalf. No commit content, no history, no analytics.
 
