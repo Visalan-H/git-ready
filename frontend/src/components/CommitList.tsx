@@ -1,37 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     apiError,
     fetchCommitPatch,
     suggestMessage,
     type Commit,
     type Edits,
-    type Patch,
 } from '../lib/github';
-import { fromPickerValue, offsetOf, toPickerValue } from '../lib/dates';
 import { effectiveAuthor, knownIdentities } from '../lib/authors';
-import { AuthorPicker } from './AuthorPicker';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { AutoTextarea, Input } from './ui/input';
-import { DateTimePicker } from './ui/date-time-picker';
+import { keyAction, moveIndex } from '../lib/commitKeys';
+import { rowOf, type RowTag } from '../lib/commitRows';
+import type { Problem } from '../lib/queue';
 import { useLatest } from '../hooks/useLatest';
 import {
-    body,
     childrenOf,
     foldNotes,
-    LONG_BODY,
     runMembers,
     squashBlock,
     subject,
     survivorMap,
-    withSubject,
     type SquashBlock,
 } from '../lib/messages';
-
-// Diffs and suggestions keep separate state: sharing one slot let a suggestion wipe a
-// loaded diff, and labelled a failed diff as a failed suggestion.
-type Suggesting = 'loading' | { error: string } | { offer: string };
-type DiffState = 'loading' | { error: string } | { patch: Patch };
+import { EditCard, type DiffState, type Suggesting } from './commits/EditCard';
 
 const SQUASH_BLOCKED: Record<SquashBlock, string> = {
     tip: 'The newest commit has nothing newer to fold into',
@@ -39,9 +28,27 @@ const SQUASH_BLOCKED: Record<SquashBlock, string> = {
     fork: 'Two branches start from this commit, so it cannot fold into one of them',
 };
 
+const TAG_TONE: Record<RowTag['tone'], string> = {
+    bad: 'bg-bad-soft text-bad',
+    warn: 'bg-warn-soft text-warn',
+    ai: 'bg-ai/10 text-ai',
+    acc: 'bg-acc-soft text-acc-txt',
+};
+
+const NODE: Record<string, string> = {
+    fix: 'h-3 w-3 border-2 border-bad bg-bg',
+    done: 'h-3 w-3 border-2 border-acc bg-acc',
+    clean: 'h-2 w-2 bg-faint',
+};
+
+const isTextField = (el: EventTarget | null) =>
+    el instanceof HTMLElement &&
+    (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
 export function CommitList({
     commits,
     history = commits,
+    problems = [],
     edits,
     onEdit,
     onEditDate,
@@ -56,6 +63,7 @@ export function CommitList({
     // The whole branch. `commits` may be a filtered slice, but squash targets
     // depend on real neighbours, so fold math always runs on the full history.
     history?: Commit[];
+    problems?: Problem[];
     edits: Edits;
     onEdit: (sha: string, message: string) => void;
     onEditDate: (sha: string, iso: string) => void;
@@ -66,23 +74,23 @@ export function CommitList({
     selectedShas: Set<string>;
     onToggleSelect: (sha: string) => void;
 }) {
+    const [openSha, setOpenSha] = useState<string | null>(null);
     const [suggesting, setSuggesting] = useState<Record<string, Suggesting>>({});
     const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
-    const [copiedSha, setCopiedSha] = useState<string | null>(null);
     const [openDiffs, setOpenDiffs] = useState<Record<string, boolean>>({});
-    // Rows the user expanded or collapsed by hand. A row absent here follows its default.
-    const [openBodies, setOpenBodies] = useState<Record<string, boolean>>({});
-    const latestEdits = useLatest(edits);
+    const [copiedSha, setCopiedSha] = useState<string | null>(null);
+    const [focusSha, setFocusSha] = useState<string | null>(null);
+    const rowButtons = useRef(new Map<string, HTMLButtonElement>());
+
+    const survivors = survivorMap(history, edits);
+    const children = childrenOf(history);
+    const identities = knownIdentities(history, edits);
 
     function copySha(sha: string) {
         navigator.clipboard.writeText(sha);
         setCopiedSha(sha);
         setTimeout(() => setCopiedSha(null), 1500);
     }
-
-    const survivors = survivorMap(history, edits);
-    const children = childrenOf(history);
-    const identities = knownIdentities(history, edits);
 
     // Each commit folded into a survivor leaves a "- subject" line in the survivor's
     // message. Toggling squash can move several commits between survivors (unsquashing
@@ -121,6 +129,14 @@ export function CommitList({
         }
     }
 
+    function squashState(commit: Commit) {
+        const squashed = edits[commit.sha]?.squash === true;
+        const block = squashBlock(commit, children);
+        // A commit already squashed stays clickable, so it can always be undone.
+        const off = disabled || (block !== null && !squashed);
+        return { squashed, block, off };
+    }
+
     async function toggleDiff(sha: string) {
         const isOpen = !!openDiffs[sha];
         setOpenDiffs((prev) => ({ ...prev, [sha]: !isOpen }));
@@ -145,358 +161,229 @@ export function CommitList({
         });
     }
 
+    // The answer always lands as an offer. The card draws it as ghost text while the
+    // typed subject still leads into it, so it never overwrites what someone typed.
     async function suggest(sha: string) {
         if (disabled) return;
-        const before = edits[sha]?.message;
         setSuggesting((prev) => ({ ...prev, [sha]: 'loading' }));
-
         try {
             const suggestion = await suggestMessage(fullName, sha);
-            // The textarea stays editable while the suggestion loads. If the user typed in
-            // the meantime, offer the suggestion instead of overwriting their text.
-            if (latestEdits.current[sha]?.message !== before) {
-                setSuggesting((prev) => ({ ...prev, [sha]: { offer: suggestion.message } }));
-                return;
-            }
-            onEdit(sha, suggestion.message);
-            clearSuggesting(sha);
+            setSuggesting((prev) => ({ ...prev, [sha]: { offer: suggestion.message } }));
         } catch (err) {
             setSuggesting((prev) => ({ ...prev, [sha]: { error: apiError(err) } }));
         }
     }
 
+    function accept(sha: string) {
+        const state = suggesting[sha];
+        if (!state || state === 'loading' || !('offer' in state)) return;
+        onEdit(sha, state.offer);
+        clearSuggesting(sha);
+    }
+
+    function focusRow(sha: string) {
+        const el = rowButtons.current.get(sha);
+        el?.focus();
+        el?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function open(sha: string, row: { vague: boolean }) {
+        setOpenSha(sha);
+        setFocusSha(sha);
+        if (row.vague && suggesting[sha] === undefined && !disabled) void suggest(sha);
+    }
+
+    function close(sha: string) {
+        setOpenSha(null);
+        requestAnimationFrame(() => focusRow(sha));
+    }
+
+    const live = useLatest({ commits, openSha, focusSha });
+    const handlers = useLatest({ open, close, toggleSquash, focusRow, onToggleSelect, squashState, rowOf: (c: Commit) => rowOf(c, problems, edits), disabled });
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.defaultPrevented) return;
+            const target = e.target as HTMLElement | null;
+            const { commits: list, openSha: opened, focusSha: focused } = live.current;
+            const h = handlers.current;
+
+            // Pickers and the modal keep their own keys.
+            if (target?.closest('[role="dialog"], [data-radix-popper-content-wrapper]')) return;
+            const action = keyAction({
+                key: e.key,
+                typing: isTextField(e.target),
+                hasRows: list.length > 0,
+                ctrl: e.ctrlKey,
+                meta: e.metaKey,
+                alt: e.altKey,
+            });
+            if (!action) return;
+
+            const index = list.findIndex((c) => c.sha === focused);
+            const current = index >= 0 ? list[index] : undefined;
+
+            if (action === 'next' || action === 'prev') {
+                e.preventDefault();
+                const next = list[moveIndex(index, action === 'next' ? 1 : -1, list.length)];
+                if (next) h.focusRow(next.sha);
+            } else if (action === 'toggle') {
+                // A focused button already turns Enter into a click.
+                if (target?.closest('button, a, summary')) return;
+                if (!current) return;
+                e.preventDefault();
+                if (opened === current.sha) h.close(current.sha);
+                else h.open(current.sha, h.rowOf(current));
+            } else if (action === 'close') {
+                if (opened) {
+                    e.preventDefault();
+                    h.close(opened);
+                }
+            } else if (current) {
+                e.preventDefault();
+                if (action === 'select' && !h.disabled) h.onToggleSelect(current.sha);
+                if (action === 'squash') {
+                    const sq = h.squashState(current);
+                    if (!sq.off) h.toggleSquash(current.sha, !sq.squashed);
+                }
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [live, handlers]);
+
     return (
-        <ul className="flex flex-col gap-2">
+        <ul className="relative flex flex-col gap-0.5">
+            <span aria-hidden className="absolute bottom-6 left-[43px] top-6 w-0.5 bg-line" />
             {commits.map((commit) => {
                 const edit = edits[commit.sha];
                 const original = commit.commit.message;
                 const value = edit?.message ?? original;
-                const changed = edit?.message !== undefined;
-                const squashed = edit?.squash === true;
-                const block = squashBlock(commit, children);
-                // A commit already squashed stays clickable, so it can always be undone.
-                const squashOff = disabled || (block !== null && !squashed);
-                const survivorSha = survivors.get(commit.sha);
-                const hasRun = !squashed && runMembers(history, survivors, commit.sha).length > 0;
-                const runSize = runMembers(history, survivors, commit.sha).length;
-                const state = suggesting[commit.sha];
-                const diff = diffs[commit.sha];
-                const diffOpen = !!openDiffs[commit.sha];
-                const currentDate = edit?.authorDate ?? commit.commit.author.date;
-                const dateChanged = edit?.authorDate !== undefined;
+                const changed = edit?.message !== undefined && subject(value) !== subject(original);
+                const { squashed, block, off: squashOff } = squashState(commit);
+                const row = rowOf(commit, problems, edits);
+                const isOpen = openSha === commit.sha;
                 const isSelected = selectedShas.has(commit.sha);
+                const survivorSha = survivors.get(commit.sha);
+                const runSize = squashed ? 0 : runMembers(history, survivors, commit.sha).length;
+                const short = commit.sha.slice(0, 7);
                 const author = effectiveAuthor(commit, edits);
-                const authorChanged = edit?.authorName !== undefined || edit?.authorEmail !== undefined;
-                const bodyText = body(value);
-                const bodyLines = bodyText ? bodyText.split('\n').length : 0;
-                // Only a long original body folds away. Judging by the original keeps a
-                // short message from snapping shut while someone types into it.
-                const originalBody = body(original);
-                const foldable = originalBody !== '' && originalBody.split('\n').length > LONG_BODY;
-                // A changed body opens on its own, so an edit nobody has read, like a
-                // suggestion or squash notes, never goes out unseen.
-                const bodyOpen = !foldable || (openBodies[commit.sha] ?? bodyText !== originalBody);
+
+                const tags: RowTag[] = [...row.tags];
+                if (squashed && survivorSha) tags.unshift({ tone: 'acc', label: `folds into ↑ ${survivorSha.slice(0, 7)}` });
+                if (runSize > 0) tags.push({ tone: 'acc', label: `folds ${runSize + 1} commits` });
 
                 return (
-                    <li key={commit.sha}>
+                    <li
+                        key={commit.sha}
+                        className={`group relative grid grid-cols-[22px_28px_minmax(0,1fr)] items-center gap-x-2 rounded-[10px] py-1 pr-3 sm:grid-cols-[22px_28px_minmax(0,1fr)_auto] ${
+                            isOpen
+                                ? 'my-1 items-start bg-panel py-3.5 shadow-float ring-1 ring-acc-line'
+                                : 'hover:bg-panel2/60'
+                        } ${squashed && !isOpen ? 'opacity-60' : ''}`}
+                    >
+                        <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={disabled}
+                            onChange={() => onToggleSelect(commit.sha)}
+                            aria-label={`Select ${short} for bulk edit`}
+                            title="Select for bulk edit (X)"
+                            className={`h-3.5 w-3.5 cursor-pointer justify-self-center rounded border-line2 accent-acc focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 ${
+                                isSelected ? 'sm:opacity-100' : ''
+                            } ${isOpen ? 'mt-3' : ''}`}
+                        />
+                        <span
+                            aria-hidden
+                            className={`relative z-10 flex items-center justify-center justify-self-center rounded-full ${NODE[row.state]} ${
+                                isOpen ? 'mt-3 !border-acc shadow-[0_0_0_4px_var(--acc-soft)]' : ''
+                            } ${isSelected ? 'ring-2 ring-acc ring-offset-2 ring-offset-bg' : ''}`}
+                        />
+
+                        {isOpen ? (
+                            <div className="min-w-0">
+                                <EditCard
+                                    commit={commit}
+                                    edits={edits}
+                                    identities={identities}
+                                    disabled={disabled}
+                                    squashed={squashed}
+                                    squashLabel={
+                                        squashed ? 'Undo squash' : block === 'merge' ? 'Merge' : 'Squash ↑'
+                                    }
+                                    squashReason={block && !squashed ? SQUASH_BLOCKED[block] : undefined}
+                                    squashOff={squashOff}
+                                    survivorSha={survivorSha}
+                                    suggestion={suggesting[commit.sha]}
+                                    diff={diffs[commit.sha]}
+                                    diffOpen={!!openDiffs[commit.sha]}
+                                    onMessage={(message) => onEdit(commit.sha, message)}
+                                    onSuggest={() => suggest(commit.sha)}
+                                    onAccept={() => accept(commit.sha)}
+                                    onDismiss={() => clearSuggesting(commit.sha)}
+                                    onEditDate={(iso) => onEditDate(commit.sha, iso)}
+                                    onEditAuthor={(name, email) => onEditAuthor(commit.sha, name, email)}
+                                    onToggleDiff={() => toggleDiff(commit.sha)}
+                                    onSquash={() => toggleSquash(commit.sha, !squashed)}
+                                    onClose={() => close(commit.sha)}
+                                />
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                ref={(el) => {
+                                    if (el) rowButtons.current.set(commit.sha, el);
+                                    else rowButtons.current.delete(commit.sha);
+                                }}
+                                onClick={() => open(commit.sha, row)}
+                                onFocus={() => setFocusSha(commit.sha)}
+                                aria-expanded={false}
+                                aria-label={`Edit ${short}: ${subject(value)}`}
+                                title={`${author.name}, press Enter to edit`}
+                                className="flex min-h-10 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md text-left"
+                            >
+                                {changed && (
+                                    <span className="max-w-full truncate font-mono text-xs text-bad line-through">
+                                        {subject(original)}
+                                    </span>
+                                )}
+                                <span
+                                    className={`max-w-full truncate font-mono text-sm ${
+                                        row.state === 'clean' ? 'text-mute' : 'text-text'
+                                    } ${squashed ? 'line-through decoration-faint' : ''}`}
+                                >
+                                    {subject(value)}
+                                </span>
+                            </button>
+                        )}
+
                         <div
-                            className={`flex flex-col gap-2 rounded-lg border p-3.5 transition-all ${
-                                squashed
-                                    ? 'border-line/60 bg-panel2/40 opacity-70'
-                                    : changed
-                                    ? 'border-warn/40 bg-warn-soft/[0.02]'
-                                    : 'border-line bg-panel'
+                            className={`col-start-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-0 text-xs text-faint sm:col-start-4 sm:justify-end ${
+                                isOpen ? 'mt-3' : ''
                             }`}
                         >
-                            {/* Metadata Header Row. One line on desktop. On phones the
-                                identity and diff/squash share the top line, and the date
-                                and status pills drop to a second one. */}
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
-                                <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-none">
-                                    {/* Bulk-selection checkbox, separate from squash */}
-                                    <input
-                                        type="checkbox"
-                                        checked={isSelected}
-                                        disabled={disabled}
-                                        onChange={() => onToggleSelect(commit.sha)}
-                                        title="Select for bulk edit"
-                                        className="h-3.5 w-3.5 shrink-0 rounded border-line2 accent-acc cursor-pointer"
-                                    />
-
-                                    {/* Commit SHA with copy action */}
-                                    <button
-                                        type="button"
-                                        onClick={() => copySha(commit.sha)}
-                                        className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-mute hover:text-text px-1.5 py-0.5 rounded hover:bg-panel2 transition-colors cursor-pointer"
-                                        title="Copy full SHA"
+                            {!isOpen &&
+                                tags.map((tag) => (
+                                    <span
+                                        key={tag.label}
+                                        className={`max-w-[16rem] truncate rounded-full px-2 py-0.5 text-[11.5px] ${TAG_TONE[tag.tone]}`}
                                     >
-                                        <span>{commit.sha.slice(0, 7)}</span>
-                                        {copiedSha === commit.sha && (
-                                            <span className="text-[10px] text-acc-txt font-sans">
-                                                copied
-                                            </span>
-                                        )}
-                                    </button>
-
-                                    <span className="text-line2">·</span>
-
-                                    {/* Author, editable in place. A squashed commit takes its
-                                        survivor's author, so its own can't be set. */}
-                                    <AuthorPicker
-                                        identities={identities}
-                                        current={author}
-                                        disabled={disabled || squashed}
-                                        onPick={(who) => onEditAuthor(commit.sha, who.name, who.email)}
-                                        onRevert={
-                                            authorChanged
-                                                ? () =>
-                                                      onEditAuthor(
-                                                          commit.sha,
-                                                          commit.commit.author.name,
-                                                          commit.commit.author.email,
-                                                      )
-                                                : undefined
-                                        }
-                                        revertLabel={`Revert to ${commit.commit.author.name}`}
-                                        trigger={
-                                            <button
-                                                type="button"
-                                                disabled={disabled || squashed}
-                                                title={
-                                                    squashed
-                                                        ? 'Folds into the commit above and takes its author'
-                                                        : authorChanged
-                                                          ? `${author.name} <${author.email}>, was ${commit.commit.author.name} <${commit.commit.author.email}>`
-                                                          : `${author.name} <${author.email}>`
-                                                }
-                                                aria-label={`Author for ${commit.sha.slice(0, 7)}`}
-                                                className={`inline-flex items-center min-w-0 sm:max-w-xs h-6 rounded border px-1.5 font-medium cursor-pointer disabled:cursor-not-allowed ${
-                                                    authorChanged
-                                                        ? 'border-warn/40 text-warn'
-                                                        : 'border-transparent text-text hover:border-line'
-                                                }`}
-                                            >
-                                                <span className="truncate">{author.name}</span>
-                                            </button>
-                                        }
-                                    />
-                                </div>
-
-                                <div className="order-last sm:order-none basis-full sm:basis-auto flex flex-wrap items-center gap-2 min-w-0">
-
-                                    {/* Date, editable in place */}
-                                    <DateTimePicker
-                                        value={toPickerValue(currentDate)}
-                                        disabled={disabled}
-                                        onChange={(next) => {
-                                            const iso = fromPickerValue(next, offsetOf(currentDate));
-                                            if (iso) onEditDate(commit.sha, iso);
-                                        }}
-                                        aria-label={`Author date for ${commit.sha.slice(0, 7)}`}
-                                        className={
-                                            dateChanged
-                                                ? 'border-warn/40 text-warn'
-                                                : 'border-transparent text-faint hover:border-line'
-                                        }
-                                    />
-                                    {dateChanged && (
-                                        <button
-                                            type="button"
-                                            onClick={() => onEditDate(commit.sha, commit.commit.author.date)}
-                                            className="text-[10px] text-faint hover:text-text underline cursor-pointer"
-                                            title="Revert this commit's date"
-                                        >
-                                            revert date
-                                        </button>
-                                    )}
-
-                                    {/* Status pills */}
-                                    {changed && !squashed && (
-                                        <Badge variant="warning" className="text-[10px] font-mono">
-                                            edited
-                                        </Badge>
-                                    )}
-                                    {squashed && survivorSha && (
-                                        <Badge variant="secondary" className="text-[10px] font-mono">
-                                            ↳ folds into ↑ {survivorSha.slice(0, 7)}
-                                        </Badge>
-                                    )}
-                                    {hasRun && (
-                                        <Badge variant="success" className="text-[10px] font-mono">
-                                            folds {runSize + 1} commits
-                                        </Badge>
-                                    )}
-                                </div>
-
-                                {/* Right: Diff preview toggle and Squash checkbox */}
-                                <div className="flex items-center gap-3 shrink-0 ml-auto">
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleDiff(commit.sha)}
-                                        className="inline-flex items-center gap-1 text-[11px] font-mono text-mute hover:text-text transition-colors cursor-pointer"
-                                    >
-                                        <span>diff {diffOpen ? '▴' : '▾'}</span>
-                                    </button>
-
-                                    <label
-                                        title={block && !squashed ? SQUASH_BLOCKED[block] : undefined}
-                                        className={`inline-flex items-center gap-1.5 text-[11px] select-none ${
-                                            squashOff
-                                                ? 'text-faint/60 cursor-not-allowed'
-                                                : 'text-mute hover:text-text cursor-pointer'
-                                        }`}
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            checked={squashed}
-                                            disabled={squashOff}
-                                            onChange={(e) => toggleSquash(commit.sha, e.target.checked)}
-                                            className="h-3.5 w-3.5 rounded border-line2 accent-acc"
-                                        />
-                                        <span>{block === 'merge' ? 'merge' : 'squash'}</span>
-                                    </label>
-                                </div>
-                            </div>
-
-                            {/* Commit Message Editor */}
-                            {!squashed && (
-                                <div className="flex items-start gap-2">
-                                    <div className="flex-1 min-w-0 flex flex-col gap-1">
-                                        {/* Collapsed rows edit the subject alone; the body opens
-                                            on demand and grows to fit, so nothing scrolls. */}
-                                        {bodyOpen ? (
-                                            <AutoTextarea
-                                                value={value}
-                                                disabled={disabled}
-                                                onChange={(e) => onEdit(commit.sha, e.target.value)}
-                                                aria-label={`Message for ${commit.sha.slice(0, 7)}`}
-                                                className={`font-mono text-xs leading-normal ${
-                                                    changed
-                                                        ? 'border-warn/40 bg-warn-soft/[0.05]'
-                                                        : 'border-transparent bg-panel2/50 hover:bg-panel2'
-                                                }`}
-                                            />
-                                        ) : (
-                                            <Input
-                                                value={subject(value)}
-                                                disabled={disabled}
-                                                onChange={(e) => onEdit(commit.sha, withSubject(value, e.target.value))}
-                                                aria-label={`Subject for ${commit.sha.slice(0, 7)}`}
-                                                className={`h-8 font-mono text-xs ${
-                                                    changed
-                                                        ? 'border-warn/40 bg-warn-soft/[0.05]'
-                                                        : 'border-transparent bg-panel2/50 hover:bg-panel2'
-                                                }`}
-                                            />
-                                        )}
-
-                                        {(foldable || subject(value) !== subject(original)) && (
-                                            <div className="flex items-center gap-3 px-1 text-[11px] font-mono text-faint">
-                                                {foldable && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setOpenBodies((prev) => ({ ...prev, [commit.sha]: !bodyOpen }))}
-                                                        aria-expanded={bodyOpen}
-                                                        className="shrink-0 whitespace-nowrap hover:text-text cursor-pointer"
-                                                    >
-                                                        {bodyOpen
-                                                            ? 'collapse ▴'
-                                                            : `+${bodyLines} ${bodyLines === 1 ? 'line' : 'lines'} ▾`}
-                                                    </button>
-                                                )}
-                                                {subject(value) !== subject(original) && (
-                                                    <span className="truncate select-none">was: {subject(original)}</span>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        disabled={disabled || state === 'loading'}
-                                        onClick={() => suggest(commit.sha)}
-                                        isLoading={state === 'loading'}
-                                        className="h-8 shrink-0 text-xs gap-1 cursor-pointer"
-                                        title="Suggest conventional commit message from diff"
-                                    >
-                                        <span>Suggest</span>
-                                    </Button>
-                                </div>
-                            )}
-
-                            {squashed && (
-                                <p className="text-xs text-faint font-mono truncate pl-2">
-                                    {subject(original)}
-                                </p>
-                            )}
-
-                            {/* A suggestion that arrived after the user started typing */}
-                            {state && state !== 'loading' && 'offer' in state && (
-                                <div className="text-xs flex flex-wrap items-center gap-1.5 pl-1 text-mute">
-                                    <span>
-                                        Suggestion:{' '}
-                                        <span className="font-mono text-text">
-                                            {subject(state.offer)}
-                                        </span>
+                                        {tag.label}
                                     </span>
-                                    <button
-                                        type="button"
-                                        disabled={disabled}
-                                        onClick={() => {
-                                            onEdit(commit.sha, state.offer);
-                                            clearSuggesting(commit.sha);
-                                        }}
-                                        className="underline font-medium hover:text-text cursor-pointer disabled:opacity-50"
-                                    >
-                                        Use it
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => clearSuggesting(commit.sha)}
-                                        className="underline hover:text-text cursor-pointer"
-                                    >
-                                        Dismiss
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* Error state */}
-                            {state && state !== 'loading' && 'error' in state && (
-                                <div className="text-xs text-bad flex items-center gap-1.5 pl-1">
-                                    <span>Failed to generate suggestion: {state.error}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => suggest(commit.sha)}
-                                        className="underline font-medium hover:text-bad cursor-pointer"
-                                    >
-                                        Retry
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* Diff Dropdown Area */}
-                            {diffOpen && (
-                                <div className="mt-2 border-t border-line pt-3">
-                                    {diff === 'loading' ? (
-                                        <p className="text-xs font-mono text-faint py-2 animate-pulse">
-                                            [ loading patch diff... ]
-                                        </p>
-                                    ) : diff && 'error' in diff ? (
-                                        <p className="text-xs text-bad">Could not load the diff: {diff.error}</p>
-                                    ) : diff && 'patch' in diff ? (
-                                        <div className="flex flex-col gap-2">
-                                            <div className="flex items-center justify-between text-[11px] font-mono text-mute">
-                                                <span>{diff.patch.filenames.length} files modified</span>
-                                            </div>
-                                            <pre className="p-3 rounded bg-panel text-mute font-mono text-[11px] overflow-x-auto max-h-60 leading-relaxed border border-line">
-                                                {diff.patch.patch || 'Binary or empty commit patch.'}
-                                            </pre>
-                                        </div>
-                                    ) : null}
-                                </div>
-                            )}
+                                ))}
+                            <button
+                                type="button"
+                                onClick={() => copySha(commit.sha)}
+                                title="Copy full SHA"
+                                aria-label={`Copy full SHA ${short}`}
+                                className="cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text"
+                            >
+                                {copiedSha === commit.sha ? (
+                                    <span className="font-sans text-acc-txt">copied</span>
+                                ) : (
+                                    short
+                                )}
+                            </button>
                         </div>
                     </li>
                 );
