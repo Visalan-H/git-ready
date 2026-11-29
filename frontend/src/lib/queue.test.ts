@@ -48,6 +48,11 @@ test('a message edit fixes a message problem, an author edit fixes an email prob
     expect(list.find((p) => p.id === 'unlinked-email')?.fixed).toBe(1);
 });
 
+test('a name-only edit leaves a wrong email open', () => {
+    const list = problemsOf(audit, { a: { authorName: 'Me Again' } });
+    expect(list.find((p) => p.id === 'unlinked-email')?.fixed).toBe(0);
+});
+
 test('an edit that keeps the AI trailer does not fix it', () => {
     const kept = { b: { message: 'feat: renamed\n\nCo-authored-by: Claude <noreply@anthropic.com>' } };
     expect(problemsOf(audit, kept).find((p) => p.id === AI_PROBLEM)?.fixed).toBe(0);

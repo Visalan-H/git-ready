@@ -37,6 +37,7 @@ function isFixed(id: string, commit: Commit | undefined, edits: Edits): boolean 
         const line = subject(edit.message).trim();
         return !isVague(line) && !(id === 'web-editor-default' && isWebEditorDefault(line));
     }
+    if (id === 'unlinked-email') return edit.authorEmail !== undefined;
     return edit.authorName !== undefined || edit.authorEmail !== undefined;
 }
 
