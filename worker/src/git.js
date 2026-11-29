@@ -305,6 +305,22 @@ function parseCommits(stdout) {
         });
 }
 
+// The website only sees UTC dates from GitHub, so an edit arrives as "...Z". Writing
+// that as-is would silently move the commit out of its own timezone. An explicit
+// offset in the edit is taken as given.
+function inOriginalOffset(date, original) {
+    if (!/Z$/i.test(date)) return date;
+
+    const match = /([+-])(\d{2}):(\d{2})$/.exec(original ?? '');
+    const instant = Date.parse(date);
+    if (!match || Number.isNaN(instant)) return date;
+
+    const minutes = (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3]));
+    const local = new Date(instant + minutes * 60000).toISOString().slice(0, 19);
+
+    return `${local}${match[1]}${match[2]}:${match[3]}`;
+}
+
 /**
  * The commits that have to be rebuilt, oldest first, read from the clone itself.
  *
@@ -467,11 +483,16 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
                 env: {
                     GIT_AUTHOR_NAME: edit?.authorName ?? author.name,
                     GIT_AUTHOR_EMAIL: edit?.authorEmail ?? author.email,
-                    GIT_AUTHOR_DATE: edit?.authorDate ?? author.date,
+                    GIT_AUTHOR_DATE: edit?.authorDate
+                        ? inOriginalOffset(edit.authorDate, author.date)
+                        : author.date,
                     GIT_COMMITTER_NAME: committer.name,
                     GIT_COMMITTER_EMAIL: committer.email,
-                    GIT_COMMITTER_DATE:
-                        edit?.committerDate ?? edit?.authorDate ?? committer.date,
+                    GIT_COMMITTER_DATE: edit?.committerDate
+                        ? inOriginalOffset(edit.committerDate, committer.date)
+                        : edit?.authorDate
+                          ? inOriginalOffset(edit.authorDate, author.date)
+                          : committer.date,
                 },
             },
         );
@@ -503,11 +524,11 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
  * The explicit <ref>:<expect> lease form is required: a freshly created clone has no
  * meaningful remote-tracking state for the bare --force-with-lease to rely on.
  */
-async function applyRewrite({ dir, token, branch, oldHead, newHead }) {
+async function applyRewrite({ dir, token, branch, oldHead, newHead, kind = 'push' }) {
     check(SHA, oldHead, 'old head');
     check(SHA, newHead, 'new head');
 
-    const backupRef = `refs/backup/${branch}-${Date.now()}`;
+    const backupRef = `refs/backup/${branch}${kind === 'restore' ? '-restore' : ''}-${Date.now()}`;
 
     await run(
         [
@@ -642,7 +663,7 @@ async function sweepArtifacts() {
  * trip against a repository this box may never have cloned. That is the whole reason
  * listing is separate from restoring.
  *
- * @returns [{ ref, sha, branch, createdAt }] where createdAt is the ms timestamp
+ * @returns [{ ref, sha, branch, createdAt, kind }] where createdAt is the ms timestamp
  *          applyRewrite stamped into the ref name.
  */
 async function listBackups({ token, owner, repo, remote }) {
@@ -660,20 +681,26 @@ async function listBackups({ token, owner, repo, remote }) {
         .filter(Boolean)
         .map((line) => {
             const [sha, ref] = line.split(/\s+/);
-            // applyRewrite names these `refs/backup/<branch>-<ms>`, and a branch may
-            // itself contain dashes and slashes, so the timestamp is the last
-            // segment and the branch is everything before it.
+            // applyRewrite names these `refs/backup/<branch>-<ms>`, or
+            // `<branch>-restore-<ms>` for a restore. A branch may itself contain dashes
+            // and slashes, so the timestamp is the last segment and the branch is
+            // everything before it.
             const cut = ref.lastIndexOf('-');
             const createdAt = Number(ref.slice(cut + 1));
+            const named = ref.slice('refs/backup/'.length, cut);
+            const kind = named.endsWith('-restore') ? 'restore' : 'push';
 
             return {
                 ref,
                 sha,
-                branch: ref.slice('refs/backup/'.length, cut),
+                branch: kind === 'restore' ? named.slice(0, -'-restore'.length) : named,
                 createdAt: Number.isFinite(createdAt) ? createdAt : null,
+                kind,
             };
         })
         .filter((backup) => SHA.test(backup.sha) && BACKUP_REF.test(backup.ref))
+        // A clock-skewed or forged ref would sort above every real restore point.
+        .filter((backup) => backup.createdAt === null || backup.createdAt <= Date.now() + 5 * 60 * 1000)
         .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
