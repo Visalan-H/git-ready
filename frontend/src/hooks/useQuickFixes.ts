@@ -8,6 +8,8 @@ export interface MessagePatch {
     message: string;
 }
 
+export const SUGGESTIONS_OFF = 'Suggestions are turned off on this server.';
+
 const MESSAGE_FINDINGS = ['vague-message', 'web-editor-default'];
 
 /**
@@ -91,9 +93,11 @@ export function useQuickFixes({
                     }
                 } catch (err) {
                     reason = apiError(err);
-                    // Over the rate limit, every remaining request would be refused
-                    // too, so stop here and count the rest as not rewritten.
-                    if ((err as { response?: { status?: number } }).response?.status === 429) {
+                    // Over the rate limit, or with suggestions turned off, every remaining
+                    // request would be refused too, so stop here and count the rest as not rewritten.
+                    const status = (err as { response?: { status?: number } }).response?.status;
+                    if (status === 503) reason = SUGGESTIONS_OFF;
+                    if (status === 429 || status === 503) {
                         failed += messageTargets.length - messageTargets.indexOf(commit);
                         break;
                     }
