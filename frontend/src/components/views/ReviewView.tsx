@@ -55,7 +55,7 @@ function Fact({
     );
 }
 
-export function BranchDiagram({ branch }: { branch: string | null }) {
+function BranchDiagram({ branch }: { branch: string | null }) {
     return (
         <div className="rounded-[10px] border border-line bg-panel2 p-4">
             <svg
@@ -155,7 +155,7 @@ export function ReviewView({
                     variant="danger"
                     disabled={none}
                     onConfirm={onPush}
-                    className="mt-2 h-[52px] w-full rounded-[10px] border-0 bg-bad text-[15px] text-white hover:bg-bad"
+                    className="mt-2 h-[52px] w-full rounded-[10px] border-0 bg-bad text-[15px] text-white hover:bg-bad dark:bg-[#c93a31] dark:hover:bg-[#c93a31]"
                 />
                 <div className="flex items-center justify-between text-[12.5px] text-faint">
                     <span>Hold for 1 second</span>
