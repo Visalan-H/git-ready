@@ -14,7 +14,7 @@ function client() {
 // Decrypts here so the plain token never reaches a controller.
 async function dispatchRewrite(
     storedToken,
-    { owner, repo, branch, sizeKb, edits, output, refreshContributors },
+    { owner, repo, branch, sizeKb, edits, output, refreshContributors, userId },
 ) {
     const { data } = await client().post('/jobs', {
         owner,
@@ -24,6 +24,7 @@ async function dispatchRewrite(
         edits,
         output,
         refreshContributors,
+        userId: String(userId),
         token: decrypt(storedToken),
     });
 
@@ -41,13 +42,14 @@ async function listBackups(storedToken, { owner, repo }) {
     return data.backups;
 }
 
-async function dispatchRestore(storedToken, { owner, repo, branch, sizeKb, backupRef }) {
+async function dispatchRestore(storedToken, { owner, repo, branch, sizeKb, backupRef, userId }) {
     const { data } = await client().post('/restores', {
         owner,
         repo,
         branch,
         sizeKb,
         backupRef,
+        userId: String(userId),
         token: decrypt(storedToken),
     });
 

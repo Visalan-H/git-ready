@@ -2,7 +2,7 @@
 // so every way it can go wrong has to end in a known state the browser can explain.
 
 const { test, expect } = require('bun:test');
-const { refreshContributors } = require('../src/contributors');
+const { refreshContributors, restorePendingRenames } = require('../src/contributors');
 
 // A fake GitHub that answers each rename with the next status in `statuses`.
 function github(...statuses) {
@@ -47,7 +47,7 @@ test('a user without admin rights gets forbidden and the branch is never touched
     expect(gh.calls).toHaveLength(1);
 });
 
-test.each([[404], [422], [new Error('network down')]])(
+test.each([[404], [422]])(
     'a first rename that fails with %p leaves the branch alone',
     async (outcome) => {
         const gh = github(outcome);
@@ -56,6 +56,42 @@ test.each([[404], [422], [new Error('network down')]])(
         expect(gh.calls).toHaveLength(1);
     },
 );
+
+test('a first rename that throws but never landed reports failed', async () => {
+    const gh = github(new Error('network down'), 404);
+
+    expect(await refreshContributors({ ...base, request: gh.request })).toEqual({ status: 'failed' });
+});
+
+test('a first rename that throws but landed is renamed back', async () => {
+    const gh = github(new Error('timeout'), 201);
+
+    expect(await refreshContributors({ ...base, request: gh.request })).toEqual({ status: 'refreshed' });
+    expect(gh.calls[1].body.new_name).toBe('main');
+});
+
+test('a shutdown during the settle pause renames the branch back', async () => {
+    const gh = github(201, 201);
+    let release;
+    const hold = new Promise((resolve) => (release = resolve));
+
+    const refresh = refreshContributors({ ...base, request: gh.request, wait: () => hold });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await restorePendingRenames();
+
+    expect(gh.calls).toHaveLength(2);
+    expect(gh.calls[1].url).toBe(
+        'https://api.github.com/repos/octo/site/branches/gitready-refresh-123/rename',
+    );
+    expect(gh.calls[1].body.new_name).toBe('main');
+
+    release();
+    await refresh;
+});
+
+test('a shutdown with nothing pending does nothing', async () => {
+    await restorePendingRenames();
+});
 
 test('the rename back retries while GitHub finishes the first rename', async () => {
     const waits = [];

@@ -153,7 +153,7 @@ export function RestorePanel({
 
             {!repo.private && (
                 <p className="max-w-[900px] rounded-lg border border-line bg-panel2 p-3 text-[13px] text-mute">
-                    This repo is public, so anyone can read its backups. Delete them once you are happy with the push.
+                    This repo is public, so anyone can read its backups. Deleting one removes it from the branch list, but GitHub may keep the old commits reachable by link for a while. GitHub Support can clear them for good.
                 </p>
             )}
 
@@ -325,7 +325,7 @@ export function RestorePanel({
             >
                 <div className="flex flex-col gap-4">
                     <p className="text-sm text-mute">
-                        This cannot be undone. You will no longer be able to restore the history it holds.
+                        This cannot be undone, and you can no longer restore this history. GitHub may keep the old commits reachable by link for a while.
                     </p>
                     {deleteError && <p className="text-sm text-bad">{deleteError}</p>}
                     <div className="flex items-center justify-end gap-2">

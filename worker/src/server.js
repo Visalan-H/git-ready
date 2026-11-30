@@ -5,7 +5,7 @@ loadEnv();
 
 const crypto = require('crypto');
 const path = require('path');
-const { existsSync } = require('fs');
+const { existsSync, createReadStream } = require('fs');
 const express = require('express');
 const cors = require('cors');
 const { z } = require('zod');
@@ -14,17 +14,33 @@ const {
     assertGitAvailable,
     sweepWorkRoot,
     sweepArtifacts,
+    openZipEntry,
     validateTarget,
     overSizeBudget,
     listBackups,
     BusyError,
+    MAX_CONCURRENT_JOBS,
 } = require('./git');
 const jobs = require('./jobs');
 const { runRewrite, runRestore } = require('./run');
+const { restorePendingRenames } = require('./contributors');
 
 const app = express();
+
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    next();
+});
 const PORT = process.env.PORT || 8080;
 const HEARTBEAT_MS = 25 * 1000;
+// Read per request so a test can change it.
+const maxQueuedJobs = () => Number(process.env.GIT_MAX_QUEUED_JOBS || 6);
+
+// Jobs running or queued, and the users who own them. Tests swap the drivers.
+const drivers = { rewrite: runRewrite, restore: runRestore };
+const busyUsers = new Set();
+let inFlight = 0;
 
 // Mounted per route after the secret check, so an anonymous caller cannot make the
 // worker parse a 2 MB body.
@@ -73,6 +89,8 @@ const target = {
     branch: z.string(),
     sizeKb: z.number().nonnegative(),
     token: z.string().min(1),
+    // GitHub's numeric id. Absent from older backends, which skip the per-user limit.
+    userId: z.string().regex(/^\d{1,20}$/).optional(),
 };
 
 // git.js checks again. Checking here turns a bad target into a 400 before a job id.
@@ -110,17 +128,34 @@ const restoreSpec = z
     })
     .superRefine(checkTarget);
 
+function busy(res, retryAfter) {
+    res.set('Retry-After', retryAfter);
+    return res.status(503).json({ error: 'Busy, try again in a few seconds' });
+}
+
 function accept(spec, driver, res) {
     // Not a 400: the payload is fine, the repo is too big. The API shows this message.
     const tooLarge = overSizeBudget(spec.sizeKb);
 
     if (tooLarge) return res.status(413).json({ error: tooLarge });
 
+    if (spec.userId && busyUsers.has(spec.userId)) {
+        return res.status(429).json({ error: 'You already have a job running. Wait for it to finish.' });
+    }
+
+    if (inFlight - MAX_CONCURRENT_JOBS >= maxQueuedJobs()) return busy(res, '30');
+
     const job = jobs.create();
 
+    inFlight++;
+    if (spec.userId) busyUsers.add(spec.userId);
+
     // Not awaited: the response carries a job id, progress goes out over the event
-    // stream, and the drivers never reject.
-    driver(job, spec);
+    // stream, and the drivers never reject. The finally frees the slots however it ends.
+    Promise.resolve(drivers[driver](job, spec)).finally(() => {
+        inFlight--;
+        if (spec.userId) busyUsers.delete(spec.userId);
+    });
 
     res.status(202).json({ jobId: job.id, jobToken: job.token });
 }
@@ -142,7 +177,7 @@ app.post('/jobs', requireSharedSecret, json, (req, res) => {
 
     if (!parsed.success) return badRequest(res, parsed.error);
 
-    accept(parsed.data, runRewrite, res);
+    accept(parsed.data, 'rewrite', res);
 });
 
 // Listing needs no clone and no disk, so it answers inline rather than as a job.
@@ -157,8 +192,7 @@ app.post('/backups', requireSharedSecret, json, async (req, res) => {
         res.json({ backups: await listBackups(parsed.data) });
     } catch (err) {
         if (err instanceof BusyError) {
-            res.set('Retry-After', '5');
-            return res.status(503).json({ error: 'Busy, try again in a few seconds' });
+            return busy(res, '5');
         }
 
         console.error('Failed to list restore points:', err.message);
@@ -172,7 +206,7 @@ app.post('/restores', requireSharedSecret, json, (req, res) => {
 
     if (!parsed.success) return badRequest(res, parsed.error);
 
-    accept(parsed.data, runRestore, res);
+    accept(parsed.data, 'restore', res);
 });
 
 app.get('/jobs/:id', requireSharedSecret, (req, res) => {
@@ -234,7 +268,7 @@ const EXPIRED_PAGE = `<!doctype html>
 // The browser fetches a finished download here, with the same query token and CORS
 // as the event stream. A wrong token is a 404. A swept job is gone, so a browser
 // navigation gets a readable 410 and an API call keeps the JSON 404.
-app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
+app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), async (req, res) => {
     const job = jobs.get(req.params.id);
 
     // An unknown id and a wrong token answer alike, so a guess learns nothing.
@@ -246,14 +280,31 @@ app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, 
     }
 
     const format = req.query.format === 'bundle' ? 'bundle' : 'zip';
-    const name = format === 'bundle' ? 'rewritten.bundle' : 'rewritten.zip';
-    const file = job.artifactDir && path.join(job.artifactDir, name);
+    const zip = job.artifactDir && path.join(job.artifactDir, 'rewritten.zip');
 
-    if (!file || !existsSync(file)) {
+    if (!zip || !existsSync(zip)) {
         return res.status(404).json({ error: 'No artifact for this job' });
     }
 
-    res.download(file, name);
+    if (format === 'zip') return res.download(zip, 'rewritten.zip');
+
+    // Only the zip is kept on disk, so the bundle streams out of it.
+    try {
+        const entry = await openZipEntry(zip, 'rewritten.bundle');
+
+        if (!entry) return res.status(404).json({ error: 'No artifact for this job' });
+
+        res.set({
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': entry.size,
+            'Content-Disposition': 'attachment; filename="rewritten.bundle"',
+        });
+        createReadStream(zip, { start: entry.start, end: entry.end })
+            .on('error', () => res.destroy())
+            .pipe(res);
+    } catch {
+        res.status(404).json({ error: 'No artifact for this job' });
+    }
 });
 
 // Express's default handler sends a stack trace with paths and versions.
@@ -286,10 +337,15 @@ async function start() {
 // A direct run must export nothing: newer Bun passes an entry file's exported object
 // to Bun.serve, which throws on { app } and kills the worker at boot.
 if (require.main === module) {
+    // A refresh mid-flight has renamed a default branch away. Put it back before exiting.
+    for (const signal of ['SIGTERM', 'SIGINT']) {
+        process.once(signal, () => restorePendingRenames().finally(() => process.exit(0)));
+    }
+
     start().catch((err) => {
         console.error('Startup failed:', err.message);
         process.exit(1);
     });
 } else {
-    module.exports = { app };
+    module.exports = { app, drivers };
 }

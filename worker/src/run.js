@@ -1,5 +1,5 @@
-const { withRepo, isLeaseRejection, removeArtifacts, GitError } = require('./git');
-const { publish, finish, ARTIFACT_RETENTION_MS } = require('./jobs');
+const { withRepo, isLeaseRejection, removeArtifacts, GitError, UserError } = require('./git');
+const { publish, finish, enforceArtifactBudget, ARTIFACT_RETENTION_MS } = require('./jobs');
 const { refreshContributors } = require('./contributors');
 
 const progress = (job) => (phase) => publish(job, 'progress', { phase });
@@ -36,7 +36,11 @@ async function runRewrite(job, spec) {
                 if (download) {
                     publish(job, 'progress', { phase: 'packaging' });
 
-                    const artifacts = await packageBranch({ newHead, jobId: job.id });
+                    const artifacts = await packageBranch({
+                        newHead,
+                        jobId: job.id,
+                        makeRoom: enforceArtifactBudget,
+                    });
                     return { output: 'download', rewritten: commits.length, dir: artifacts.dir };
                 }
 
@@ -128,6 +132,8 @@ function lastPhase(job) {
 
 // The client sees this text, so it never carries git output or server paths.
 function friendlyMessage(err, phase) {
+    if (err instanceof UserError) return err.message;
+
     const git = err instanceof GitError;
 
     if (git && /authentication failed|could not read username|invalid credentials|bad credentials|requested url returned error: 40[13]/i.test(err.stderr)) {

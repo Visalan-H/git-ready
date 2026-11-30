@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 // p-limit is ESM-only, so require() puts the function on .default.
 const pLimit = require('p-limit').default;
 
@@ -19,6 +20,12 @@ const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
 const MAX_CONCURRENT_LISTS = Number(process.env.GIT_MAX_CONCURRENT_LISTS || 3);
 const MAX_QUEUED_LISTS = Number(process.env.GIT_MAX_QUEUED_LISTS || 6);
 const LIST_TIMEOUT_MS = Number(process.env.GIT_LIST_TIMEOUT_MS || 30 * 1000);
+// Read at call time so a test can lower them.
+const maxCommits = () => Number(process.env.GIT_MAX_COMMITS || 20000);
+const maxOutputBytes = () => Number(process.env.GIT_MAX_OUTPUT_BYTES || 64 * 1024 * 1024);
+const jobDeadlineMs = () => Number(process.env.GIT_JOB_DEADLINE_MS || 15 * 60 * 1000);
+// Carries the running job's abort signal to every git call it makes.
+const jobScope = new AsyncLocalStorage();
 
 const SHA = /^[0-9a-f]{40}$/;
 // A leading dot is legal on GitHub, as in ".github". "." and ".." are path steps.
@@ -34,6 +41,14 @@ class GitError extends Error {
         this.subcommand = subcommand;
         this.exitCode = code;
         this.stderr = stderr;
+    }
+}
+
+// A failure whose message is safe to show the user as is.
+class UserError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'UserError';
     }
 }
 
@@ -92,34 +107,57 @@ function gitEnv(token) {
     return env;
 }
 
-function run(args, { cwd, token, input, env, timeoutMs = TIMEOUT_MS } = {}) {
+function run(args, { cwd, token, input, env, timeoutMs = TIMEOUT_MS, maxBytes = maxOutputBytes() } = {}) {
+    const signal = jobScope.getStore()?.signal;
+
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(new GitError(args[0], -1, 'job deadline reached'));
+
         const child = spawn('git', args, {
             cwd,
             env: { ...gitEnv(token), ...env },
             timeout: timeoutMs,
         });
 
-        let stdout = '';
+        const chunks = [];
+        let total = 0;
         let stderr = '';
+        let failure = null;
+
+        const stop = (reason) => {
+            failure ??= reason;
+            child.kill('SIGKILL');
+        };
+        const onAbort = () => stop('job deadline reached');
+
+        signal?.addEventListener('abort', onAbort, { once: true });
 
         child.stdout.on('data', (chunk) => {
-            stdout += chunk;
+            total += chunk.length;
+            if (total > maxBytes) return stop(`output over ${maxBytes} bytes`);
+            chunks.push(chunk);
         });
         child.stderr.on('data', (chunk) => {
-            stderr += chunk;
+            if (stderr.length < 64 * 1024) stderr += chunk;
         });
 
-        child.on('error', (err) => reject(new GitError(args[0], -1, err.message)));
-        child.on('close', (code, signal) => {
+        child.on('error', (err) => {
+            signal?.removeEventListener('abort', onAbort);
+            reject(new GitError(args[0], -1, err.message));
+        });
+        child.on('close', (code, killSignal) => {
+            signal?.removeEventListener('abort', onAbort);
+
             // Never put args or env in an error. Both can carry the token.
-            if (signal) {
+            if (failure) return reject(new GitError(args[0], -1, failure));
+            if (killSignal) {
                 return reject(
-                    new GitError(args[0], -1, `timed out after ${timeoutMs}ms (${signal})`),
+                    new GitError(args[0], -1, `timed out after ${timeoutMs}ms (${killSignal})`),
                 );
             }
             if (code !== 0) return reject(new GitError(args[0], code, stderr));
-            resolve(stdout);
+            // Decoded once, so a multi-byte character split across chunks stays whole.
+            resolve(Buffer.concat(chunks).toString('utf8'));
         });
 
         // git can exit before it reads stdin. The EPIPE that follows would crash the
@@ -189,7 +227,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
 
     const tooLarge = overSizeBudget(sizeKb);
 
-    if (tooLarge) throw new Error(tooLarge);
+    if (tooLarge) throw new UserError(tooLarge);
 
     // Report the wait, or it looks like a hung clone.
     if (limit.activeCount + limit.pendingCount >= limit.concurrency) onPhase?.('queued');
@@ -197,8 +235,34 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
     return limit(async () => {
         onPhase?.('cloning');
         const dir = path.join(WORK_ROOT, crypto.randomUUID());
+        const controller = new AbortController();
+        let timer;
+        // Rejects when the whole job outlives its deadline. The abort kills any git
+        // child, and the finally below still removes the clone.
+        const deadline = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                controller.abort();
+                reject(
+                    new UserError(
+                        'This job took too long and was stopped. If it was pushing, check the branch on GitHub before trying again.',
+                    ),
+                );
+            }, jobDeadlineMs());
+        });
+        deadline.catch(() => {});
 
         try {
+            return await Promise.race([deadline, jobScope.run(controller, job)]);
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+            // Log, never throw: a throw here would hide the job's own error.
+            await fs.rm(dir, { recursive: true, force: true }).catch((err) => {
+                console.error('Failed to remove temp clone:', err.message);
+            });
+        }
+
+        async function job() {
             await fs.mkdir(WORK_ROOT, { recursive: true });
             await run(
                 [
@@ -215,6 +279,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
                 ],
                 { token },
             );
+            await assertCloneSize(dir);
 
             return await fn({
                 dir,
@@ -223,11 +288,6 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
                 rewriteCommits: (options) => rewriteCommits({ dir, ...options }),
                 applyRewrite: (options) => applyRewrite({ dir, token, branch, ...options }),
                 packageBranch: (options) => packageBranch({ dir, branch, ...options }),
-            });
-        } finally {
-            // Log, never throw: a throw here would hide the job's own error.
-            await fs.rm(dir, { recursive: true, force: true }).catch((err) => {
-                console.error('Failed to remove temp clone:', err.message);
             });
         }
     });
@@ -277,12 +337,71 @@ function inOriginalOffset(date, original) {
     return `${local}${match[1]}${match[2]}:${match[3]}`;
 }
 
+// An identity field lands inside a header line, so a newline or angle bracket would
+// forge a header or a second identity.
+function assertIdentity(value, label, { allowEmpty = false } = {}) {
+    if (typeof value !== 'string' || /[\n\r\0<>]/.test(value) || (!allowEmpty && !value.length)) {
+        throw new Error(`Invalid ${label} for a rewritten commit`);
+    }
+    return value;
+}
+
+// "2020-01-02T03:04:05+05:30" to "1577919845 +0530". A date without an offset is UTC.
+function toGitDate(date) {
+    const match =
+        /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?$/i.exec(
+            String(date).trim(),
+        );
+    let instant;
+    let sign = '+';
+    let hh = '00';
+    let mm = '00';
+
+    if (match) {
+        if (match[4]) [, , , , sign, hh, mm] = match;
+        instant = Date.parse(`${match[1]}T${match[2]}${sign}${hh}:${mm}`);
+    } else {
+        instant = Date.parse(date);
+    }
+
+    if (Number.isNaN(instant)) throw new Error(`Invalid date for a rewritten commit: ${date}`);
+
+    return `${Math.floor(instant / 1000)} ${sign}${hh}${mm}`;
+}
+
+function buildCommitObject({ tree, parents, author, committer, message }) {
+    assertIdentity(author.name, 'author name');
+    assertIdentity(author.email, 'author email', { allowEmpty: true });
+    assertIdentity(committer.name, 'committer name');
+    assertIdentity(committer.email, 'committer email', { allowEmpty: true });
+    if (typeof message !== 'string' || message.includes('\0')) {
+        throw new Error('Invalid message for a rewritten commit');
+    }
+
+    return [
+        `tree ${tree}`,
+        ...parents.map((sha) => `parent ${sha}`),
+        `author ${author.name} <${author.email}> ${toGitDate(author.date)}`,
+        `committer ${committer.name} <${committer.email}> ${toGitDate(committer.date)}`,
+        '',
+        message,
+    ].join('\n');
+}
+
 // Returns the oldest edited commit and everything after it, oldest first. Every
 // descendant of a rewritten commit gets a new SHA, edited or not. `head` is the tip
 // the push leases against.
 async function readCommits({ dir, branch, editShas }) {
     // --topo-order puts every parent before its children. The default date order can
     // list a parent after its child on a branch with merges.
+    const count = Number((await run(['rev-list', '--count', branch], { cwd: dir })).trim());
+
+    if (count > maxCommits()) {
+        throw new UserError(
+            `This branch has more than ${maxCommits().toLocaleString('en-US')} commits, which is more than GitReady can rewrite.`,
+        );
+    }
+
     const all = (await run(['rev-list', '--topo-order', '--reverse', branch], { cwd: dir }))
         .trim()
         .split('\n');
@@ -385,28 +504,32 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
             date: commit.commit.committer.date,
         };
 
-        const stdout = await run(
-            ['commit-tree', tree, ...parents.flatMap((sha) => ['-p', sha])],
-            {
-                cwd: dir,
-                // stdin avoids quoting and argv length limits for user text.
-                input: edit?.message ?? commit.commit.message,
-                env: {
-                    GIT_AUTHOR_NAME: edit?.authorName ?? author.name,
-                    GIT_AUTHOR_EMAIL: edit?.authorEmail ?? author.email,
-                    GIT_AUTHOR_DATE: edit?.authorDate
-                        ? inOriginalOffset(edit.authorDate, author.date)
-                        : author.date,
-                    GIT_COMMITTER_NAME: committer.name,
-                    GIT_COMMITTER_EMAIL: committer.email,
-                    GIT_COMMITTER_DATE: edit?.committerDate
-                        ? inOriginalOffset(edit.committerDate, committer.date)
-                        : edit?.authorDate
-                          ? inOriginalOffset(edit.authorDate, author.date)
-                          : committer.date,
-                },
+        const authorDate = edit?.authorDate
+            ? inOriginalOffset(edit.authorDate, author.date)
+            : author.date;
+        const committerDate = edit?.committerDate
+            ? inOriginalOffset(edit.committerDate, committer.date)
+            : edit?.authorDate
+              ? authorDate
+              : committer.date;
+
+        // Written as raw text, because commit-tree strips "crud" like a trailing "."
+        // from names and would change authors the user never edited.
+        const raw = buildCommitObject({
+            tree,
+            parents,
+            author: {
+                name: edit?.authorName ?? author.name,
+                email: edit?.authorEmail ?? author.email,
+                date: authorDate,
             },
-        );
+            committer: { ...committer, date: committerDate },
+            message: edit?.message ?? commit.commit.message,
+        });
+        const stdout = await run(['hash-object', '-t', 'commit', '-w', '--stdin'], {
+            cwd: dir,
+            input: raw,
+        });
 
         const newSha = check(SHA, stdout.trim(), 'rewritten sha');
         map.set(commit.sha, newSha);
@@ -480,22 +603,74 @@ function pushReadme(branch) {
     ].join('\n');
 }
 
+// Takes the job's abort signal like run(), so a job past its deadline stops zipping.
 function zipStored(zipPath, files) {
+    const signal = jobScope.getStore()?.signal;
+
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(new Error('job deadline reached'));
+
         const child = spawn('zip', ['-q', '-0', '-j', zipPath, ...files], {
             stdio: 'ignore',
             timeout: TIMEOUT_MS,
         });
+        const onAbort = () => child.kill('SIGKILL');
 
+        signal?.addEventListener('abort', onAbort, { once: true });
         child.on('error', reject);
-        child.on('close', (code) =>
-            code === 0 ? resolve() : reject(new Error(`zip failed (exit ${code})`)),
-        );
+        child.on('close', (code) => {
+            signal?.removeEventListener('abort', onAbort);
+            code === 0 ? resolve() : reject(new Error(`zip failed (exit ${code})`));
+        });
     });
 }
 
+const DEFAULT_MAX_ARTIFACT_BYTES = 2 * 1024 * 1024 * 1024;
+
+// Read on every call, so a test or an operator change takes effect without a reload.
+function maxArtifactBytes() {
+    const value = Number(process.env.GIT_MAX_ARTIFACT_BYTES);
+    return value > 0 ? value : DEFAULT_MAX_ARTIFACT_BYTES;
+}
+
+// Sums file sizes under a folder. A missing folder is zero bytes.
+async function dirBytes(dir) {
+    let entries;
+
+    try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+        return 0;
+    }
+
+    const sizes = await Promise.all(
+        entries.map(async (entry) => {
+            const full = path.join(dir, entry.name);
+
+            if (entry.isDirectory()) return dirBytes(full);
+            return fs.stat(full).then((stat) => stat.size, () => 0);
+        }),
+    );
+
+    return sizes.reduce((sum, size) => sum + size, 0);
+}
+
+function artifactBytes() {
+    return dirBytes(ARTIFACT_ROOT);
+}
+
+// GitHub's reported size can lag the real one, so measure the clone itself.
+async function assertCloneSize(dir) {
+    const tooLarge = overSizeBudget((await dirBytes(dir)) / 1024);
+
+    if (tooLarge) throw new UserError(tooLarge);
+}
+
 // Writes a bundle of the rewritten branch, zipped with push steps and sign.sh.
-async function packageBranch({ dir, branch, newHead, jobId }) {
+// Only the zip stays on disk. The bundle is stored uncompressed inside it, and
+// openZipEntry serves the standalone .bundle download from there.
+// `makeRoom(bytes)` evicts old downloads until `bytes` fit in the total budget.
+async function packageBranch({ dir, branch, newHead, jobId, makeRoom }) {
     check(SHA, newHead, 'new head');
     check(JOB_ID, jobId, 'job id');
 
@@ -509,6 +684,22 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
         const bundlePath = path.join(outDir, 'rewritten.bundle');
         await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
 
+        const bundleBytes = (await fs.stat(bundlePath)).size;
+        const budget = maxArtifactBytes();
+
+        if (bundleBytes > budget) {
+            throw new UserError(
+                `This download is ${Math.round(bundleBytes / 1048576)} MB, over the ` +
+                    `${Math.round(budget / 1048576)} MB limit for a download`,
+            );
+        }
+
+        // The bundle is already on disk, so the zip adds one more copy at the peak.
+        await makeRoom?.(bundleBytes);
+        if ((await artifactBytes()) + bundleBytes > budget) {
+            throw new UserError('GitReady is busy with other downloads. Try again in a few minutes.');
+        }
+
         const readmePath = path.join(outDir, 'README.txt');
         await fs.writeFile(readmePath, pushReadme(branch));
         // Force LF: a Windows checkout can add CRLF, and sh rejects it.
@@ -520,12 +711,52 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
         // memory. -0 skips compression, since a bundle is already compressed.
         const zipPath = path.join(outDir, 'rewritten.zip');
         await zipStored(zipPath, [bundlePath, readmePath, signPath]);
+        await fs.rm(bundlePath, { force: true });
+        // A job past its deadline has already failed, so its files would have no owner.
+        if (jobScope.getStore()?.signal.aborted) throw new Error('job deadline reached');
 
-        return { dir: outDir, bundle: bundlePath, zip: zipPath };
+        return { dir: outDir, zip: zipPath };
     } catch (err) {
         // A failed job gets no cleanup hook, so remove its files here.
         await removeArtifacts(jobId);
         throw err;
+    }
+}
+
+// Finds a stored (uncompressed) entry in a zip and returns where its bytes sit, so
+// the route can stream it without unpacking a second copy to disk.
+async function openZipEntry(zipPath, name) {
+    const handle = await fs.open(zipPath, 'r');
+
+    try {
+        const total = (await handle.stat()).size;
+        const header = Buffer.alloc(30);
+        let pos = 0;
+
+        while (pos + 30 <= total) {
+            await handle.read(header, 0, 30, pos);
+
+            if (header.readUInt32LE(0) !== 0x04034b50) return null;
+
+            const method = header.readUInt16LE(8);
+            const size = header.readUInt32LE(18);
+            const nameLen = header.readUInt16LE(26);
+            const extraLen = header.readUInt16LE(28);
+            const nameBuf = Buffer.alloc(nameLen);
+            await handle.read(nameBuf, 0, nameLen, pos + 30);
+
+            const start = pos + 30 + nameLen + extraLen;
+
+            // Bit 3 means the sizes follow the data, so this header's size is not real.
+            if (method !== 0 || size === 0xffffffff || header.readUInt16LE(6) & 0x8) return null;
+            if (nameBuf.toString() === name) return { start, end: start + size - 1, size };
+
+            pos = start + size;
+        }
+
+        return null;
+    } finally {
+        await handle.close();
     }
 }
 
@@ -594,12 +825,19 @@ async function fetchRef({ dir, token, ref }) {
 
 module.exports = {
     GitError,
+    UserError,
+    MAX_CONCURRENT_JOBS,
     BusyError,
     isLeaseRejection,
     assertGitAvailable,
     sweepWorkRoot,
     sweepArtifacts,
     removeArtifacts,
+    ARTIFACT_ROOT,
+    artifactBytes,
+    maxArtifactBytes,
+    openZipEntry,
+    assertCloneSize,
     validateTarget,
     overSizeBudget,
     withRepo,

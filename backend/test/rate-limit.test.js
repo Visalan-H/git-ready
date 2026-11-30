@@ -44,7 +44,7 @@ async function call(limited, userId = 'user-1') {
     let passed = false;
     let error;
 
-    await limited({ user: { _id: userId } }, res, (err) => {
+    await limited({ user: { githubId: userId } }, res, (err) => {
         passed = !err;
         error = err;
     });
@@ -120,7 +120,7 @@ async function callThenFinish(limited, status) {
     const finishers = [];
     res.on = (event, fn) => finishers.push(fn);
 
-    await limited({ user: { _id: 'user-1' } }, res, () => {});
+    await limited({ user: { githubId: 'user-1' } }, res, () => {});
     res.statusCode = status;
     finishers.forEach((fn) => fn());
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -145,4 +145,19 @@ test('without refundFailures a failed request still spends its slot', async () =
     await callThenFinish(limited, 502);
 
     expect([...counts.values()]).toEqual([1]);
+});
+
+test('a count survives deleting the account and signing in again, because it keys on the GitHub id', async () => {
+    const { limited } = limiter();
+    const run = async (user) => {
+        let passed = false;
+        const res = fakeRes();
+        res.set = () => res;
+        await limited({ user }, res, () => (passed = true));
+        return passed;
+    };
+
+    expect(await run({ _id: 'old-doc', githubId: '555' })).toBe(true);
+    expect(await run({ _id: 'old-doc', githubId: '555' })).toBe(true);
+    expect(await run({ _id: 'new-doc', githubId: '555' })).toBe(false);
 });
