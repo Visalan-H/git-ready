@@ -123,6 +123,7 @@ The email and name checks skip every commit that GitHub links to a different acc
 - **Website and API** are on Vercel. The API is one Express app and deploys with no config.
 - **Worker** is on an Azure B2ats v2 VM (2 vCPU, 1 GB) with no public IP. A Cloudflare Tunnel serves it at `jobs.visalan.me`. Docker logs are capped at 3 files of 10 MB.
 - **Database** is MongoDB Atlas. It holds user records and rate-limit counters only.
+- **Analytics** is Vercel Web Analytics, which sets no cookies. Repo pages report as `/r/[repo]`, so private repo names never leave the browser.
 
 The compose file also keeps an `oracle` profile for an Oracle Always Free VM. It adds Caddy for TLS and a memory ballast, because Oracle reclaims VMs that look idle.
 
