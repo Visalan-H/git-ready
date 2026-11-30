@@ -4,6 +4,7 @@ const express = require('express');
 
 // Which limiters a suggest request passed through, by name.
 const hits = [];
+const options = {};
 let groqKey;
 
 let server;
@@ -12,7 +13,7 @@ let base;
 beforeAll(() => {
     const ok = (req, res) => res.status(204).end();
     const router = load('../routes/repoRoutes', {
-        '../controllers/repoController': { getRepos: ok, getCommits: ok, setVisibility: ok },
+        '../controllers/repoController': { getRepos: ok, setVisibility: ok },
         '../controllers/rewriteController': { startRewrite: ok },
         '../controllers/restoreController': { getBackups: ok, startRestore: ok, deleteBackup: ok },
         '../controllers/auditController': { getAudit: ok },
@@ -25,9 +26,13 @@ beforeAll(() => {
         },
         '../middleware/rateLimitMiddleware': {
             HOUR: 1,
-            rateLimit: ({ name }) => (req, res, next) => {
-                hits.push(name);
-                next();
+            rateLimit: (config) => {
+                options[config.name] = config;
+
+                return (req, res, next) => {
+                    hits.push(config.name);
+                    next();
+                };
             },
         },
     });
@@ -80,4 +85,15 @@ test('a user with their own key skips the trial', async () => {
     expect((await fetch(`${base}/me/app/suggest`, { method: 'POST' })).status).toBe(204);
     expect(hits).not.toContain('suggest-trial');
     expect(hits).toContain('suggest-hour');
+});
+
+test('the trial gives back its slot when the request fails', () => {
+    expect(options['suggest-trial'].refundFailures).toBe(true);
+});
+
+test('listing backups has its own limit', async () => {
+    hits.length = 0;
+
+    expect((await fetch(`${base}/me/app/backups`)).status).toBe(204);
+    expect(hits).toContain('backups');
 });

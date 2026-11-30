@@ -15,7 +15,7 @@ let base;
 
 beforeAll(async () => {
     const router = load('../routes/repoRoutes', {
-        '../controllers/repoController': { getRepos: record('repos'), getCommits: record('commits'), setVisibility: record('visibility') },
+        '../controllers/repoController': { getRepos: record('repos'), setVisibility: record('visibility') },
         '../controllers/rewriteController': { startRewrite: record('rewrite') },
         '../controllers/restoreController': {
             getBackups: record('backups'),
@@ -68,4 +68,24 @@ test('the delete route is POST /:owner/:repo/backups/delete', async () => {
 
     expect(res.status).toBe(204);
     expect(calls).toEqual(['delete']);
+});
+
+test.each(['abc', '..%2F..%2Fuser', 'g'.repeat(40)])('the patch route refuses sha %s before any handler runs', async (sha) => {
+    calls.length = 0;
+
+    const res = await fetch(`${base}/me/app/commits/${sha}/patch`);
+
+    expect(res.status).toBe(400);
+    expect(calls).toEqual([]);
+});
+
+test('a full sha reaches the patch handler', async () => {
+    calls.length = 0;
+
+    expect((await fetch(`${base}/me/app/commits/${'a'.repeat(40)}/patch`)).status).toBe(204);
+    expect(calls).toEqual(['patch']);
+});
+
+test('the commit list route is gone', async () => {
+    expect((await fetch(`${base}/me/app/commits`)).status).toBe(404);
 });

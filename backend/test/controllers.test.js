@@ -2,6 +2,7 @@ const { load, fakeRes, httpError } = require('./helpers');
 const { test, expect } = require('bun:test');
 
 const META = { full_name: 'me/app', ownerId: 7, default_branch: 'trunk', private: false, sizeKb: 42 };
+const SHA = 'a'.repeat(40);
 const JOB = { jobId: 'j1', jobToken: 't1' };
 
 /** The repo-scoped request every route under /api/repos/:owner/:repo receives. */
@@ -410,6 +411,16 @@ test('a suggestion without a sha is a 400', async () => {
     expect(res.statusCode).toBe(400);
 });
 
+test.each([['abc'], ['../x'], [123], [{}]])('a suggestion for the bad sha %p is a 400 before GitHub is asked', async (sha) => {
+    let asked = false;
+    const { getSuggestion } = suggestController(github({ getCommitPatch: async () => ((asked = true), {}) }));
+    const res = fakeRes();
+
+    await getSuggestion(req({ body: { sha } }), res);
+    expect(res.statusCode).toBe(400);
+    expect(asked).toBe(false);
+});
+
 test('a suggestion request with no body at all is a 400, not a crash', async () => {
     const { getSuggestion } = suggestController();
     const res = fakeRes();
@@ -424,7 +435,7 @@ test('with no API key the feature reports itself unavailable', async () => {
     const { getSuggestion } = suggestController();
     const res = fakeRes();
 
-    await getSuggestion(req({ body: { sha: 'abc' } }), res);
+    await getSuggestion(req({ body: { sha: SHA } }), res);
 
     if (before !== undefined) process.env.GROQ_API_KEY = before;
     expect(res.statusCode).toBe(503);
@@ -437,7 +448,7 @@ test(
         const { getSuggestion } = suggestController(github(), async (input) => (seen.push(input), 'feat: x'));
         const res = fakeRes();
 
-        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+        await getSuggestion(req({ body: { sha: SHA } }), res);
 
         expect(res.body).toEqual({ message: 'feat: x', source: 'diff' });
         expect(seen[0]).toEqual({ patch: '+x', filenames: ['a.js'], currentMessage: 'wip' });
@@ -454,7 +465,7 @@ test(
         );
         const res = fakeRes();
 
-        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+        await getSuggestion(req({ body: { sha: SHA } }), res);
 
         expect(res.body.source).toBe('filenames');
         expect(seen[0].patch).toBeNull();
@@ -467,7 +478,7 @@ test(
         const { getSuggestion } = suggestController(github(), async () => Promise.reject(new Error('overloaded')));
         const res = fakeRes();
 
-        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+        await getSuggestion(req({ body: { sha: SHA } }), res);
         expect(res.statusCode).toBe(503);
     }),
 );
@@ -480,7 +491,7 @@ test(
         );
         const res = fakeRes();
 
-        await getSuggestion(req({ body: { sha: 'abc' } }), res);
+        await getSuggestion(req({ body: { sha: SHA } }), res);
         expect(res.statusCode).toBe(404);
     }),
 );
@@ -489,7 +500,7 @@ test('the patch route returns the diff without the message', async () => {
     const { getPatch } = suggestController();
     const res = fakeRes();
 
-    await getPatch(req({ params: { sha: 'abc' } }), res);
+    await getPatch(req({ params: { sha: SHA } }), res);
     expect(res.body).toEqual({ patch: '+x', filenames: ['a.js'] });
 });
 
@@ -583,14 +594,6 @@ test("GitHub's 409 for an empty repository is an empty audit, not an error", asy
 function repoController(gh = github()) {
     return load('../controllers/repoController', { '../services/github': gh });
 }
-
-test('a non-numeric page falls back to page one', async () => {
-    let page;
-    const { getCommits } = repoController(github({ listCommits: async (...args) => ((page = args[4]), []) }));
-
-    await getCommits(req({ query: { page: 'abc' } }), fakeRes());
-    expect(page).toBe(1);
-});
 
 test.each([
     [401, 401],

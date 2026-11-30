@@ -298,3 +298,20 @@ test('a database failure while loading the user is a server error, not a 401', a
     await expect(requireAuth({ cookies: { jwt: token } }, res, () => {})).rejects.toThrow('db down');
     expect(res.body).toBeUndefined();
 });
+
+test('the session cookie is SameSite=Lax, in production too', () => {
+    const before = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+
+    try {
+        const { setJwtCookie } = load('../utils/cookies');
+        const res = fakeRes();
+
+        setJwtCookie(res, 'token');
+
+        expect(res.cookies.jwt.options.sameSite).toBe('lax');
+        expect(res.cookies.jwt.options.secure).toBe(true);
+    } finally {
+        process.env.NODE_ENV = before;
+    }
+});

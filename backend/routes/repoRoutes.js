@@ -1,5 +1,5 @@
 const express = require('express');
-const { getRepos, getCommits, setVisibility } = require('../controllers/repoController');
+const { getRepos, setVisibility } = require('../controllers/repoController');
 const { startRewrite } = require('../controllers/rewriteController');
 const { getBackups, startRestore, deleteBackup } = require('../controllers/restoreController');
 const { getAudit } = require('../controllers/auditController');
@@ -22,12 +22,25 @@ function checkName(req, res, next, value) {
 router.param('owner', checkName);
 router.param('repo', checkName);
 
+// The website sends the full 40-character id.
+const SHA = /^[0-9a-f]{40}$/i;
+
+router.param('sha', (req, res, next, value) => {
+    if (!SHA.test(value)) return res.status(400).json({ error: 'Invalid commit id' });
+
+    next();
+});
+
 // A rewrite and a restore each cost a full clone, so they share one budget.
 const jobs = rateLimit({ name: 'jobs', limit: 20, windowMs: HOUR, what: 'rewrites' });
 
 const deletes = rateLimit({ name: 'backup-delete', limit: 60, windowMs: HOUR, what: 'deletions' });
 
+// Each listing runs git ls-remote on the worker.
+const backups = rateLimit({ name: 'backups', limit: 120, windowMs: HOUR, what: 'backup lookups' });
+
 // The shared key pays for a few tries a day. Users who brought their own key skip it.
+// A try that fails (bad request, GitHub or Groq down) gets its slot back.
 const trial = rateLimit({
     name: 'suggest-trial',
     limit: 3,
@@ -35,6 +48,7 @@ const trial = rateLimit({
     what: 'free suggestions',
     error: 'Free suggestions are used up for today. Add your own Groq key in the account menu to keep going.',
     code: 'needs-key',
+    refundFailures: true,
 });
 
 // With no shared key there is no trial to spend, and the handler asks for a key.
@@ -53,11 +67,10 @@ const suggestions = [
 const visibility = rateLimit({ name: 'visibility', limit: 20, windowMs: HOUR, what: 'visibility changes' });
 
 router.get('/', requireAuth, getRepos);
-router.get('/:owner/:repo/commits', requireAuth, getCommits);
 router.get('/:owner/:repo/commits/:sha/patch', requireAuth, getPatch);
 router.get('/:owner/:repo/audit', requireAuth, getAudit);
 router.post('/:owner/:repo/rewrite', requireAuth, jobs, startRewrite);
-router.get('/:owner/:repo/backups', requireAuth, getBackups);
+router.get('/:owner/:repo/backups', requireAuth, backups, getBackups);
 router.post('/:owner/:repo/restore', requireAuth, jobs, startRestore);
 router.post('/:owner/:repo/backups/delete', requireAuth, deletes, deleteBackup);
 router.post('/:owner/:repo/suggest', requireAuth, suggestions, getSuggestion);
