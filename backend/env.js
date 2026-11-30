@@ -12,7 +12,8 @@ const REQUIRED = [
     'GROQ_ENCRYPTION_KEY',
     'WORKER_URL',
     'WORKER_SHARED_SECRET',
-    // GROQ_API_KEY is optional. Without it, only suggestions are off.
+    // GROQ_API_KEY is optional. Without it there is no free trial, and only users
+    // with their own Groq key get suggestions.
 ];
 
 function loadEnv() {

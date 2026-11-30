@@ -193,7 +193,7 @@ export function EditCard({
                         disabled={disabled || suggestion === 'loading'}
                         isLoading={suggestion === 'loading'}
                         onClick={() => {
-                            // The button disables while it loads, and focus left on it skips past the field, so Tab could never accept.
+                            // Focus left on this button while it is disabled lets Tab skip the field.
                             (inputRef.current ?? rootRef.current?.querySelector('textarea'))?.focus({ preventScroll: true });
                             onSuggest();
                         }}
