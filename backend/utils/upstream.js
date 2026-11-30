@@ -34,7 +34,7 @@ function workerFailure(err, res, error) {
     if (status === 503) {
         const retryAfter = err.response.headers?.['retry-after'];
         if (retryAfter) res.set('Retry-After', retryAfter);
-        return res.status(503).json({ error: err.response.data?.error || error });
+        return res.status(503).json({ error: err.response.data?.error || error, code: 'BUSY' });
     }
 
     res.status(502).json({ error });

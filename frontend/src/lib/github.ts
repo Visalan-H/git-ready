@@ -183,9 +183,9 @@ export async function fetchGithubUser(login: string, signal?: AbortSignal): Prom
 
 export const BUSY_MESSAGE = 'GitReady is busy right now. Try again in a minute.';
 
-/** The API's own error message when it sent one, a busy notice for an uncoded 503, and a plain fallback otherwise. */
+/** The API's own error message when it sent one, a busy notice when the job server is full, and a plain fallback otherwise. */
 export function apiError(err: unknown): string {
     const response = (err as { response?: { status?: number; data?: { error?: string; code?: string } } }).response;
-    if (response?.status === 503 && !response.data?.code) return BUSY_MESSAGE;
+    if (response?.data?.code === 'BUSY') return BUSY_MESSAGE;
     return response?.data?.error ?? 'That failed. Try again.';
 }
