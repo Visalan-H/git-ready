@@ -1,15 +1,5 @@
-/**
- * The audit: what is wrong with a commit history, ranked by impact.
- *
- * Every check here is a pure function of the commit list plus the signed-in account's
- * identity, so this module does no I/O and is the one part of the rewrite path that can
- * be reasoned about without a network or a clone.
- *
- * Two checks from the design are missing on purpose. Off-hours clustering and the
- * timezone anomaly both need each commit's original UTC offset, and REST normalizes
- * every date to UTC before it reaches us. They need the clone, so they belong
- * with a deep scan rather than here, where they would silently measure nothing.
- */
+// Pure checks over the commit list and the user's identity, ranked by impact. Checks
+// that need each commit's timezone offset are left out: REST returns UTC only.
 
 // The audit and the commit list the screen renders cover the same commits.
 const WINDOW = 100;
@@ -35,13 +25,10 @@ const WEB_EDITOR = /^(Update|Create|Delete|Add|Rename) [^\s]+$/;
 // conventionalcommits.org: type(optional scope)!: description
 const CONVENTIONAL = /^[a-z]+(\([^)]+\))?!?: .+/;
 
-/** First line only. The body can be as long as it likes; the subject is the problem. */
 function subject(commit) {
     return commit.commit.message.split('\n')[0].trim();
 }
 
-/** "1 commit is" / "12 commits are", because a finding that says "1 commits" reads
- * as a bug in the tool and costs it trust it needs for the force-push screen. */
 function count(n, verb) {
     const [one, many] = verb.split('/');
     return `${n} commit${n === 1 ? '' : 's'} ${n === 1 ? one : many}`;
@@ -67,14 +54,9 @@ function isMyNoreply(email, login) {
     return local.replace(/^\d+\+/, '') === name;
 }
 
-/**
- * The commits that belong to the signed-in user, so a collaborator's or a bot's commits
- * are never flagged as the user's own mistakes.
- *
- * GitHub's link between commit and account decides when it exists. An unlinked commit
- * is the user's unless it carries another account's noreply address. An unlinked email
- * is the very mistake the audit looks for, so the author name cannot decide either.
- */
+// The user's own commits, so a collaborator or bot is never flagged. GitHub's account
+// link decides when present. An unlinked commit is the user's unless it carries
+// another account's noreply address.
 function mine(commits, { githubId, login }) {
     const id = githubId == null ? null : String(githubId);
 
@@ -161,14 +143,7 @@ function inconsistentNames(commits) {
     );
 }
 
-/**
- * Runs of consecutive commits with the same subject, which is the fix, fix, fix again
- * shape.
- *
- * The design's stronger version compares each commit's changed files, but the commit
- * list endpoint does not return them. That needs one request per commit, so it belongs
- * with the deep scan.
- */
+// Runs of consecutive commits with the same subject.
 function repeatedChains(commits) {
     const chains = [];
     let run = [commits[0]];
@@ -212,12 +187,7 @@ function noConvention(commits) {
     );
 }
 
-/**
- * @param commits        REST commit objects, newest first, as listCommits returns them.
- * @param me             { githubId, login, emails } of the signed-in user, emails being
- *                       the lowercased verified addresses on the account.
- * @returns { window, findings } with findings ranked by impact, not by count.
- */
+// `me` is { githubId, login, emails }, with emails lowercased and verified.
 function audit(commits, me = {}) {
     const window = commits.slice(0, WINDOW);
 

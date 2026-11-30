@@ -8,7 +8,7 @@ async function requireAuth(req, res, next) {
     try {
         session = jwt.verify(req.cookies[JWT_COOKIE] ?? '', process.env.JWT_SECRET);
     } catch {
-        // Never echo the jwt error back — it describes our verification internals.
+        // Never echo the JWT error. It describes how we verify.
         return res.status(401).json({ error: 'Not authenticated' });
     }
 

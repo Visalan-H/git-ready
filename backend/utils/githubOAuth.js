@@ -7,9 +7,7 @@ const USER_URL = 'https://api.github.com/user';
 // Without this a hung GitHub connection hangs the sign-in forever.
 const TIMEOUT = 15000;
 
-// `repo` is read + force-push on every repo the user owns, which is already the
-// widest grant this app can justify. It never deletes a repository, so `delete_repo`
-// is not requested.
+// `repo` is the narrowest OAuth scope that allows a force push.
 const SCOPE = 'repo,user:email';
 
 function buildAuthorizeUrl(state) {
@@ -46,11 +44,7 @@ async function fetchGitHubUser(accessToken) {
     return data;
 }
 
-/**
- * Revoke the grant at GitHub so logout kills the credential, not just the session.
- * Lives here rather than in services/github.js because it authenticates with the
- * client secret — HTTP Basic, client_id as username — not with the user's token.
- */
+// Authenticates with the client secret, not the user's token.
 async function revokeToken(accessToken) {
     await axios.delete(
         `https://api.github.com/applications/${process.env.GITHUB_CLIENT_ID}/token`,

@@ -1,14 +1,7 @@
 const { getRepo, listCommits, listEmails } = require('../services/github');
 const { audit } = require('../services/audit');
 
-/**
- * Everything the audit screen needs, in one request: the window of commits, the
- * findings over them, and the branch they came from.
- *
- * The commits ride along deliberately. The screen renders them and the user edits
- * them, so a second round trip for the same data would only add a way for the two
- * to disagree.
- */
+// Sends the commits with the findings, so the screen and the audit cannot disagree.
 async function getAudit(req, res) {
     const { owner, repo } = req.params;
 
@@ -18,9 +11,7 @@ async function getAudit(req, res) {
 
         const [commits, emails] = await Promise.all([
             listCommits(req.user.accessToken, owner, repo, branch),
-            // A token issued before `user:email` was requested cannot read these, and
-            // one missing check is a better outcome than a failed audit. The email
-            // finding just does not fire.
+            // Older tokens lack `user:email`. Skip the email check, not the audit.
             listEmails(req.user.accessToken).catch(() => []),
         ]);
 
