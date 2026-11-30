@@ -121,8 +121,8 @@ export function Navbar({
                                     }}
                                     className={menuItem}
                                 >
-                                    Groq key
-                                    <span className="ml-1.5 text-xs text-faint">{user.hasGroqKey ? 'Set' : 'Trial'}</span>
+                                    Groq key{' '}
+                                    <span className="ml-1 text-xs text-faint">{user.hasGroqKey ? 'Added' : 'Free trial'}</span>
                                 </button>
                                 <button type="button" role="menuitem" onClick={onLogout} className={menuItem}>
                                     Sign out
