@@ -734,7 +734,8 @@ async function openZipEntry(zipPath, name) {
 
             const start = pos + 30 + nameLen + extraLen;
 
-            if (method !== 0 || size === 0xffffffff) return null;
+            // Bit 3 means the sizes follow the data, so this header's size is not real.
+            if (method !== 0 || size === 0xffffffff || header.readUInt16LE(6) & 0x8) return null;
             if (nameBuf.toString() === name) return { start, end: start + size - 1, size };
 
             pos = start + size;
