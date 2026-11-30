@@ -13,6 +13,11 @@ const userRoutes = require('./routes/userRoutes');
 const { requireSameOrigin } = require('./middleware/originMiddleware');
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    next();
+});
 const PORT = process.env.PORT || 3000;
 
 // Before the body parser: a body it rejects skips every later middleware, and an
