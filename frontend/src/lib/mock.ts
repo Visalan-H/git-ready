@@ -170,6 +170,10 @@ export function installMock(api: AxiosInstance) {
 
         if (url === '/api/auth/me') return reply(user, config);
         if (url === '/api/auth/logout') return reply({}, config);
+        if (url === '/api/auth/groq-key') {
+            user.hasGroqKey = method === 'put';
+            return reply({ hasGroqKey: user.hasGroqKey }, config);
+        }
         if (url === '/api/repos') return reply(repos, config);
         if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);

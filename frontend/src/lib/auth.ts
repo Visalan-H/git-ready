@@ -15,6 +15,16 @@ export interface User {
     email: string | null;
     avatarUrl: string | null;
     createdAt: string;
+    /** Whether suggestions run on the user's own Groq key rather than the shared trial. */
+    hasGroqKey?: boolean;
+}
+
+export async function saveGroqKey(key: string): Promise<void> {
+    await api.put('/api/auth/groq-key', { key });
+}
+
+export async function deleteGroqKey(): Promise<void> {
+    await api.delete('/api/auth/groq-key');
 }
 
 export const api = axios.create({

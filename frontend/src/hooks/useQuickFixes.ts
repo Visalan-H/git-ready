@@ -95,8 +95,10 @@ export function useQuickFixes({
                     reason = apiError(err);
                     // Over the rate limit, or with suggestions turned off, every remaining
                     // request would be refused too, so stop here and count the rest as not rewritten.
-                    const status = (err as { response?: { status?: number } }).response?.status;
-                    if (status === 503) reason = SUGGESTIONS_OFF;
+                    const response = (err as { response?: { status?: number; data?: { code?: string } } }).response;
+                    const status = response?.status;
+                    // A coded 503 is about the user's key, and its own text says what to do.
+                    if (status === 503 && !response?.data?.code) reason = SUGGESTIONS_OFF;
                     if (status === 429 || status === 503) {
                         failed += messageTargets.length - messageTargets.indexOf(commit);
                         break;

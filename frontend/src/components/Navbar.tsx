@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { User } from '../lib/auth';
 import type { Repo } from '../lib/github';
+import { GroqKeyModal } from './GroqKeyModal';
 import { Logo } from './Logo';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { ThemeToggle } from './ui/theme-toggle';
@@ -30,6 +32,7 @@ export function Navbar({
     repo,
     onSwitchRepo,
     onLogout,
+    onUserChange,
     transparent,
     borderless,
     children,
@@ -38,10 +41,13 @@ export function Navbar({
     repo: Repo | null;
     onSwitchRepo: () => void;
     onLogout: () => void;
+    onUserChange: (user: User) => void;
     transparent?: boolean;
     borderless?: boolean;
     children?: React.ReactNode;
 }) {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [keyOpen, setKeyOpen] = useState(false);
     const menuItem =
         'w-full text-left rounded-md px-2.5 py-2 text-sm text-text hover:bg-panel2 focus-visible:bg-panel2 outline-none cursor-pointer';
 
@@ -77,7 +83,7 @@ export function Navbar({
                         <ThemeToggle />
                     </span>
                     {user && (
-                        <Popover>
+                        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
                             <PopoverTrigger asChild>
                                 <button
                                     type="button"
@@ -102,11 +108,31 @@ export function Navbar({
                                         Switch repo
                                     </button>
                                 )}
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setMenuOpen(false);
+                                        setKeyOpen(true);
+                                    }}
+                                    className={menuItem}
+                                >
+                                    Groq key
+                                    <span className="ml-1.5 text-xs text-faint">{user.hasGroqKey ? 'Set' : 'Trial'}</span>
+                                </button>
                                 <button type="button" role="menuitem" onClick={onLogout} className={menuItem}>
                                     Sign out
                                 </button>
                             </PopoverContent>
                         </Popover>
+                    )}
+                    {user && (
+                        <GroqKeyModal
+                            open={keyOpen}
+                            onClose={() => setKeyOpen(false)}
+                            hasKey={Boolean(user.hasGroqKey)}
+                            onChange={(hasGroqKey) => onUserChange({ ...user, hasGroqKey })}
+                        />
                     )}
                 </div>
             </div>
