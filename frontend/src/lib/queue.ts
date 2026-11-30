@@ -82,10 +82,7 @@ export function progressOf(problems: Problem[]): { total: number; left: number }
     };
 }
 
-/**
- * The commits under Fixed: flagged ones with no problem left open, plus edited ones
- * that had nothing flagged, so a date-only edit still has a tab to be found in.
- */
+// Fixed holds edited commits with nothing flagged too, so a date-only edit has a tab.
 export function doneShas(problems: Problem[], edits: Edits): Set<string> {
     const open = new Set(problems.flatMap((p) => p.open));
     const touched = [...problems.flatMap((p) => p.shas), ...Object.keys(edits)];

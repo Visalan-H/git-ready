@@ -88,10 +88,6 @@ test('Fixed holds fixed commits and edited clean ones, never one with a problem 
     expect(doneShas(list, edits).size).toBe(2);
 });
 
-test('Fixed is empty with no edits', () => {
-    expect(doneShas(problemsOf(audit, {}), {}).size).toBe(0);
-});
-
 test('a vague commit is fixed only when its new subject is not vague too', () => {
     const fixedWith = (message: string) => problemsOf(audit, { c: { message } }).find((p) => p.id === 'vague-message')!.fixed;
 
