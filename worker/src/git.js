@@ -227,7 +227,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
 
     const tooLarge = overSizeBudget(sizeKb);
 
-    if (tooLarge) throw new Error(tooLarge);
+    if (tooLarge) throw new UserError(tooLarge);
 
     // Report the wait, or it looks like a hung clone.
     if (limit.activeCount + limit.pendingCount >= limit.concurrency) onPhase?.('queued');
@@ -603,17 +603,25 @@ function pushReadme(branch) {
     ].join('\n');
 }
 
+// Takes the job's abort signal like run(), so a job past its deadline stops zipping.
 function zipStored(zipPath, files) {
+    const signal = jobScope.getStore()?.signal;
+
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(new Error('job deadline reached'));
+
         const child = spawn('zip', ['-q', '-0', '-j', zipPath, ...files], {
             stdio: 'ignore',
             timeout: TIMEOUT_MS,
         });
+        const onAbort = () => child.kill('SIGKILL');
 
+        signal?.addEventListener('abort', onAbort, { once: true });
         child.on('error', reject);
-        child.on('close', (code) =>
-            code === 0 ? resolve() : reject(new Error(`zip failed (exit ${code})`)),
-        );
+        child.on('close', (code) => {
+            signal?.removeEventListener('abort', onAbort);
+            code === 0 ? resolve() : reject(new Error(`zip failed (exit ${code})`));
+        });
     });
 }
 
@@ -655,7 +663,7 @@ function artifactBytes() {
 async function assertCloneSize(dir) {
     const tooLarge = overSizeBudget((await dirBytes(dir)) / 1024);
 
-    if (tooLarge) throw new Error(tooLarge);
+    if (tooLarge) throw new UserError(tooLarge);
 }
 
 // Writes a bundle of the rewritten branch, zipped with push steps and sign.sh.
@@ -676,18 +684,21 @@ async function packageBranch({ dir, branch, newHead, jobId, makeRoom }) {
         const bundlePath = path.join(outDir, 'rewritten.bundle');
         await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
 
-        // The zip holds a second copy while it is built, so the peak is twice this.
         const bundleBytes = (await fs.stat(bundlePath)).size;
         const budget = maxArtifactBytes();
 
         if (bundleBytes > budget) {
-            throw new Error(
+            throw new UserError(
                 `This download is ${Math.round(bundleBytes / 1048576)} MB, over the ` +
                     `${Math.round(budget / 1048576)} MB limit for a download`,
             );
         }
 
-        await makeRoom?.(bundleBytes * 2);
+        // The bundle is already on disk, so the zip adds one more copy at the peak.
+        await makeRoom?.(bundleBytes);
+        if ((await artifactBytes()) + bundleBytes > budget) {
+            throw new UserError('GitReady is busy with other downloads. Try again in a few minutes.');
+        }
 
         const readmePath = path.join(outDir, 'README.txt');
         await fs.writeFile(readmePath, pushReadme(branch));
@@ -701,6 +712,8 @@ async function packageBranch({ dir, branch, newHead, jobId, makeRoom }) {
         const zipPath = path.join(outDir, 'rewritten.zip');
         await zipStored(zipPath, [bundlePath, readmePath, signPath]);
         await fs.rm(bundlePath, { force: true });
+        // A job past its deadline has already failed, so its files would have no owner.
+        if (jobScope.getStore()?.signal.aborted) throw new Error('job deadline reached');
 
         return { dir: outDir, zip: zipPath };
     } catch (err) {

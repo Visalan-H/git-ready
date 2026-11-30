@@ -57,7 +57,7 @@ async function refreshContributors({
     now = Date.now,
 }) {
     const temp = `gitready-refresh-${now()}`;
-    const entry = { token, owner, repo, branch, temp, request };
+    const entry = { token, owner, repo, branch, temp, request, moved: false };
 
     // Registered before the first rename, because a timed out request may still land.
     pending.add(entry);
@@ -70,6 +70,7 @@ async function refreshContributors({
             const res = await renameRequest({ token, owner, repo, from: branch, to: temp, request });
 
             if (res.status === 403) return { status: 'forbidden' };
+            entry.moved = res.status === 201;
             if (res.status !== 201) {
                 if (res.status < 500) return { status: 'failed' };
                 unsure = true;
@@ -111,7 +112,7 @@ async function restorePendingRenames({ budgetMs = SHUTDOWN_BUDGET_MS } = {}) {
     pending.clear();
 
     await Promise.allSettled(
-        entries.map(async ({ token, owner, repo, branch, temp, request }) => {
+        entries.map(async ({ token, owner, repo, branch, temp, request, moved }) => {
             try {
                 const res = await renameRequest({
                     token,
@@ -123,8 +124,11 @@ async function restorePendingRenames({ budgetMs = SHUTDOWN_BUDGET_MS } = {}) {
                     timeoutMs: budgetMs,
                 });
 
-                // 404 means the branch never left its name, so there is nothing to fix.
-                if (res.status === 201 || res.status === 404) return;
+                if (res.status === 201) return;
+                // 404 means the branch has not moved yet. A first rename still in flight can
+                // land after this, so only a confirmed one is safe to skip.
+                if (res.status === 404 && !moved) throw new Error('first rename may still land');
+                if (res.status === 404) return;
                 throw new Error(`HTTP ${res.status}`);
             } catch (err) {
                 console.error(

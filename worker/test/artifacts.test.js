@@ -143,3 +143,23 @@ test('a single download larger than the whole budget fails with a plain message'
     );
     expect(fs.existsSync(path.join(ARTIFACT_ROOT, jobId))).toBe(false);
 });
+
+test('a download that still does not fit after eviction is refused, not written', async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gitready-full-'));
+    scratch.push(repo);
+    const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'big.bin'), crypto.randomBytes(20000));
+    git('add', '.');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'big');
+    const head = git('rev-parse', 'HEAD').trim();
+    const jobId = crypto.randomUUID();
+    // Fits on its own, but not twice, and nothing can be evicted.
+    process.env.GIT_MAX_ARTIFACT_BYTES = '30000';
+
+    await expect(
+        packageBranch({ dir: repo, branch: 'main', newHead: head, jobId, makeRoom: async () => {} }),
+    ).rejects.toThrow(/busy with other downloads/);
+    expect(fs.existsSync(path.join(ARTIFACT_ROOT, jobId))).toBe(false);
+});
