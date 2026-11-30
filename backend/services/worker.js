@@ -54,8 +54,7 @@ async function dispatchRestore(storedToken, { owner, repo, branch, sizeKb, backu
     return data;
 }
 
-// EventSource cannot set headers, so the job token goes in the query string. Access
-// logs stay off for that reason.
+// EventSource cannot set headers, so the job token goes in the query string.
 function streamUrl({ jobId, jobToken }) {
     return `${process.env.WORKER_URL}/jobs/${jobId}/events?token=${encodeURIComponent(jobToken)}`;
 }
