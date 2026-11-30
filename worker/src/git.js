@@ -15,6 +15,10 @@ const ARTIFACT_ROOT = process.env.GIT_ARTIFACT_ROOT || path.join(os.tmpdir(), 'g
 const MAX_CONCURRENT_JOBS = Number(process.env.GIT_MAX_CONCURRENT_JOBS || 2);
 const MAX_REPO_KB = Number(process.env.GIT_MAX_REPO_KB || 512 * 1024);
 const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
+// Listing is a quick read, so it gets a few slots, a short queue and a short timeout.
+const MAX_CONCURRENT_LISTS = Number(process.env.GIT_MAX_CONCURRENT_LISTS || 3);
+const MAX_QUEUED_LISTS = Number(process.env.GIT_MAX_QUEUED_LISTS || 6);
+const LIST_TIMEOUT_MS = Number(process.env.GIT_LIST_TIMEOUT_MS || 30 * 1000);
 
 const SHA = /^[0-9a-f]{40}$/;
 // A leading dot is legal on GitHub, as in ".github". "." and ".." are path steps.
@@ -30,6 +34,14 @@ class GitError extends Error {
         this.subcommand = subcommand;
         this.exitCode = code;
         this.stderr = stderr;
+    }
+}
+
+// Thrown when the listing queue is full. The caller should retry shortly.
+class BusyError extends Error {
+    constructor() {
+        super('Too many restore point lookups at once');
+        this.name = 'BusyError';
     }
 }
 
@@ -80,12 +92,12 @@ function gitEnv(token) {
     return env;
 }
 
-function run(args, { cwd, token, input, env } = {}) {
+function run(args, { cwd, token, input, env, timeoutMs = TIMEOUT_MS } = {}) {
     return new Promise((resolve, reject) => {
         const child = spawn('git', args, {
             cwd,
             env: { ...gitEnv(token), ...env },
-            timeout: TIMEOUT_MS,
+            timeout: timeoutMs,
         });
 
         let stdout = '';
@@ -103,7 +115,7 @@ function run(args, { cwd, token, input, env } = {}) {
             // Never put args or env in an error. Both can carry the token.
             if (signal) {
                 return reject(
-                    new GitError(args[0], -1, `timed out after ${TIMEOUT_MS}ms (${signal})`),
+                    new GitError(args[0], -1, `timed out after ${timeoutMs}ms (${signal})`),
                 );
             }
             if (code !== 0) return reject(new GitError(args[0], code, stderr));
@@ -526,14 +538,22 @@ async function sweepArtifacts() {
     await emptyDir(ARTIFACT_ROOT);
 }
 
-// Lists backups newest first with ls-remote, which needs no clone.
+const listLimit = pLimit(MAX_CONCURRENT_LISTS);
+
+// Lists backups newest first with ls-remote, which needs no clone. Each call is a git
+// process, so a full queue throws BusyError instead of piling up more.
 async function listBackups({ token, owner, repo, remote }) {
     check(OWNER_OR_REPO, owner, 'owner');
     check(OWNER_OR_REPO, repo, 'repo');
 
-    const stdout = await run(
-        ['ls-remote', remoteUrl({ owner, repo, remote }), 'refs/backup/*'],
-        { cwd: WORK_ROOT, token },
+    if (listLimit.pendingCount >= MAX_QUEUED_LISTS) throw new BusyError();
+
+    const stdout = await listLimit(() =>
+        run(['ls-remote', remoteUrl({ owner, repo, remote }), 'refs/backup/*'], {
+            cwd: WORK_ROOT,
+            token,
+            timeoutMs: LIST_TIMEOUT_MS,
+        }),
     );
 
     return stdout
@@ -574,6 +594,7 @@ async function fetchRef({ dir, token, ref }) {
 
 module.exports = {
     GitError,
+    BusyError,
     isLeaseRejection,
     assertGitAvailable,
     sweepWorkRoot,

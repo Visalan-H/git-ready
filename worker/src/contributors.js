@@ -73,7 +73,9 @@ async function refreshContributors({
         }
     }
 
-    console.error(`contributors refresh left ${owner}/${repo} on branch ${temp}`);
+    console.error(
+        `contributors refresh STUCK: ${owner}/${repo} default branch is still named ${temp}, rename it back to ${branch}`,
+    );
     return { status: 'stuck', branch: temp };
 }
 

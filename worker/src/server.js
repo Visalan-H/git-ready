@@ -17,6 +17,7 @@ const {
     validateTarget,
     overSizeBudget,
     listBackups,
+    BusyError,
 } = require('./git');
 const jobs = require('./jobs');
 const { runRewrite, runRestore } = require('./run');
@@ -155,6 +156,11 @@ app.post('/backups', requireSharedSecret, json, async (req, res) => {
     try {
         res.json({ backups: await listBackups(parsed.data) });
     } catch (err) {
+        if (err instanceof BusyError) {
+            res.set('Retry-After', '5');
+            return res.status(503).json({ error: 'Busy, try again in a few seconds' });
+        }
+
         console.error('Failed to list restore points:', err.message);
         res.status(502).json({ error: 'Could not read restore points' });
     }
@@ -217,10 +223,23 @@ app.get('/jobs/:id/events', cors({ origin: process.env.FRONTEND_URL }), (req, re
     });
 });
 
+const EXPIRED_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download expired</title>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">
+<h1>This download has expired.</h1>
+<p>Go back to GitReady and run the download again.</p>`;
+
 // The browser fetches a finished download here, with the same query token and CORS
-// as the event stream. Anything else is a 404, as for a wrong token.
+// as the event stream. A wrong token is a 404. A swept job is gone, so a browser
+// navigation gets a readable 410 and an API call keeps the JSON 404.
 app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
     const job = jobs.get(req.params.id);
+
+    if (!job && /text\/html/.test(req.get('accept') ?? '')) {
+        return res.status(410).type('html').send(EXPIRED_PAGE);
+    }
 
     if (!job || !safeEqual(req.query.token, job.token)) {
         return res.status(404).json({ error: 'No such job' });
