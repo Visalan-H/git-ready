@@ -45,6 +45,7 @@ async function startRewrite(req, res) {
             repo,
             branch: target,
             sizeKb: meta.sizeKb,
+            userId: req.user.githubId,
             edits,
             output: download ? 'download' : 'push',
             // GitHub builds the contributors list from the default branch only, and a

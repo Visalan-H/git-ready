@@ -30,6 +30,7 @@ test('a rewrite goes to /jobs with the decrypted token and the shared secret', a
         edits,
         output: 'push',
         refreshContributors: true,
+        userId: '4242',
     });
 
     expect(job).toEqual({ jobId: 'j1', jobToken: 't1' });
@@ -42,6 +43,7 @@ test('a rewrite goes to /jobs with the decrypted token and the shared secret', a
         edits,
         output: 'push',
         refreshContributors: true,
+        userId: '4242',
         token: 'gho_plain_token',
     });
     expect(posts[0].config.baseURL).toBe('http://worker.test');
@@ -80,4 +82,14 @@ test('stream and artifact URLs escape the job token', () => {
     expect(client.artifactUrl(job, 'zip')).toBe(
         'http://worker.test/jobs/j1/artifact?format=zip&token=a%2Bb%2Fc%3D',
     );
+});
+
+test('rewrite and restore bodies carry the GitHub id as a string', async () => {
+    const { client, posts } = workerClient({ jobId: 'j1', jobToken: 't1' });
+
+    await client.dispatchRewrite(stored, { owner: 'me', repo: 'app', branch: 'main', sizeKb: 1, edits: {}, output: 'push', userId: 4242 });
+    await client.dispatchRestore(stored, { owner: 'me', repo: 'app', branch: 'main', sizeKb: 1, backupRef: 'refs/backup/main-1', userId: '4242' });
+
+    expect(posts[0].body.userId).toBe('4242');
+    expect(posts[1].body.userId).toBe('4242');
 });
