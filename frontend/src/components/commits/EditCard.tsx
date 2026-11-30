@@ -82,7 +82,10 @@ export function EditCard({
     const bodyLines = bodyText ? bodyText.split('\n').length : 0;
     const foldable = originalBody.split('\n').length > LONG_BODY && originalBody !== '';
     const [bodyOpen, setBodyOpen] = useState(!foldable || bodyText !== originalBody);
-    const showFull = bodyOpen && value.includes('\n');
+    // Once typing starts in the textarea it stays, or clearing the body swaps it for the
+    // one-line input mid-keystroke and drops focus.
+    const [typedInFull, setTypedInFull] = useState(false);
+    const showFull = bodyOpen && (value.includes('\n') || typedInFull);
 
     const offer = suggestion && typeof suggestion === 'object' && 'offer' in suggestion ? suggestion.offer : undefined;
     const failed = suggestion && typeof suggestion === 'object' && 'error' in suggestion ? suggestion.error : undefined;
@@ -133,7 +136,10 @@ export function EditCard({
                             <AutoTextarea
                                 value={value}
                                 disabled={disabled}
-                                onChange={(e) => change(e.target.value)}
+                                onChange={(e) => {
+                                    setTypedInFull(true);
+                                    change(e.target.value);
+                                }}
                                 onBlur={() => setBlank(null)}
                                 aria-label={`Message for ${short}`}
                                 className={`rounded-lg px-3 ${fieldClass}`}
