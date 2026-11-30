@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 // p-limit is ESM-only, so require() puts the function on .default.
 const pLimit = require('p-limit').default;
 
@@ -19,6 +20,12 @@ const TIMEOUT_MS = Number(process.env.GIT_TIMEOUT_MS || 10 * 60 * 1000);
 const MAX_CONCURRENT_LISTS = Number(process.env.GIT_MAX_CONCURRENT_LISTS || 3);
 const MAX_QUEUED_LISTS = Number(process.env.GIT_MAX_QUEUED_LISTS || 6);
 const LIST_TIMEOUT_MS = Number(process.env.GIT_LIST_TIMEOUT_MS || 30 * 1000);
+// Read at call time so a test can lower them.
+const maxCommits = () => Number(process.env.GIT_MAX_COMMITS || 20000);
+const maxOutputBytes = () => Number(process.env.GIT_MAX_OUTPUT_BYTES || 64 * 1024 * 1024);
+const jobDeadlineMs = () => Number(process.env.GIT_JOB_DEADLINE_MS || 15 * 60 * 1000);
+// Carries the running job's abort signal to every git call it makes.
+const jobScope = new AsyncLocalStorage();
 
 const SHA = /^[0-9a-f]{40}$/;
 // A leading dot is legal on GitHub, as in ".github". "." and ".." are path steps.
@@ -34,6 +41,14 @@ class GitError extends Error {
         this.subcommand = subcommand;
         this.exitCode = code;
         this.stderr = stderr;
+    }
+}
+
+// A failure whose message is safe to show the user as is.
+class UserError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'UserError';
     }
 }
 
@@ -92,34 +107,57 @@ function gitEnv(token) {
     return env;
 }
 
-function run(args, { cwd, token, input, env, timeoutMs = TIMEOUT_MS } = {}) {
+function run(args, { cwd, token, input, env, timeoutMs = TIMEOUT_MS, maxBytes = maxOutputBytes() } = {}) {
+    const signal = jobScope.getStore()?.signal;
+
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(new GitError(args[0], -1, 'job deadline reached'));
+
         const child = spawn('git', args, {
             cwd,
             env: { ...gitEnv(token), ...env },
             timeout: timeoutMs,
         });
 
-        let stdout = '';
+        const chunks = [];
+        let total = 0;
         let stderr = '';
+        let failure = null;
+
+        const stop = (reason) => {
+            failure ??= reason;
+            child.kill('SIGKILL');
+        };
+        const onAbort = () => stop('job deadline reached');
+
+        signal?.addEventListener('abort', onAbort, { once: true });
 
         child.stdout.on('data', (chunk) => {
-            stdout += chunk;
+            total += chunk.length;
+            if (total > maxBytes) return stop(`output over ${maxBytes} bytes`);
+            chunks.push(chunk);
         });
         child.stderr.on('data', (chunk) => {
-            stderr += chunk;
+            if (stderr.length < 64 * 1024) stderr += chunk;
         });
 
-        child.on('error', (err) => reject(new GitError(args[0], -1, err.message)));
-        child.on('close', (code, signal) => {
+        child.on('error', (err) => {
+            signal?.removeEventListener('abort', onAbort);
+            reject(new GitError(args[0], -1, err.message));
+        });
+        child.on('close', (code, killSignal) => {
+            signal?.removeEventListener('abort', onAbort);
+
             // Never put args or env in an error. Both can carry the token.
-            if (signal) {
+            if (failure) return reject(new GitError(args[0], -1, failure));
+            if (killSignal) {
                 return reject(
-                    new GitError(args[0], -1, `timed out after ${timeoutMs}ms (${signal})`),
+                    new GitError(args[0], -1, `timed out after ${timeoutMs}ms (${killSignal})`),
                 );
             }
             if (code !== 0) return reject(new GitError(args[0], code, stderr));
-            resolve(stdout);
+            // Decoded once, so a multi-byte character split across chunks stays whole.
+            resolve(Buffer.concat(chunks).toString('utf8'));
         });
 
         // git can exit before it reads stdin. The EPIPE that follows would crash the
@@ -197,8 +235,34 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
     return limit(async () => {
         onPhase?.('cloning');
         const dir = path.join(WORK_ROOT, crypto.randomUUID());
+        const controller = new AbortController();
+        let timer;
+        // Rejects when the whole job outlives its deadline. The abort kills any git
+        // child, and the finally below still removes the clone.
+        const deadline = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                controller.abort();
+                reject(
+                    new UserError(
+                        'This job took too long and was stopped. If it was pushing, check the branch on GitHub before trying again.',
+                    ),
+                );
+            }, jobDeadlineMs());
+        });
+        deadline.catch(() => {});
 
         try {
+            return await Promise.race([deadline, jobScope.run(controller, job)]);
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+            // Log, never throw: a throw here would hide the job's own error.
+            await fs.rm(dir, { recursive: true, force: true }).catch((err) => {
+                console.error('Failed to remove temp clone:', err.message);
+            });
+        }
+
+        async function job() {
             await fs.mkdir(WORK_ROOT, { recursive: true });
             await run(
                 [
@@ -223,11 +287,6 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
                 rewriteCommits: (options) => rewriteCommits({ dir, ...options }),
                 applyRewrite: (options) => applyRewrite({ dir, token, branch, ...options }),
                 packageBranch: (options) => packageBranch({ dir, branch, ...options }),
-            });
-        } finally {
-            // Log, never throw: a throw here would hide the job's own error.
-            await fs.rm(dir, { recursive: true, force: true }).catch((err) => {
-                console.error('Failed to remove temp clone:', err.message);
             });
         }
     });
@@ -283,6 +342,14 @@ function inOriginalOffset(date, original) {
 async function readCommits({ dir, branch, editShas }) {
     // --topo-order puts every parent before its children. The default date order can
     // list a parent after its child on a branch with merges.
+    const count = Number((await run(['rev-list', '--count', branch], { cwd: dir })).trim());
+
+    if (count > maxCommits()) {
+        throw new UserError(
+            `This branch has more than ${maxCommits().toLocaleString('en-US')} commits, which is more than GitReady can rewrite.`,
+        );
+    }
+
     const all = (await run(['rev-list', '--topo-order', '--reverse', branch], { cwd: dir }))
         .trim()
         .split('\n');
@@ -594,6 +661,8 @@ async function fetchRef({ dir, token, ref }) {
 
 module.exports = {
     GitError,
+    UserError,
+    MAX_CONCURRENT_JOBS,
     BusyError,
     isLeaseRejection,
     assertGitAvailable,

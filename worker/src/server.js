@@ -18,13 +18,27 @@ const {
     overSizeBudget,
     listBackups,
     BusyError,
+    MAX_CONCURRENT_JOBS,
 } = require('./git');
 const jobs = require('./jobs');
 const { runRewrite, runRestore } = require('./run');
 
 const app = express();
+
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    next();
+});
 const PORT = process.env.PORT || 8080;
 const HEARTBEAT_MS = 25 * 1000;
+// Read per request so a test can change it.
+const maxQueuedJobs = () => Number(process.env.GIT_MAX_QUEUED_JOBS || 6);
+
+// Jobs running or queued, and the users who own them. Tests swap the drivers.
+const drivers = { rewrite: runRewrite, restore: runRestore };
+const busyUsers = new Set();
+let inFlight = 0;
 
 // Mounted per route after the secret check, so an anonymous caller cannot make the
 // worker parse a 2 MB body.
@@ -73,6 +87,8 @@ const target = {
     branch: z.string(),
     sizeKb: z.number().nonnegative(),
     token: z.string().min(1),
+    // GitHub's numeric id. Absent from older backends, which skip the per-user limit.
+    userId: z.string().regex(/^\d{1,20}$/).optional(),
 };
 
 // git.js checks again. Checking here turns a bad target into a 400 before a job id.
@@ -110,17 +126,34 @@ const restoreSpec = z
     })
     .superRefine(checkTarget);
 
+function busy(res, retryAfter) {
+    res.set('Retry-After', retryAfter);
+    return res.status(503).json({ error: 'Busy, try again in a few seconds' });
+}
+
 function accept(spec, driver, res) {
     // Not a 400: the payload is fine, the repo is too big. The API shows this message.
     const tooLarge = overSizeBudget(spec.sizeKb);
 
     if (tooLarge) return res.status(413).json({ error: tooLarge });
 
+    if (spec.userId && busyUsers.has(spec.userId)) {
+        return res.status(429).json({ error: 'You already have a job running. Wait for it to finish.' });
+    }
+
+    if (inFlight - MAX_CONCURRENT_JOBS >= maxQueuedJobs()) return busy(res, '30');
+
     const job = jobs.create();
 
+    inFlight++;
+    if (spec.userId) busyUsers.add(spec.userId);
+
     // Not awaited: the response carries a job id, progress goes out over the event
-    // stream, and the drivers never reject.
-    driver(job, spec);
+    // stream, and the drivers never reject. The finally frees the slots however it ends.
+    Promise.resolve(drivers[driver](job, spec)).finally(() => {
+        inFlight--;
+        if (spec.userId) busyUsers.delete(spec.userId);
+    });
 
     res.status(202).json({ jobId: job.id, jobToken: job.token });
 }
@@ -142,7 +175,7 @@ app.post('/jobs', requireSharedSecret, json, (req, res) => {
 
     if (!parsed.success) return badRequest(res, parsed.error);
 
-    accept(parsed.data, runRewrite, res);
+    accept(parsed.data, 'rewrite', res);
 });
 
 // Listing needs no clone and no disk, so it answers inline rather than as a job.
@@ -157,8 +190,7 @@ app.post('/backups', requireSharedSecret, json, async (req, res) => {
         res.json({ backups: await listBackups(parsed.data) });
     } catch (err) {
         if (err instanceof BusyError) {
-            res.set('Retry-After', '5');
-            return res.status(503).json({ error: 'Busy, try again in a few seconds' });
+            return busy(res, '5');
         }
 
         console.error('Failed to list restore points:', err.message);
@@ -172,7 +204,7 @@ app.post('/restores', requireSharedSecret, json, (req, res) => {
 
     if (!parsed.success) return badRequest(res, parsed.error);
 
-    accept(parsed.data, runRestore, res);
+    accept(parsed.data, 'restore', res);
 });
 
 app.get('/jobs/:id', requireSharedSecret, (req, res) => {
@@ -291,5 +323,5 @@ if (require.main === module) {
         process.exit(1);
     });
 } else {
-    module.exports = { app };
+    module.exports = { app, drivers };
 }
