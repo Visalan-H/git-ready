@@ -5,7 +5,7 @@ loadEnv();
 
 const crypto = require('crypto');
 const path = require('path');
-const { existsSync } = require('fs');
+const { existsSync, createReadStream } = require('fs');
 const express = require('express');
 const cors = require('cors');
 const { z } = require('zod');
@@ -14,6 +14,7 @@ const {
     assertGitAvailable,
     sweepWorkRoot,
     sweepArtifacts,
+    openZipEntry,
     validateTarget,
     overSizeBudget,
     listBackups,
@@ -266,7 +267,7 @@ const EXPIRED_PAGE = `<!doctype html>
 // The browser fetches a finished download here, with the same query token and CORS
 // as the event stream. A wrong token is a 404. A swept job is gone, so a browser
 // navigation gets a readable 410 and an API call keeps the JSON 404.
-app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
+app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), async (req, res) => {
     const job = jobs.get(req.params.id);
 
     // An unknown id and a wrong token answer alike, so a guess learns nothing.
@@ -278,14 +279,31 @@ app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, 
     }
 
     const format = req.query.format === 'bundle' ? 'bundle' : 'zip';
-    const name = format === 'bundle' ? 'rewritten.bundle' : 'rewritten.zip';
-    const file = job.artifactDir && path.join(job.artifactDir, name);
+    const zip = job.artifactDir && path.join(job.artifactDir, 'rewritten.zip');
 
-    if (!file || !existsSync(file)) {
+    if (!zip || !existsSync(zip)) {
         return res.status(404).json({ error: 'No artifact for this job' });
     }
 
-    res.download(file, name);
+    if (format === 'zip') return res.download(zip, 'rewritten.zip');
+
+    // Only the zip is kept on disk, so the bundle streams out of it.
+    try {
+        const entry = await openZipEntry(zip, 'rewritten.bundle');
+
+        if (!entry) return res.status(404).json({ error: 'No artifact for this job' });
+
+        res.set({
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': entry.size,
+            'Content-Disposition': 'attachment; filename="rewritten.bundle"',
+        });
+        createReadStream(zip, { start: entry.start, end: entry.end })
+            .on('error', () => res.destroy())
+            .pipe(res);
+    } catch {
+        res.status(404).json({ error: 'No artifact for this job' });
+    }
 });
 
 // Express's default handler sends a stack trace with paths and versions.

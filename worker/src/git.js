@@ -279,6 +279,7 @@ async function withRepo({ token, owner, repo, branch, sizeKb, remote, onPhase },
                 ],
                 { token },
             );
+            await assertCloneSize(dir);
 
             return await fn({
                 dir,
@@ -561,8 +562,52 @@ function zipStored(zipPath, files) {
     });
 }
 
+const DEFAULT_MAX_ARTIFACT_BYTES = 2 * 1024 * 1024 * 1024;
+
+// Read on every call, so a test or an operator change takes effect without a reload.
+function maxArtifactBytes() {
+    const value = Number(process.env.GIT_MAX_ARTIFACT_BYTES);
+    return value > 0 ? value : DEFAULT_MAX_ARTIFACT_BYTES;
+}
+
+// Sums file sizes under a folder. A missing folder is zero bytes.
+async function dirBytes(dir) {
+    let entries;
+
+    try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+        return 0;
+    }
+
+    const sizes = await Promise.all(
+        entries.map(async (entry) => {
+            const full = path.join(dir, entry.name);
+
+            if (entry.isDirectory()) return dirBytes(full);
+            return fs.stat(full).then((stat) => stat.size, () => 0);
+        }),
+    );
+
+    return sizes.reduce((sum, size) => sum + size, 0);
+}
+
+function artifactBytes() {
+    return dirBytes(ARTIFACT_ROOT);
+}
+
+// GitHub's reported size can lag the real one, so measure the clone itself.
+async function assertCloneSize(dir) {
+    const tooLarge = overSizeBudget((await dirBytes(dir)) / 1024);
+
+    if (tooLarge) throw new Error(tooLarge);
+}
+
 // Writes a bundle of the rewritten branch, zipped with push steps and sign.sh.
-async function packageBranch({ dir, branch, newHead, jobId }) {
+// Only the zip stays on disk. The bundle is stored uncompressed inside it, and
+// openZipEntry serves the standalone .bundle download from there.
+// `makeRoom(bytes)` evicts old downloads until `bytes` fit in the total budget.
+async function packageBranch({ dir, branch, newHead, jobId, makeRoom }) {
     check(SHA, newHead, 'new head');
     check(JOB_ID, jobId, 'job id');
 
@@ -576,6 +621,19 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
         const bundlePath = path.join(outDir, 'rewritten.bundle');
         await run(['bundle', 'create', bundlePath, branch], { cwd: dir });
 
+        // The zip holds a second copy while it is built, so the peak is twice this.
+        const bundleBytes = (await fs.stat(bundlePath)).size;
+        const budget = maxArtifactBytes();
+
+        if (bundleBytes > budget) {
+            throw new Error(
+                `This download is ${Math.round(bundleBytes / 1048576)} MB, over the ` +
+                    `${Math.round(budget / 1048576)} MB limit for a download`,
+            );
+        }
+
+        await makeRoom?.(bundleBytes * 2);
+
         const readmePath = path.join(outDir, 'README.txt');
         await fs.writeFile(readmePath, pushReadme(branch));
         // Force LF: a Windows checkout can add CRLF, and sh rejects it.
@@ -587,12 +645,49 @@ async function packageBranch({ dir, branch, newHead, jobId }) {
         // memory. -0 skips compression, since a bundle is already compressed.
         const zipPath = path.join(outDir, 'rewritten.zip');
         await zipStored(zipPath, [bundlePath, readmePath, signPath]);
+        await fs.rm(bundlePath, { force: true });
 
-        return { dir: outDir, bundle: bundlePath, zip: zipPath };
+        return { dir: outDir, zip: zipPath };
     } catch (err) {
         // A failed job gets no cleanup hook, so remove its files here.
         await removeArtifacts(jobId);
         throw err;
+    }
+}
+
+// Finds a stored (uncompressed) entry in a zip and returns where its bytes sit, so
+// the route can stream it without unpacking a second copy to disk.
+async function openZipEntry(zipPath, name) {
+    const handle = await fs.open(zipPath, 'r');
+
+    try {
+        const total = (await handle.stat()).size;
+        const header = Buffer.alloc(30);
+        let pos = 0;
+
+        while (pos + 30 <= total) {
+            await handle.read(header, 0, 30, pos);
+
+            if (header.readUInt32LE(0) !== 0x04034b50) return null;
+
+            const method = header.readUInt16LE(8);
+            const size = header.readUInt32LE(18);
+            const nameLen = header.readUInt16LE(26);
+            const extraLen = header.readUInt16LE(28);
+            const nameBuf = Buffer.alloc(nameLen);
+            await handle.read(nameBuf, 0, nameLen, pos + 30);
+
+            const start = pos + 30 + nameLen + extraLen;
+
+            if (method !== 0 || size === 0xffffffff) return null;
+            if (nameBuf.toString() === name) return { start, end: start + size - 1, size };
+
+            pos = start + size;
+        }
+
+        return null;
+    } finally {
+        await handle.close();
     }
 }
 
@@ -669,6 +764,11 @@ module.exports = {
     sweepWorkRoot,
     sweepArtifacts,
     removeArtifacts,
+    ARTIFACT_ROOT,
+    artifactBytes,
+    maxArtifactBytes,
+    openZipEntry,
+    assertCloneSize,
     validateTarget,
     overSizeBudget,
     withRepo,

@@ -21,6 +21,7 @@ const {
     isLeaseRejection,
     sweepWorkRoot,
     removeArtifacts,
+    openZipEntry,
 } = require('../src/git');
 
 function git(dir, args, env) {
@@ -234,10 +235,15 @@ test.skipIf(!hasZip())('download mode packages the rewrite as a bundle and zip, 
 
     // The bundle reconstructs the rewritten history: cloning from it lands the branch on
     // the new head with the edited message.
-    expect(fs.existsSync(artifacts.bundle)).toBe(true);
+    // Only the zip stays on disk: the standalone bundle is deleted after zipping.
+    expect(fs.existsSync(path.join(artifacts.dir, 'rewritten.bundle'))).toBe(false);
+    const entry = await openZipEntry(artifacts.zip, 'rewritten.bundle');
+    const bundlePath = path.join(os.tmpdir(), `gitready-${jobId}.bundle`);
+    fs.writeFileSync(bundlePath, fs.readFileSync(artifacts.zip).subarray(entry.start, entry.end + 1));
+    bases.push(bundlePath);
     const restored = fs.mkdtempSync(path.join(os.tmpdir(), 'gitready-frombundle-'));
     bases.push(restored);
-    execFileSync('git', ['clone', '-q', '--branch', 'main', artifacts.bundle, restored]);
+    execFileSync('git', ['clone', '-q', '--branch', 'main', bundlePath, restored]);
     expect(git(restored, ['rev-parse', 'HEAD']).trim()).toBe(artifacts.newHead);
     expect(git(restored, ['log', '-1', '--format=%B', 'HEAD'])).toBe('second, edited\n');
 

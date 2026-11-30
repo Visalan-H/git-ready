@@ -1,5 +1,5 @@
 const { withRepo, isLeaseRejection, removeArtifacts, GitError, UserError } = require('./git');
-const { publish, finish, ARTIFACT_RETENTION_MS } = require('./jobs');
+const { publish, finish, enforceArtifactBudget, ARTIFACT_RETENTION_MS } = require('./jobs');
 const { refreshContributors } = require('./contributors');
 
 const progress = (job) => (phase) => publish(job, 'progress', { phase });
@@ -36,7 +36,11 @@ async function runRewrite(job, spec) {
                 if (download) {
                     publish(job, 'progress', { phase: 'packaging' });
 
-                    const artifacts = await packageBranch({ newHead, jobId: job.id });
+                    const artifacts = await packageBranch({
+                        newHead,
+                        jobId: job.id,
+                        makeRoom: enforceArtifactBudget,
+                    });
                     return { output: 'download', rewritten: commits.length, dir: artifacts.dir };
                 }
 

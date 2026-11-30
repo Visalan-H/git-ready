@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { artifactBytes, maxArtifactBytes } = require('./git');
 
 // Long enough that a browser reconnecting after a dropped stream still finds the
 // outcome, short enough that finished jobs stop holding a token in memory.
@@ -60,6 +61,30 @@ function subscribe(job, write) {
     return () => job.subscribers.delete(write);
 }
 
+// Expires a finished download early, the same way the hourly sweep does, so its link
+// shows the expired page.
+async function expire(id, job) {
+    jobs.delete(id);
+    await job.cleanup?.();
+}
+
+// Evicts the oldest finished downloads until `extraBytes` more fit in the budget.
+async function enforceArtifactBudget(extraBytes = 0) {
+    const budget = maxArtifactBytes();
+
+    while ((await artifactBytes()) + extraBytes > budget) {
+        let oldest = null;
+
+        jobs.forEach((job, id) => {
+            if (!job.cleanup || !job.finishedAt) return;
+            if (!oldest || job.finishedAt < oldest.job.finishedAt) oldest = { id, job };
+        });
+
+        if (!oldest) return;
+        await expire(oldest.id, oldest.job);
+    }
+}
+
 setInterval(() => {
     const now = Date.now();
 
@@ -72,6 +97,8 @@ setInterval(() => {
             jobs.delete(id);
         }
     });
+
+    enforceArtifactBudget().catch((err) => console.error('Artifact budget sweep failed:', err.message));
 }, SWEEP_MS).unref();
 
-module.exports = { ARTIFACT_RETENTION_MS, create, get, publish, finish, subscribe };
+module.exports = { ARTIFACT_RETENTION_MS, enforceArtifactBudget, create, get, publish, finish, subscribe };
