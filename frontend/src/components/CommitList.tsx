@@ -49,7 +49,7 @@ const isTextField = (el: EventTarget | null) =>
     (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 interface RowActions {
-    open: (sha: string, vague: boolean) => void;
+    open: (sha: string) => void;
     close: () => void;
     focus: (sha: string) => void;
     select: (sha: string) => void;
@@ -200,10 +200,10 @@ export function CommitList({
         el?.scrollIntoView({ block: 'nearest' });
     }
 
-    function open(sha: string, vague: boolean) {
+    // Opening a row never asks Groq for anything. Suggestions run only when Suggest is pressed.
+    function open(sha: string) {
         setOpenSha(sha);
         setFocusSha(sha);
-        if (vague && suggesting[sha] === undefined && !disabled) void suggest(sha);
     }
 
     function close() {
@@ -218,7 +218,6 @@ export function CommitList({
         focusRow,
         onToggleSelect,
         squashState,
-        rowOf: (c: Commit) => rowOf(c, problems, edits),
         disabled,
         suggest,
         accept,
@@ -233,7 +232,7 @@ export function CommitList({
     // callback changed identity. Each call reads the latest handlers.
     const actions = useMemo<RowActions>(
         () => ({
-            open: (sha, vague) => handlers.current.open(sha, vague),
+            open: (sha) => handlers.current.open(sha),
             close: () => handlers.current.close(),
             focus: setFocusSha,
             select: (sha) => handlers.current.onToggleSelect(sha),
@@ -283,7 +282,7 @@ export function CommitList({
                 if (!current) return;
                 e.preventDefault();
                 if (opened === current.sha) h.close();
-                else h.open(current.sha, h.rowOf(current).vague);
+                else h.open(current.sha);
             } else if (action === 'close') {
                 if (opened) {
                     e.preventDefault();
@@ -322,7 +321,6 @@ export function CommitList({
                         commit={commit}
                         edit={edits[commit.sha]}
                         state={row.state}
-                        vague={row.vague}
                         tags={tags}
                         squashed={squashed}
                         block={block}
@@ -348,7 +346,6 @@ interface RowProps {
     commit: Commit;
     edit: Edit | undefined;
     state: RowState;
-    vague: boolean;
     tags: RowTag[];
     squashed: boolean;
     block: SquashBlock | null;
@@ -383,7 +380,6 @@ const CommitRow = memo(function CommitRow({
     commit,
     edit,
     state,
-    vague,
     tags,
     squashed,
     block,
@@ -456,7 +452,7 @@ const CommitRow = memo(function CommitRow({
             } ${squashed && !isOpen ? 'opacity-60' : ''}`}
         >
             <label
-                className={`relative -mx-[5px] grid h-8 w-8 cursor-pointer place-items-center justify-self-center transition-[margin,opacity] duration-[260ms] ${
+                className={`relative -mx-[5px] grid h-8 w-8 cursor-pointer place-items-center justify-self-center transition-[margin,opacity] duration-[260ms] pointer-coarse:-my-1 pointer-coarse:h-11 pointer-coarse:w-11 ${
                     pinned ? 'mt-0.5' : ''
                 } ${
                     isSelected || isOpen
@@ -471,8 +467,14 @@ const CommitRow = memo(function CommitRow({
                     onChange={() => actions.select(sha)}
                     aria-label={`Select ${short} for bulk edit`}
                     title="Select for bulk edit (X)"
-                    className="h-3.5 w-3.5 cursor-pointer rounded border-line2 accent-acc"
+                    className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 />
+                <span
+                    aria-hidden
+                    className="pointer-events-none grid h-3.5 w-3.5 place-items-center rounded border border-ctl text-acc-ink transition-colors peer-checked:border-acc peer-checked:bg-acc peer-focus-visible:ring-2 peer-focus-visible:ring-acc peer-disabled:opacity-50"
+                >
+                    {isSelected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                </span>
             </label>
             <span
                 aria-hidden
@@ -489,10 +491,10 @@ const CommitRow = memo(function CommitRow({
                         <button
                             type="button"
                             ref={(el) => actions.register(sha, el)}
-                            onClick={() => actions.open(sha, vague)}
+                            onClick={() => actions.open(sha)}
                             onFocus={() => actions.focus(sha)}
-                            aria-expanded={false}
-                            aria-label={`Edit ${short}: ${subject(value)}`}
+                            aria-expanded={isOpen}
+                            aria-label={`Edit ${short}: ${subject(value)}${changed ? `. Changed from: ${subject(original)}` : ''}`}
                             title={`${author.name}, press Enter to edit`}
                             className="flex min-h-10 w-full min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-md text-left"
                         >
@@ -562,7 +564,7 @@ const CommitRow = memo(function CommitRow({
                     onClick={copySha}
                     title="Copy full SHA"
                     aria-label={copied ? 'Copied' : `Copy full SHA ${short}`}
-                    className="relative shrink-0 cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text pointer-coarse:min-h-9 pointer-coarse:px-2"
+                    className="relative shrink-0 cursor-pointer rounded px-1 font-mono text-xs text-faint hover:text-text before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] pointer-coarse:min-h-9 pointer-coarse:px-2 pointer-coarse:before:-inset-y-1"
                 >
                     <span className={copied ? 'invisible' : ''}>{short}</span>
                     {copied && <Check aria-hidden className="motion-fade absolute inset-0 m-auto h-3.5 w-3.5 text-acc-txt" />}

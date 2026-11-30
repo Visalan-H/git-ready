@@ -13,6 +13,7 @@ import {
 import { afterPush, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
 import { changesContributors } from '../lib/authors';
 import { mergeEdit } from '../lib/edits';
+import { fixedCount } from '../lib/review';
 import { cacheScore, scoreOf } from '../lib/picker';
 import { emptyHistory, record, sameEdits, undo, type History } from '../lib/history';
 import { filterCommits, problemsOf, progressOf, type Filter } from '../lib/queue';
@@ -81,6 +82,11 @@ export function Workspace({
     const [backupCount, setBackupCount] = useState<number | null>(null);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
     const [showGraph, setShowGraph] = useState(false);
+    // Off by default: the refresh takes the default branch away for about 20 seconds.
+    const [refreshChoice, setRefreshChoice] = useState(false);
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    const quickFailureRef = useRef<HTMLParagraphElement>(null);
+    const quickWasRunning = useRef(false);
     // Set when a job removed AI co-authors, because GitHub's cached contributors list
     // still shows them. 'download' means the rewrite is not on GitHub yet.
     const [staleContributors, setStaleContributors] = useState<StaleContributors | null>(null);
@@ -105,19 +111,20 @@ export function Workspace({
     const losingVerified = commits.slice(0, oldestEdited + 1).filter((commit) => commit.verified).length;
     // GitHub builds the contributors list from the default branch only, so that is the
     // one branch the post-push rename round trip runs on.
-    const refreshesContributors =
+    const canRefreshContributors =
         audit?.branch === repo.default_branch && changesContributors(commits, edits);
+    const refreshesContributors = canRefreshContributors && refreshChoice;
 
     const problems = useMemo(() => (audit ? problemsOf(audit, edits) : []), [audit, edits]);
     const { total, left } = progressOf(problems);
     const shown = useMemo(
-        () => filterCommits(commits, filter, problems, edits),
-        [commits, filter, problems, edits],
+        () => filterCommits(commits, filter, problems),
+        [commits, filter, problems],
     );
     const historyShas = useMemo(() => commits.map((commit) => commit.sha), [commits]);
     const counts = useMemo(
-        () => ({ toFix: left, fixed: editedCount, all: commits.length }),
-        [left, editedCount, commits.length],
+        () => ({ toFix: left, fixed: fixedCount(problems), all: commits.length }),
+        [left, problems, commits.length],
     );
 
     function resetEdits() {
@@ -127,6 +134,7 @@ export function Workspace({
         setCanUndo(false);
         setToast(null);
         setSelectedShas(new Set());
+        setRefreshChoice(false);
     }
 
     const fetchHistory = useCallback(() => {
@@ -163,8 +171,9 @@ export function Workspace({
     useEffect(() => () => onEditedCountChange?.(0), [onEditedCountChange]);
     useEffect(() => () => onRunningChange?.(false), [onRunningChange]);
 
-    // Staged edits live only in memory, so a reload loses them just like a running job.
-    const unsaved = running || editedCount > 0;
+    // Staged edits live only in memory, so a reload loses them. A running job lives on
+    // the worker, so leaving then is safe.
+    const unsaved = !running && editedCount > 0;
     useEffect(() => {
         if (!unsaved) return;
         const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -257,6 +266,27 @@ export function Workspace({
         onRunningChange: setSuggesting,
     });
 
+    // The Fix all button disables while it runs, which drops focus. Hand it to the
+    // failure line, or the heading, when the run ends.
+    useEffect(() => {
+        if (quickWasRunning.current && !quick.running) {
+            const failure = quickFailureRef.current?.textContent ? quickFailureRef.current : null;
+            (failure ?? headingRef.current)?.focus({ preventScroll: true });
+        }
+        quickWasRunning.current = quick.running;
+    }, [quick.running]);
+
+    // The page title follows the screen, so tabs and history entries tell screens apart.
+    useEffect(() => {
+        const screen = {
+            commits: '',
+            review: 'Review · ',
+            backups: 'Backups · ',
+            job: job?.kind === 'download' ? 'Download · ' : job?.kind === 'restore' ? 'Restore · ' : 'Push · ',
+        }[view];
+        document.title = `${screen}${repo.full_name} · GitReady`;
+    }, [view, job?.kind, repo.full_name]);
+
     const toggleSelect = useCallback((sha: string) => {
         setSelectedShas((prev) => {
             const next = new Set(prev);
@@ -274,7 +304,7 @@ export function Workspace({
         setFilter(next);
         if (!audit) return;
         const visible = new Set(
-            filterCommits(commits, next, problems, edits).map((c) => c.sha),
+            filterCommits(commits, next, problems).map((c) => c.sha),
         );
         setSelectedShas((prev) => new Set([...prev].filter((sha) => visible.has(sha))));
     });
@@ -398,7 +428,9 @@ export function Workspace({
     if (!audit) {
         return (
             <div className="w-full max-w-4xl mx-auto py-24 px-4 text-center flex flex-col items-center justify-center gap-3">
-                <span className="text-sm animate-pulse text-mute">Reading your history…</span>
+                <span role="status" className="text-sm animate-pulse text-mute">
+                    Reading your history…
+                </span>
             </div>
         );
     }
@@ -448,7 +480,7 @@ export function Workspace({
                 <div className="mx-auto flex max-w-4xl flex-col gap-5">
                     {view === 'commits' && (
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                            <h1 className="font-serif text-[28px] leading-tight text-text">
+                            <h1 ref={headingRef} tabIndex={-1} className="font-serif text-[28px] leading-tight text-text outline-none">
                                 {left > 0 ? `${left} left to fix` : 'All clean. Ready to push.'}
                             </h1>
                             {total > 0 && (
@@ -486,12 +518,24 @@ export function Workspace({
                                           : `Fix all ${quick.count}`}
                                 </Button>
                             )}
-                            {quick.failure && !quick.running && (
-                                <p className="basis-full text-xs text-bad">
-                                    {quick.failure.count} {quick.failure.count === 1 ? 'commit' : 'commits'} could not
-                                    be rewritten: {quick.failure.reason}
+                            {(quick.count > 0 || quick.running) && (
+                                <p className="basis-full text-xs text-mute">
+                                    Sends each commit's changes to Groq to write messages.
                                 </p>
                             )}
+                            <p
+                                ref={quickFailureRef}
+                                role="status"
+                                tabIndex={-1}
+                                className="basis-full text-xs text-bad outline-none empty:hidden"
+                            >
+                                {quick.failure && !quick.running && (
+                                    <>
+                                        {quick.failure.count} {quick.failure.count === 1 ? 'commit' : 'commits'} could
+                                        not be rewritten: {quick.failure.reason}
+                                    </>
+                                )}
+                            </p>
                         </div>
                     )}
 
@@ -522,7 +566,9 @@ export function Workspace({
                             edits={edits}
                             branch={audit.branch}
                             losingVerified={losingVerified}
+                            canRefreshContributors={canRefreshContributors}
                             refreshesContributors={refreshesContributors}
+                            onRefreshChange={setRefreshChoice}
                             busy={busy}
                             publicRepo={!repo.private}
                             onPush={apply}

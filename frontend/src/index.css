@@ -13,6 +13,7 @@
   --color-panel2: var(--panel2);
   --color-line: var(--line);
   --color-line2: var(--line2);
+  --color-ctl: var(--ctl);
   --color-text: var(--text);
   --color-mute: var(--mute);
   --color-faint: var(--faint);
@@ -55,6 +56,8 @@
   --panel2: #f9f4ea;
   --line: rgba(40, 30, 10, 0.1);
   --line2: rgba(40, 30, 10, 0.18);
+  /* Form control borders: 3.6:1 on the page, 4.0:1 on panels. */
+  --ctl: #857d6e;
   --text: #1d1a15;
   --mute: #655d51;
   --faint: #766c5c;
@@ -71,8 +74,8 @@
   --glass-hover: #f9f4ea;
   --glass-line: rgba(40, 30, 10, 0.18);
   --art-opacity: 0.6;
-  --warn: #9a5c00;
-  --warn-soft: rgba(154, 92, 0, 0.08);
+  --warn: #855000;
+  --warn-soft: rgba(133, 80, 0, 0.08);
   --ai: #4a6fa5;
   --input: #fff;
   --shadow: 0 30px 80px rgba(60, 40, 10, 0.16);
@@ -91,6 +94,8 @@
   --panel2: #211d30;
   --line: rgba(255, 255, 255, 0.08);
   --line2: rgba(255, 255, 255, 0.14);
+  /* 3.9:1 on the page, 3.7:1 on panels. */
+  --ctl: #767087;
   --text: #f2eff7;
   --mute: #a39cb3;
   --faint: #8c8599;
@@ -119,6 +124,11 @@
   --heat3: #7c5cd6;
   --heat4: #b49cff;
   --art: url(/night.webp);
+}
+
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -195,6 +205,10 @@ html {
     transition-duration: 150ms;
   }
 
+  input[type='checkbox'] {
+    border-color: var(--ctl);
+  }
+
   :focus-visible {
     outline: 2px solid var(--acc);
     outline-offset: 1px;
@@ -265,6 +279,7 @@ html {
   *, *::before, *::after {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
 }

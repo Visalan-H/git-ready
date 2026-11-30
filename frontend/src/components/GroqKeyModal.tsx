@@ -4,6 +4,7 @@ import { apiError } from '../lib/github';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Modal } from './ui/modal';
+import { Toast } from './ui/toast';
 
 /** Paste, replace or remove the user's own Groq key. The key goes to the server once and never comes back. */
 export function GroqKeyModal({
@@ -20,7 +21,7 @@ export function GroqKeyModal({
     const [key, setKey] = useState('');
     const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [announced, setAnnounced] = useState('');
+    const [toast, setToast] = useState<string | null>(null);
 
     function close() {
         setKey('');
@@ -35,7 +36,7 @@ export function GroqKeyModal({
         try {
             await saveGroqKey(key.trim());
             onChange(true);
-            setAnnounced('Groq key saved.');
+            setToast('Groq key saved');
             close();
         } catch (err) {
             setError(apiError(err));
@@ -50,7 +51,7 @@ export function GroqKeyModal({
         try {
             await deleteGroqKey();
             onChange(false);
-            setAnnounced('Groq key removed.');
+            setToast('Groq key removed');
             close();
         } catch (err) {
             setError(apiError(err));
@@ -61,9 +62,7 @@ export function GroqKeyModal({
 
     return (
         <>
-            <span role="status" className="sr-only">
-                {announced}
-            </span>
+            {toast && <Toast message={toast} onDismiss={() => setToast(null)} durationMs={3000} />}
             <Modal
                 open={open}
                 onClose={close}

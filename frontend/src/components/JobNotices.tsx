@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Downloads } from '../lib/github';
 import { describeJob, type JobEvent, type StaleContributors } from '../lib/jobs';
 import { buttonClasses } from './ui/button-classes';
@@ -90,6 +91,19 @@ export function JobNotices({
 }) {
     const pushing = event?.type === 'progress';
 
+    // The worker deletes the files after a while, so the links must not outlive them.
+    const expiresAt = event?.type === 'done' ? event.expiresAt : undefined;
+    const [expired, setExpired] = useState(false);
+    useEffect(() => {
+        if (!downloads) return;
+        const at = expiresAt ?? Date.now() + 10 * 60 * 1000;
+        const id = setTimeout(() => setExpired(true), Math.max(0, at - Date.now()));
+        return () => {
+            clearTimeout(id);
+            setExpired(false);
+        };
+    }, [downloads, expiresAt]);
+
     return (
         <>
             {event && (
@@ -118,7 +132,7 @@ export function JobNotices({
                 <ContributorsNotice stale={stale} branch={branch} fullName={fullName} onDismiss={onDismissStale} />
             )}
 
-            {downloads && !running && (
+            {downloads && !running && !expired && (
                 <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-acc-line bg-acc-soft p-4 text-xs sm:flex-row sm:items-center">
                     <div>
                         <p className="font-semibold text-text">Rewritten history ready for download</p>

@@ -46,3 +46,26 @@ export function miniGrid(commits: Commit[], edits: Edits, weeks: number): number
         ),
     );
 }
+
+export interface GraphSummary {
+    total: number;
+    busiest: { day: string; count: number } | null;
+    months: { month: string; count: number }[];
+}
+
+/** Totals for people who cannot see the squares: all commits, the busiest day and a count per month. */
+export function summarize(counts: Map<string, number>): GraphSummary {
+    let total = 0;
+    let busiest: GraphSummary['busiest'] = null;
+    const perMonth = new Map<string, number>();
+    for (const [day, count] of counts) {
+        total += count;
+        if (!busiest || count > busiest.count) busiest = { day, count };
+        const month = day.slice(0, 7);
+        perMonth.set(month, (perMonth.get(month) ?? 0) + count);
+    }
+    const months = [...perMonth]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([month, count]) => ({ month, count }));
+    return { total, busiest, months };
+}

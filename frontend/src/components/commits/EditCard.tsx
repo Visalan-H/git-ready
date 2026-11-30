@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Commit, Edits, Patch } from '../../lib/github';
-import { fromPickerValue, offsetOf, toPickerValue } from '../../lib/dates';
+import { fromPickerValue, localOffsetAt, localOffsetForValue, toPickerValue, zoneLabel } from '../../lib/dates';
 import { effectiveAuthor, type Identity } from '../../lib/authors';
 import { ghostFor } from '../../lib/commitKeys';
 import { body, hasSubject, LONG_BODY, subject, withSubject } from '../../lib/messages';
@@ -197,13 +197,14 @@ export function EditCard({
                             (inputRef.current ?? rootRef.current?.querySelector('textarea'))?.focus({ preventScroll: true });
                             onSuggest();
                         }}
-                        title="Suggest a conventional commit message from the diff"
+                        title="Suggest a conventional commit message. Sends this commit's diff to Groq."
                         className="h-[42px] w-[6.75rem] shrink-0 self-end sm:self-auto"
                     >
                         {suggestion === 'loading' ? 'Suggesting' : 'Suggest'}
                     </Button>
                 </div>
             )}
+            {!squashed && <p className="-mt-1 text-[11px] text-faint">Suggest sends this commit's diff to Groq.</p>}
 
             {offer && !ghost && (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-mute">
@@ -214,11 +215,11 @@ export function EditCard({
                         type="button"
                         disabled={disabled}
                         onClick={onAccept}
-                        className="cursor-pointer font-medium underline hover:text-text disabled:opacity-50"
+                        className="relative cursor-pointer font-medium underline hover:text-text disabled:opacity-50 before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] pointer-coarse:before:-inset-y-3"
                     >
                         Use it
                     </button>
-                    <button type="button" onClick={onDismiss} className="cursor-pointer underline hover:text-text">
+                    <button type="button" onClick={onDismiss} className="relative cursor-pointer underline hover:text-text before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] pointer-coarse:before:-inset-y-3">
                         Dismiss
                     </button>
                 </div>
@@ -276,10 +277,12 @@ export function EditCard({
                 />
 
                 <DateTimePicker
-                    value={toPickerValue(currentDate)}
+                    value={toPickerValue(currentDate, localOffsetAt(Date.parse(currentDate)))}
+                    zone={zoneLabel(localOffsetAt(Date.parse(currentDate)))}
                     disabled={disabled}
                     onChange={(next) => {
-                        const iso = fromPickerValue(next, offsetOf(currentDate));
+                        // Written in the offset the browser has on that wall time, so the picked day stays the day.
+                        const iso = fromPickerValue(next, localOffsetForValue(next) ?? 0);
                         if (iso) onEditDate(iso);
                     }}
                     aria-label={`Author date for ${short}`}

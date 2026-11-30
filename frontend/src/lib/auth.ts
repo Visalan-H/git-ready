@@ -59,6 +59,10 @@ export async function fetchUser(): Promise<User | null> {
     }
 }
 
+export async function deleteAccount(): Promise<void> {
+    await api.post('/api/auth/disconnect');
+}
+
 export async function logout() {
     try {
         await api.post('/api/auth/logout');

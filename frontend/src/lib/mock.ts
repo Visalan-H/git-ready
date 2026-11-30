@@ -180,6 +180,21 @@ export function installMock(api: AxiosInstance) {
             if (found) found.private = Boolean(isPrivate);
             return reply({ private: Boolean(isPrivate) }, config);
         }
+        if (url.startsWith('/api/users/')) {
+            const login = decodeURIComponent(url.slice('/api/users/'.length));
+            if (login.toLowerCase().startsWith('nobody')) {
+                // The lookup accepts 404 as an answer, so it resolves like a real response.
+                return Promise.resolve({
+                    data: { error: 'No such GitHub user.' },
+                    status: 404,
+                    statusText: 'Not Found',
+                    headers: {},
+                    config: config as never,
+                });
+            }
+            const id = 1000 + [...login].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+            return reply({ id, login, name: null, avatarUrl: `https://avatars.githubusercontent.com/u/${id}?v=4` }, config);
+        }
         if (url === '/api/repos') return reply(repos, config);
         if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);

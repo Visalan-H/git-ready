@@ -6,6 +6,28 @@ const FOCUSABLE =
 
 const EXIT_MS = 150;
 
+// The last few elements that had focus, so a dialog can hand focus back to its opener.
+const recentFocus: HTMLElement[] = [];
+if (typeof document !== 'undefined') {
+    document.addEventListener(
+        'focusin',
+        (e) => {
+            const el = e.target;
+            if (!(el instanceof HTMLElement) || el === document.body) return;
+            recentFocus.push(el);
+            if (recentFocus.length > 8) recentFocus.shift();
+        },
+        true,
+    );
+}
+
+function tabStops(root: HTMLElement | null): HTMLElement[] {
+    return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+        // A roving tab list leaves its other tabs at tabIndex -1, so they are not stops.
+        (el) => el.tabIndex >= 0 && !el.closest('[inert]') &&(el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0),
+    );
+}
+
 export interface ModalProps {
     open: boolean;
     onClose: () => void;
@@ -44,7 +66,6 @@ export function Modal({
     // not the close button.
     React.useEffect(() => {
         if (!open) return;
-        const previous = document.activeElement as HTMLElement | null;
         const dialog = dialogRef.current;
         const target =
             dialog?.querySelector<HTMLElement>('[data-autofocus]') ??
@@ -53,7 +74,14 @@ export function Modal({
             ) ??
             dialog;
         target?.focus();
-        return () => previous?.focus();
+        return () => {
+            // The opener may be gone, such as a menu item in a closed menu, so fall back
+            // to the latest element outside the dialog that still exists.
+            const back = [...recentFocus]
+                .reverse()
+                .find((el) => el.isConnected && !dialog?.contains(el) && !el.hasAttribute('disabled'));
+            back?.focus();
+        };
     }, [open]);
 
     // Freeze the page behind the dialog, and pad for the scrollbar that disappears.
@@ -76,17 +104,23 @@ export function Modal({
     function trapTab(e: React.KeyboardEvent) {
         if (e.key !== 'Tab') return;
         const dialog = dialogRef.current;
-        const items = Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+        const items = tabStops(dialog);
         if (!items.length) return e.preventDefault();
 
         const first = items[0];
         const last = items[items.length - 1];
-        const active = document.activeElement;
+        const active = document.activeElement as HTMLElement | null;
+        const before = (el: HTMLElement) => !!active && !!(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const after = (el: HTMLElement) => !!active && !!(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
 
-        if (e.shiftKey && (active === first || active === dialog)) {
+        // Focus on something that is not in the list, such as a scrollable area, still wraps at the ends.
+        const atStart = active === first || active === dialog || (!items.includes(active as HTMLElement) && !after(first));
+        const atEnd = active === last || (!items.includes(active as HTMLElement) && !before(last));
+
+        if (e.shiftKey && atStart) {
             e.preventDefault();
             last.focus();
-        } else if (!e.shiftKey && active === last) {
+        } else if (!e.shiftKey && atEnd) {
             e.preventDefault();
             first.focus();
         }

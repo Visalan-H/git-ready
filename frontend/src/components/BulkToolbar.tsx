@@ -11,7 +11,7 @@ const TIMEZONE_PRESETS = [
     { label: 'CET', offset: '+01:00' },
 ];
 
-// Acts on `selectedShas`, or on every commit when nothing is selected.
+// Acts only on `selectedShas`. With nothing selected the buttons stay off.
 export function BulkToolbar({
     commits,
     edits,
@@ -37,9 +37,8 @@ export function BulkToolbar({
     );
 
     // Squashed commits take their survivor's author, so author edits skip them.
-    const activeSelected = selectedShas.size > 0
-        ? commits.filter((c) => selectedShas.has(c.sha))
-        : commits;
+    const activeSelected = commits.filter((c) => selectedShas.has(c.sha));
+    const none = activeSelected.length === 0;
     const authorTargets = activeSelected.filter((c) => !edits[c.sha]?.squash);
 
     // One shared author shows as the current pick; a mix shows as "mixed."
@@ -50,21 +49,21 @@ export function BulkToolbar({
 
     function applyTimezone(offsetStr: string) {
         const parsed = parseOffset(offsetStr);
-        if (disabled || parsed === null) return;
+        if (disabled || none || parsed === null) return;
         for (const c of activeSelected) {
             onEditDate(c.sha, applyZone(iso(c), parsed));
         }
     }
 
     function shiftTime(minutes: number) {
-        if (disabled) return;
+        if (disabled || none) return;
         for (const c of activeSelected) {
             onEditDate(c.sha, shiftIso(iso(c), minutes));
         }
     }
 
     function setAuthor(name: string, email: string) {
-        if (disabled) return;
+        if (disabled || none) return;
         for (const c of authorTargets) {
             // A commit already written as this identity keeps its own spelling, which
             // also drops any author edit staged on it earlier.
@@ -99,15 +98,16 @@ export function BulkToolbar({
                         Bulk edit
                     </span>
                     <span className="rounded-full bg-acc-soft px-2 py-0.5 text-[11.5px] text-acc-txt">
-                        {selectedShas.size > 0 ? `${selectedShas.size} selected` : `all ${commits.length}`}
+                        {none ? 'none selected' : `${activeSelected.length} selected`}
                     </span>
+                    {none && <span className="text-[11px] text-faint">Select commits first</span>}
                 </div>
 
-                {selectedShas.size > 0 && (
+                {!none && (
                     <button
                         type="button"
                         onClick={() => onSelectShas(new Set())}
-                        className="text-mute hover:text-text underline text-[11px] cursor-pointer"
+                        className="relative text-mute hover:text-text underline text-[11px] cursor-pointer before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] pointer-coarse:before:-inset-y-3"
                     >
                         Clear selection
                     </button>
@@ -122,7 +122,7 @@ export function BulkToolbar({
                     value=""
                     onChange={(e) => applyTimezone(e.target.value)}
                     aria-label="Timezone"
-                    disabled={disabled}
+                    disabled={disabled || none}
                     className="mr-2 h-[30px] rounded-[7px] border border-line2 bg-panel2 px-2 text-xs text-text cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     <option value="" disabled>
@@ -136,10 +136,10 @@ export function BulkToolbar({
                 </select>
                 {/* Grouped so the nudges wrap together on narrow screens. */}
                 <div className="flex items-center gap-1.5">
-                    <button type="button" disabled={disabled} onClick={() => shiftTime(-24 * 60)} className={nudgeBtn} title="1 day earlier">−1d</button>
-                    <button type="button" disabled={disabled} onClick={() => shiftTime(-60)} className={nudgeBtn} title="1 hour earlier">−1h</button>
-                    <button type="button" disabled={disabled} onClick={() => shiftTime(60)} className={nudgeBtn} title="1 hour later">+1h</button>
-                    <button type="button" disabled={disabled} onClick={() => shiftTime(24 * 60)} className={nudgeBtn} title="1 day later">+1d</button>
+                    <button type="button" disabled={disabled || none} onClick={() => shiftTime(-24 * 60)} className={nudgeBtn} title="1 day earlier" aria-label="Move 1 day earlier">−1d</button>
+                    <button type="button" disabled={disabled || none} onClick={() => shiftTime(-60)} className={nudgeBtn} title="1 hour earlier" aria-label="Move 1 hour earlier">−1h</button>
+                    <button type="button" disabled={disabled || none} onClick={() => shiftTime(60)} className={nudgeBtn} title="1 hour later" aria-label="Move 1 hour later">+1h</button>
+                    <button type="button" disabled={disabled || none} onClick={() => shiftTime(24 * 60)} className={nudgeBtn} title="1 day later" aria-label="Move 1 day later">+1d</button>
                 </div>
 
                 {changedDates.length > 0 && (

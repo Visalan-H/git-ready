@@ -40,3 +40,20 @@ export function backupDate(ms: number | null, now = new Date()): string {
     const day = at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     return `${day}, ${time}`;
 }
+
+/** One row per branch and sha. The newest backup stays, since its ref is the one a restore just cut. */
+export function dedupeBackups(backups: Backup[]): Backup[] {
+    const seen = new Map<string, number>();
+    const out: Backup[] = [];
+    for (const backup of backups) {
+        const id = `${backup.branch}\0${backup.sha}`;
+        const at = seen.get(id);
+        if (at === undefined) {
+            seen.set(id, out.length);
+            out.push(backup);
+        } else if ((backup.createdAt ?? 0) > (out[at].createdAt ?? 0)) {
+            out[at] = backup;
+        }
+    }
+    return out;
+}

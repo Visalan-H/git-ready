@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Commit } from './github';
-import { reviewRows } from './review';
+import type { Problem } from './queue';
+import { fixedCount, reviewRows } from './review';
 
 function commit(sha: string, message: string, email = 'a@x.dev'): Commit {
     const who = { name: 'Ann', email, date: '2025-03-04T10:00:00Z' };
@@ -79,5 +80,30 @@ describe('reviewRows', () => {
 
     test('no edits means no rows', () => {
         expect(reviewRows(history, {})).toEqual([]);
+    });
+});
+
+describe('fixedCount', () => {
+    const problem = (id: string, shas: string[], open: string[]): Problem => ({
+        id,
+        title: id,
+        detail: '',
+        tone: 'bad',
+        shas,
+        open,
+        fixed: shas.length - open.length,
+    });
+
+    test('counts a commit only when no flagged problem is left on it', () => {
+        const problems = [problem('vague-message', ['a', 'b', 'c'], ['b']), problem('unlinked-email', ['a', 'b'], ['a'])];
+        expect(fixedCount(problems)).toBe(1);
+    });
+
+    test('ignores an edit that fixed nothing', () => {
+        expect(fixedCount([problem('vague-message', ['a'], ['a'])])).toBe(0);
+    });
+
+    test('is zero with no problems', () => {
+        expect(fixedCount([])).toBe(0);
     });
 });

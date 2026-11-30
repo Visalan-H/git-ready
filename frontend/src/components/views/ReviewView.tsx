@@ -13,8 +13,11 @@ export interface ReviewViewProps {
     branch: string | null;
     /** Verified badges the push will cost. */
     losingVerified: number;
-    /** The push renames the default branch and back to refresh GitHub's contributors list. */
+    /** The push changes authors on the default branch, so a contributors refresh is possible. */
+    canRefreshContributors: boolean;
+    /** The user chose to rename the default branch and back to refresh GitHub's contributors list. */
     refreshesContributors: boolean;
+    onRefreshChange: (value: boolean) => void;
     /** A job is running, or suggestions are still landing. */
     busy: boolean;
     /** The repo is public, so the backup the push cuts is readable by anyone. */
@@ -96,7 +99,9 @@ export function ReviewView({
     edits,
     branch,
     losingVerified,
+    canRefreshContributors,
     refreshesContributors,
+    onRefreshChange,
     busy,
     publicRepo = false,
     onPush,
@@ -155,8 +160,29 @@ export function ReviewView({
                     )}
                 </ul>
 
+                {canRefreshContributors && (
+                    <label className="flex cursor-pointer items-start gap-2.5 text-[13px] text-text">
+                        <input
+                            type="checkbox"
+                            checked={refreshesContributors}
+                            disabled={busy}
+                            onChange={(e) => onRefreshChange(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--acc)]"
+                        />
+                        <span className="min-w-0">
+                            Refresh GitHub's contributors list
+                            <span className="mt-0.5 block text-[12.5px] text-mute">
+                                GitReady renames <span className="font-mono">{branch}</span> and back. For about 20
+                                seconds the branch will not exist, so pushes, CI and deploys in that window can fail.
+                            </span>
+                        </span>
+                    </label>
+                )}
+
                 <HoldButton
                     label="Hold to push"
+                    confirmTitle="Push the new history?"
+                    confirmText="GitReady saves the current history as a backup, then force-pushes the rewrite."
                     hint="Hold the button, or hold Space or Enter, for one second to rewrite history and force-push it."
                     variant="danger"
                     disabled={none}

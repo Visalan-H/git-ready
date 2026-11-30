@@ -1,5 +1,5 @@
 import type { Commit, Edits } from '../lib/github';
-import { bucket, countToLevel, dayToMs, msToDay, MS_PER_DAY } from '../lib/graph';
+import { bucket, countToLevel, dayToMs, msToDay, summarize, MS_PER_DAY } from '../lib/graph';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 interface Cell {
@@ -17,6 +17,9 @@ const CELL_MAX = 18;
 const GAP = 3;
 const LABEL_COL = 28;
 const DAY_LABELS: Record<number, string> = { 1: 'Mon', 3: 'Wed', 5: 'Fri' };
+
+const longMonth = (key: string) =>
+    new Date(dayToMs(`${key}-01`)).toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 const monthOf = (key: string) =>
     new Date(dayToMs(key)).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
@@ -68,6 +71,7 @@ function Grid({
     const activeDays = counts.size;
     const months = monthLabels(weeks);
     const scroller = useRef<HTMLDivElement>(null);
+    const summary = summarize(counts);
 
     useEffect(() => {
         const el = scroller.current;
@@ -92,7 +96,14 @@ function Grid({
                 </span>
             </div>
 
-            <div ref={scroller} className="overflow-x-auto pb-1">
+            <p className="sr-only">
+                {label}: {summary.total} {summary.total === 1 ? 'commit' : 'commits'} in total.
+                {summary.busiest &&
+                    ` Busiest day ${summary.busiest.day} with ${summary.busiest.count} ${summary.busiest.count === 1 ? 'commit' : 'commits'}.`}
+                {summary.months.length > 0 &&
+                    ` By month: ${summary.months.map((m) => `${longMonth(m.month)} ${m.count}`).join(', ')}.`}
+            </p>
+            <div ref={scroller} aria-hidden="true" tabIndex={-1} className="overflow-x-auto pb-1">
                 <div
                     className="grid text-[10px] leading-none text-faint"
                     style={{

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { apiError, deleteBackup, listBackups, startRestore, type Backup, type Repo } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
-import { backupDate, backupTitle, commitsGoingBack, groupBackups } from '../lib/backups';
+import { backupDate, backupTitle, commitsGoingBack, dedupeBackups, groupBackups } from '../lib/backups';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { HoldButton } from './ui/hold-button';
@@ -148,6 +148,7 @@ export function RestorePanel({
                 </p>
             )}
 
+            <div role="status">
             {event && (
                 <div
                     className={cn(
@@ -161,6 +162,7 @@ export function RestorePanel({
                     <span>{describeJob(event)}</span>
                 </div>
             )}
+            </div>
 
             {error ? (
                 <p className="text-sm text-bad">
@@ -197,7 +199,7 @@ export function RestorePanel({
 
                     {backups.length === 0 && <li className="py-4 pl-[52px] text-sm text-faint">No backups yet</li>}
 
-                    {groupBackups(backups, branch).map((group) => (
+                    {groupBackups(dedupeBackups(backups), branch).map((group) => (
                         <Fragment key={group.branch}>
                             {group.branch !== branch && (
                                 <li className="mt-3 pl-[52px] text-xs font-medium text-faint">
@@ -222,11 +224,18 @@ export function RestorePanel({
                                         action={
                                             open ? (
                                                 <>
-                                                    <Button variant="ghost" size="sm" onClick={() => setPendingRef(null)}>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        aria-label={`Cancel restoring backup from ${backupDate(backup.createdAt)}`}
+                                                        onClick={() => setPendingRef(null)}
+                                                    >
                                                         Cancel
                                                     </Button>
                                                     <HoldButton
                                                         label="Hold to restore"
+                                                        confirmTitle="Restore this backup?"
+                                                        confirmText="Your live history is backed up first, then replaced by this backup."
                                                         hint="Hold to restore this backup"
                                                         size="md"
                                                         disabled={disabled || running}
@@ -239,11 +248,11 @@ export function RestorePanel({
                                                         variant="ghost"
                                                         size="sm"
                                                         disabled={running}
+                                                        aria-label={`Delete backup from ${backupDate(backup.createdAt)}`}
                                                         onClick={() => {
                                                             setDeleteError(null);
                                                             setDeleting(backup);
                                                         }}
-                                                        className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                                                     >
                                                         Delete
                                                     </Button>
@@ -251,8 +260,8 @@ export function RestorePanel({
                                                         variant="secondary"
                                                         size="sm"
                                                         disabled={running || disabled}
+                                                        aria-label={`Restore backup from ${backupDate(backup.createdAt)}`}
                                                         onClick={() => setPendingRef(backup.ref)}
-                                                        className="transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                                                     >
                                                         Restore
                                                     </Button>
