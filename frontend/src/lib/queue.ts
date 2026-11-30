@@ -82,17 +82,23 @@ export function progressOf(problems: Problem[]): { total: number; left: number }
     };
 }
 
+// Fixed holds edited commits with nothing flagged too, so a date-only edit has a tab.
+export function doneShas(problems: Problem[], edits: Edits): Set<string> {
+    const open = new Set(problems.flatMap((p) => p.open));
+    const touched = [...problems.flatMap((p) => p.shas), ...Object.keys(edits)];
+    return new Set(touched.filter((sha) => !open.has(sha)));
+}
+
 export function filterCommits(
     commits: Commit[],
     filter: Filter,
     problems: Problem[],
+    edits: Edits,
 ): Commit[] {
     if (filter === 'all') return commits;
     if (filter === 'fixed') {
-        // Matches the Fixed count: a flagged commit with nothing left open on it.
-        const open = new Set(problems.flatMap((p) => p.open));
-        const flagged = new Set(problems.flatMap((p) => p.shas));
-        return commits.filter((c) => flagged.has(c.sha) && !open.has(c.sha));
+        const done = doneShas(problems, edits);
+        return commits.filter((c) => done.has(c.sha));
     }
     if (filter === 'to-fix') {
         // Fixed ones stay in the list: a row that vanishes on the first keystroke is hard to finish typing in.
