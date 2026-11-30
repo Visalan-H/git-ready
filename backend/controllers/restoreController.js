@@ -6,6 +6,13 @@ const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/ups
 // refs/backup/ once it becomes part of a GitHub URL.
 const BACKUP_REF = /^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
+// refs/backup/<branch>-<unix ms>, with -restore after the time for a restore's own backup.
+// A branch name can hold dashes, so the suffixes come off the end.
+function backupBranch(ref) {
+    const match = /^refs\/backup\/(.+)-\d+(?:-restore)?$/.exec(ref);
+    return match ? match[1] : null;
+}
+
 async function getBackups(req, res) {
     const { owner, repo } = req.params;
 
@@ -43,6 +50,10 @@ async function startRestore(req, res) {
 
     const target = branch || meta.default_branch;
 
+    if (typeof backupRef !== 'string' || backupBranch(backupRef) !== target) {
+        return res.status(400).json({ error: `That backup is not from ${target}. Pick a restore point for this branch.` });
+    }
+
     try {
         if (await blocksForcePush(req.user.accessToken, owner, repo, target)) {
             return res.status(409).json({ error: PROTECTED_BRANCH });
@@ -59,6 +70,7 @@ async function startRestore(req, res) {
             repo,
             branch: target,
             sizeKb: meta.sizeKb,
+            userId: req.user.githubId,
             backupRef,
         });
     } catch (err) {

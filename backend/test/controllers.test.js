@@ -129,7 +129,7 @@ test("the worker's size refusal reaches the user with its own wording", async ()
 
 test.each([
     ['rewrite', () => rewriteController, 'startRewrite', 'dispatchRewrite', { edits: {} }],
-    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/x-1' }],
+    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/trunk-1' }],
 ])('a %s on a repo the user does not own is a 403 and reaches no worker', async (_, controller, handler, dispatch, body) => {
     let dispatched = false;
     const ctl = controller()(
@@ -146,7 +146,7 @@ test.each([
 
 test.each([
     ['rewrite', () => rewriteController, 'startRewrite', 'dispatchRewrite', { edits: {} }],
-    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/x-1' }],
+    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/trunk-1' }],
 ])('a worker 400, 401 or 404 on a %s is a 502, never a GitHub or user error', async (_, controller, handler, dispatch, body) => {
     for (const status of [400, 401, 404]) {
         const ctl = controller()(
@@ -348,7 +348,7 @@ test('deleting a backup on a repo the user does not own is a 403', async () => {
     );
     const res = fakeRes();
 
-    await deleteBackup(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
 
     expect(res.statusCode).toBe(403);
     expect(deleted).toBe(false);
@@ -360,7 +360,7 @@ test.each([404, 422])('GitHub %i on a delete means the backup is already gone', 
     );
     const res = fakeRes();
 
-    await deleteBackup(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
 
     expect(res.statusCode).toBe(404);
     expect(res.body).toEqual({ error: 'That backup no longer exists' });
@@ -375,7 +375,7 @@ test.each([
     );
     const res = fakeRes();
 
-    await deleteBackup(req({ body: { backupRef: 'refs/backup/x-1' } }), res);
+    await deleteBackup(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
 
     expect(res.statusCode).toBe(status);
     expect(res.body.error).toBe(error);
@@ -604,4 +604,74 @@ test.each([
 
     await getRepos(req(), res);
     expect(res.statusCode).toBe(status);
+});
+
+test.each([
+    ['rewrite', () => rewriteController, 'startRewrite', 'dispatchRewrite', { edits: {} }],
+    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/trunk-1' }],
+])("a %s hands the user's GitHub id to the worker", async (_, controller, handler, dispatch, body) => {
+    const sent = [];
+    const ctl = controller()(github(), worker({ [dispatch]: async (_, spec) => (sent.push(spec), JOB) }));
+
+    await ctl[handler](req({ body }), fakeRes());
+
+    expect(sent[0].userId).toBe('7');
+});
+
+test.each([
+    ['rewrite', () => rewriteController, 'startRewrite', 'dispatchRewrite', { edits: {} }],
+    ['restore', () => restoreController, 'startRestore', 'dispatchRestore', { backupRef: 'refs/backup/trunk-1' }],
+])('a worker 429 on a %s reaches the user with its message', async (_, controller, handler, dispatch, body) => {
+    const message = 'You already have a job running. Wait for it to finish.';
+    const ctl = controller()(github(), worker({ [dispatch]: async () => Promise.reject(httpError(429, { error: message })) }));
+    const res = fakeRes();
+
+    await ctl[handler](req({ body }), res);
+
+    expect(res.statusCode).toBe(429);
+    expect(res.body.error).toBe(message);
+});
+
+test('a worker busy 503 keeps its status, message and Retry-After', async () => {
+    const err = httpError(503, { error: 'Busy' });
+    err.response.headers = { 'retry-after': '30' };
+    const ctl = restoreController(github(), worker({ dispatchRestore: async () => Promise.reject(err) }));
+    const res = fakeRes();
+    res.set = (name, value) => ((res.headers = { ...res.headers, [name]: value }), res);
+
+    await ctl.startRestore(req({ body: { backupRef: 'refs/backup/trunk-1' } }), res);
+
+    expect(res.statusCode).toBe(503);
+    expect(res.body.error).toBe('Busy');
+    expect(res.headers['Retry-After']).toBe('30');
+});
+
+test.each([
+    ['trunk', 'refs/backup/trunk-1700000000000'],
+    ['trunk', 'refs/backup/trunk-1700000000000-restore'],
+    ['fix-123-a', 'refs/backup/fix-123-a-1700000000000'],
+    ['feat/x-y', 'refs/backup/feat/x-y-1700000000000-restore'],
+])('a restore of %s accepts %s', async (target, backupRef) => {
+    const { startRestore } = restoreController();
+    const res = fakeRes();
+
+    await startRestore(req({ body: { branch: target, backupRef } }), res);
+
+    expect(res.statusCode).toBe(202);
+});
+
+test.each([
+    ['trunk', 'refs/backup/main-1700000000000'],
+    ['main', 'refs/backup/main-old-1700000000000'],
+    ['main-old', 'refs/backup/main-1700000000000-restore'],
+    ['trunk', 'refs/backup/trunk'],
+])('a restore of %s refuses %s with a 400 and reaches no worker', async (target, backupRef) => {
+    let dispatched = false;
+    const { startRestore } = restoreController(github(), worker({ dispatchRestore: async () => ((dispatched = true), JOB) }));
+    const res = fakeRes();
+
+    await startRestore(req({ body: { branch: target, backupRef } }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(dispatched).toBe(false);
 });
