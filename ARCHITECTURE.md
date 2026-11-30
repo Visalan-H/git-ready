@@ -48,6 +48,8 @@ worker ──► github.com over git                     clone, then one push
 
 The browser watches each step on a Server-Sent Events stream: queued, cloning, rewriting, pushing, done.
 
+If the push changes authors on the default branch, the review screen offers to refresh GitHub's contributors list. The box starts unticked. When ticked, the worker renames the branch away and back after the push, because GitHub rebuilds the list only on a rename. The branch is missing for about 20 seconds, so a push, CI run or deploy in that window can fail.
+
 ## Why it is safe
 
 **File contents cannot change.** Every rebuilt commit reuses its original tree, so `git diff old new` is always empty. For the same reason, a rewrite can never cause a merge conflict.
@@ -62,7 +64,7 @@ The browser watches each step on a Server-Sent Events stream: queued, cloning, r
 
 **A restore is the same push in reverse.** The worker clones the branch, fetches the chosen backup and runs the same push code. So a restore also saves a backup first, and it is leased against the current tip.
 
-**Backups on public repos are public.** Anyone can read a backup ref, and it keeps the old messages and emails. The review page warns about this, and the Backups view can delete a backup.
+**Backups on public repos are public.** Anyone can read a backup ref, and it keeps the old messages and emails. The review page and the public switch warn about this, and the Backups view can delete a backup. Two refs that point at the same commit show as one row, and Delete removes both.
 
 ## Sign-in and the token
 
@@ -71,7 +73,8 @@ GitReady uses a GitHub OAuth App with the `repo` scope.
 - **The token never reaches the browser.** The browser holds a JWT session cookie only.
 - **At rest**, the token is encrypted with AES-256-GCM. The key is in Vercel's environment, never in the database.
 - **On its way to git**, the token goes through environment config as an `extraHeader`. It never appears in a remote URL, in `.git/config` or in the process list.
-- **Logout** revokes the token at GitHub and ends every session on the account. **Disconnect** revokes the token and deletes the account.
+- **Logout** revokes the token at GitHub and ends every session on the account. **Delete account**, in the account menu, revokes the token and deletes the user record with its encrypted GitHub token and Groq key. Repos and backups on GitHub stay.
+- **The session cookie** is `SameSite=Lax`. The website and the API share `visalan.me`, so the cookie never needs to cross sites.
 
 **Why an OAuth App and not a GitHub App:** a GitHub App gives per-repo access and short-lived tokens, which is safer. Its install flow costs much more UI and code for a one-person tool. The trade is accepted, and the token is guarded on the server instead.
 
@@ -80,9 +83,12 @@ GitReady uses a GitHub OAuth App with the `repo` scope.
 Other guards:
 
 - CORS is pinned to the website's origin, and the API refuses writes sent from any other site.
-- Rate limits are per account and stored in MongoDB: 20 rewrites an hour, 300 suggestions an hour, and 3 suggestions a day on the shared Groq key for users without their own.
-- Repo names are checked before they reach a GitHub URL.
-- The website sends `frame-ancestors 'none'`, so no other site can frame the push button.
+- Rate limits are per account and stored in MongoDB: 20 rewrites an hour, 120 backup listings an hour, 300 username lookups an hour, 300 suggestions an hour, and 3 suggestions a day on the shared Groq key for users without their own. A free suggestion that fails gives its slot back.
+- The worker runs at most 3 backup listings at once and refuses more than 6 waiting, so listings cannot pile up git processes.
+- Repo names and commit ids are checked before they reach a GitHub URL.
+- Username lookups in the author picker go through the API with the user's token, so they get GitHub's 5,000 an hour instead of 60 per IP.
+- The website sends `frame-ancestors 'none'` as a header, so no other site can frame the push button. The build adds a full Content-Security-Policy as a meta tag, with `connect-src` taken from `VITE_API_URL` and `VITE_WORKER_URL`.
+- A failed job shows a plain message. Git output and server paths stay in the worker's log.
 - Login errors are fixed codes, never free text from the address bar.
 
 ## The audit
@@ -100,7 +106,7 @@ The audit reads the newest 100 commits of the default branch through REST, which
 
 The email and name checks skip every commit that GitHub links to a different account, so a collaborator or a bot is never flagged.
 
-"Fix all" stages a suggested message for each vague commit and removes AI co-author trailers. A trailer counts as AI only by its bot email address, so a person named Devin keeps their credit. Suggestions come from Groq, built from the commit's own diff. Each user can paste their own Groq key in the account menu. The API checks it against Groq, stores it encrypted with its own key, separate from the one that locks GitHub tokens, and never sends it back to the browser. Users without a key get 3 a day on the shared key.
+Suggestions run only when the user presses Suggest or "Fix all". Both buttons say that the diff goes to Groq. "Fix all" stages a suggested message for each vague commit and removes AI co-author trailers. A trailer counts as AI only by its bot email address, so a person named Devin keeps their credit. Suggestions come from Groq, built from the commit's own diff. Each user can paste their own Groq key in the account menu. The API checks it against Groq, stores it encrypted with its own key, separate from the one that locks GitHub tokens, and never sends it back to the browser. Users without a key get 3 a day on the shared key.
 
 ## Key decisions
 
@@ -114,9 +120,9 @@ The email and name checks skip every commit that GitHub links to a different acc
 
 **The committer follows the author.** When a commit's author and committer were the same person, an author edit changes both. Otherwise an old email would survive as the committer.
 
-**Dates keep their timezone.** GitHub's API returns dates in UTC. When the user edits a date, the worker writes it in the commit's original offset, so a commit does not move to another day on the contribution graph.
+**Picked dates use the browser's timezone.** GitHub's API returns dates in UTC. The date picker shows and takes times in the user's own zone and labels it, such as `UTC+5:30`. A picked date is written with the browser's offset, so the day the user picks is the day on the contribution graph. An edited commit therefore takes the user's zone, even if it was made in another one. Bulk shifts keep each commit's own offset, and a zone preset sets the zone the user picks.
 
-**A download as a second output.** The same rewrite can stop before the push and produce a `.bundle` in a `.zip`. The zip includes `sign.sh`, which signs the rewritten commits with the user's own key, so they keep the Verified badge.
+**A download as a second output.** The same rewrite can stop before the push and produce a `.bundle` in a `.zip`. The zip includes `sign.sh`, which signs the rewritten commits with the user's own key, so they keep the Verified badge. The files stay on the worker for one hour. After that the buttons change to "Download again".
 
 ## Hosting
 
