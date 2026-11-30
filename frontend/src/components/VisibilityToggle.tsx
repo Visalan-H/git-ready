@@ -60,7 +60,7 @@ export function VisibilityToggle({ repo, onChange }: { repo: Repo; onChange: (is
                     </p>
                     {!next && (
                         <p className="mt-2 text-xs leading-relaxed text-warn">
-                            Backups of old history, with the old emails and messages, will be public too. Delete them first if needed.
+                            Backups of old history, with the old emails and messages, will be public too. Deleting a backup removes it from the branch list, but GitHub may keep its commits reachable by link for a while.
                         </p>
                     )}
                     {error && (
