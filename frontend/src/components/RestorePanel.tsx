@@ -125,12 +125,14 @@ export function RestorePanel({
                 }
             }
             setDeleting(null);
+            setEvent(null);
             setRetry((n) => n + 1);
         } catch (err) {
             // A 404 means it is already gone, so the list only needs a refresh.
             const gone = (err as { response?: { status?: number } }).response?.status === 404;
             if (gone) {
                 setDeleting(null);
+                setEvent(null);
                 setRetry((n) => n + 1);
             } else {
                 setDeleteError(apiError(err));
@@ -217,6 +219,7 @@ export function RestorePanel({
                                 const open = pendingRef === backup.ref;
                                 const current = group.branch === branch;
                                 const back = current ? commitsGoingBack(historyShas, backup.sha) : null;
+                                const sameAsLive = current && backup.sha === liveSha;
                                 return (
                                     <Node
                                         key={backup.ref}
@@ -263,15 +266,19 @@ export function RestorePanel({
                                                     >
                                                         Delete
                                                     </Button>
-                                                    <Button
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        disabled={running || disabled}
-                                                        aria-label={`Restore backup from ${backupDate(backup.createdAt)}`}
-                                                        onClick={() => setPendingRef(backup.ref)}
-                                                    >
-                                                        Restore
-                                                    </Button>
+                                                    {sameAsLive ? (
+                                                        <span className="px-2 text-xs text-faint">Same as live</span>
+                                                    ) : (
+                                                        <Button
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            disabled={running || disabled}
+                                                            aria-label={`Restore backup from ${backupDate(backup.createdAt)}`}
+                                                            onClick={() => setPendingRef(backup.ref)}
+                                                        >
+                                                            Restore
+                                                        </Button>
+                                                    )}
                                                 </>
                                             )
                                         }

@@ -25,6 +25,8 @@ export function ContributorsNotice({
                         Rename <span className={mono}>{stale.branch}</span> back to <span className={mono}>{branch}</span>{' '}
                         on GitHub.
                     </>
+                ) : stale.kind === 'download' ? (
+                    'After you push this, GitHub will still list the old contributors.'
                 ) : (
                     'GitHub still lists the old contributors.'
                 )}
