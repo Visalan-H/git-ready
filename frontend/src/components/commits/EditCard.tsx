@@ -192,7 +192,11 @@ export function EditCard({
                         size="sm"
                         disabled={disabled || suggestion === 'loading'}
                         isLoading={suggestion === 'loading'}
-                        onClick={onSuggest}
+                        onClick={() => {
+                            // The button disables while it loads, and focus left on it skips past the field, so Tab could never accept.
+                            (inputRef.current ?? rootRef.current?.querySelector('textarea'))?.focus({ preventScroll: true });
+                            onSuggest();
+                        }}
                         title="Suggest a conventional commit message from the diff"
                         className="h-[42px] w-[6.75rem] shrink-0 self-end sm:self-auto"
                     >
