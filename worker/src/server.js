@@ -23,6 +23,7 @@ const {
 } = require('./git');
 const jobs = require('./jobs');
 const { runRewrite, runRestore } = require('./run');
+const { restorePendingRenames } = require('./contributors');
 
 const app = express();
 
@@ -336,6 +337,11 @@ async function start() {
 // A direct run must export nothing: newer Bun passes an entry file's exported object
 // to Bun.serve, which throws on { app } and kills the worker at boot.
 if (require.main === module) {
+    // A refresh mid-flight has renamed a default branch away. Put it back before exiting.
+    for (const signal of ['SIGTERM', 'SIGINT']) {
+        process.once(signal, () => restorePendingRenames().finally(() => process.exit(0)));
+    }
+
     start().catch((err) => {
         console.error('Startup failed:', err.message);
         process.exit(1);

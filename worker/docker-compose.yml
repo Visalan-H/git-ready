@@ -55,6 +55,8 @@ services:
     build: .
     image: gitready-worker
     restart: unless-stopped
+    # Docker's 10 s default would kill the worker before it renames a branch back.
+    stop_grace_period: 30s
     env_file: .env
     # Never published to the host. Caddy is the only thing that reaches it, over the
     # compose network, which is what keeps TLS non-optional for every real caller.
