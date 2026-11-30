@@ -40,12 +40,37 @@ beforeAll(() => {
 
 afterAll(() => server.close());
 
+async function withSharedKey(value, fn) {
+    const before = process.env.GROQ_API_KEY;
+    if (value === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = value;
+
+    try {
+        await fn();
+    } finally {
+        if (before === undefined) delete process.env.GROQ_API_KEY;
+        else process.env.GROQ_API_KEY = before;
+    }
+}
+
 test('a user without a key is counted against the daily trial', async () => {
     hits.length = 0;
     groqKey = undefined;
 
-    expect((await fetch(`${base}/me/app/suggest`, { method: 'POST' })).status).toBe(204);
+    await withSharedKey('shared-key', async () => {
+        expect((await fetch(`${base}/me/app/suggest`, { method: 'POST' })).status).toBe(204);
+    });
     expect(hits).toContain('suggest-trial');
+});
+
+test('with no shared key there is no trial to count', async () => {
+    hits.length = 0;
+    groqKey = undefined;
+
+    await withSharedKey(undefined, async () => {
+        expect((await fetch(`${base}/me/app/suggest`, { method: 'POST' })).status).toBe(204);
+    });
+    expect(hits).not.toContain('suggest-trial');
 });
 
 test('a user with their own key skips the trial', async () => {

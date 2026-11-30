@@ -37,8 +37,9 @@ const trial = rateLimit({
     code: 'needs-key',
 });
 
+// With no shared key there is no trial to spend, and the handler asks for a key.
 function trialUnlessOwnKey(req, res, next) {
-    if (req.user.groqKey) return next();
+    if (req.user.groqKey || !process.env.GROQ_API_KEY) return next();
     return trial(req, res, next);
 }
 
