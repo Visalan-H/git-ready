@@ -1,6 +1,6 @@
 const { load, fakeRes, httpError } = require('./helpers');
 const { test, expect } = require('bun:test');
-const { encrypt, decrypt } = require('../services/crypto');
+const { encryptGroqKey, decryptGroqKey } = require('../services/crypto');
 
 // --- suggestions on the user's own key ---------------------------------------------
 
@@ -40,7 +40,7 @@ test('a user with their own key spends it, not the shared one', async () => {
     const keys = [];
     const { getSuggestion } = suggestController(async (input, apiKey) => (keys.push(apiKey), 'feat: x'));
 
-    await withSharedKey('shared-key', () => getSuggestion(req(encrypt('own-key')), fakeRes()));
+    await withSharedKey('shared-key', () => getSuggestion(req(encryptGroqKey('own-key')), fakeRes()));
 
     expect(keys).toEqual(['own-key']);
 });
@@ -68,7 +68,7 @@ test('an own key Groq rejects says so, so the user knows to replace it', async (
     const { getSuggestion } = suggestController(async () => Promise.reject(httpError(401)));
     const res = fakeRes();
 
-    await getSuggestion(req(encrypt('own-key')), res);
+    await getSuggestion(req(encryptGroqKey('own-key')), res);
 
     expect(res.statusCode).toBe(503);
     expect(res.body.code).toBe('bad-key');
@@ -78,7 +78,7 @@ test('an own key over its Groq rate limit is a 429, which stops a Fix all run', 
     const { getSuggestion } = suggestController(async () => Promise.reject(httpError(429)));
     const res = fakeRes();
 
-    await getSuggestion(req(encrypt('own-key')), res);
+    await getSuggestion(req(encryptGroqKey('own-key')), res);
 
     expect(res.statusCode).toBe(429);
 });
@@ -153,7 +153,7 @@ test('a working key is trimmed and saved encrypted, never as plain text', async 
     expect(res.body).toEqual({ hasGroqKey: true });
     expect(updates[0].filter).toEqual({ _id: 'u1' });
     expect(updates[0].update.groqKey).not.toContain(GOOD_KEY);
-    expect(decrypt(updates[0].update.groqKey)).toBe(GOOD_KEY);
+    expect(decryptGroqKey(updates[0].update.groqKey)).toBe(GOOD_KEY);
 });
 
 test('removing the key unsets it', async () => {

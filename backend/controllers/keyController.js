@@ -1,5 +1,5 @@
 const User = require('../models/User');
-const { encrypt } = require('../services/crypto');
+const { encryptGroqKey } = require('../services/crypto');
 const { keyWorks } = require('../services/suggest');
 
 // Groq keys are about 56 characters today. The bounds only stop junk before the live check.
@@ -26,7 +26,7 @@ async function saveGroqKey(req, res) {
         return res.status(400).json({ error: 'Groq rejected that key' });
     }
 
-    await User.updateOne({ _id: req.user._id }, { groqKey: encrypt(key) });
+    await User.updateOne({ _id: req.user._id }, { groqKey: encryptGroqKey(key) });
     res.json({ hasGroqKey: true });
 }
 

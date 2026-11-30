@@ -1,6 +1,6 @@
 require('./helpers');
 const { test, expect } = require('bun:test');
-const { encrypt, decrypt } = require('../services/crypto');
+const { encrypt, decrypt, encryptGroqKey, decryptGroqKey } = require('../services/crypto');
 
 test('a token survives the round trip', () => {
     expect(decrypt(encrypt('gho_example_token'))).toBe('gho_example_token');
@@ -22,6 +22,12 @@ test('a tampered ciphertext fails authentication instead of decrypting to garbag
 
 test('a value without three parts is refused by format', () => {
     expect(() => decrypt('plaintext-token')).toThrow(/expected encrypted format/);
+});
+
+test('a Groq key and a GitHub token are locked with different keys, so neither opens the other', () => {
+    expect(decryptGroqKey(encryptGroqKey('gsk_example'))).toBe('gsk_example');
+    expect(() => decrypt(encryptGroqKey('gsk_example'))).toThrow();
+    expect(() => decryptGroqKey(encrypt('gho_example_token'))).toThrow();
 });
 
 test('parts of the wrong size are refused as malformed', () => {

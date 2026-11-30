@@ -1,6 +1,6 @@
 const { getCommitPatch } = require('../services/github');
 const { suggestMessage, MAX_PATCH_CHARS } = require('../services/suggest');
-const { decrypt } = require('../services/crypto');
+const { decryptGroqKey } = require('../services/crypto');
 
 // A coded 503 is about the user's key, so the client shows its text, not "turned off".
 const NEEDS_KEY = 'needs-key';
@@ -19,7 +19,7 @@ async function getSuggestion(req, res) {
     // The user's own key wins. Without one, the shared key covers a small daily trial,
     // which the route counts before this handler runs.
     const ownKey = Boolean(req.user.groqKey);
-    const apiKey = ownKey ? decrypt(req.user.groqKey) : process.env.GROQ_API_KEY;
+    const apiKey = ownKey ? decryptGroqKey(req.user.groqKey) : process.env.GROQ_API_KEY;
 
     if (!apiKey) {
         return res.status(503).json({ error: 'Add your Groq key in the account menu to get suggestions.', code: NEEDS_KEY });

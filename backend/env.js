@@ -9,6 +9,7 @@ const REQUIRED = [
     'JWT_SECRET',
     'ENCRYPTION_KEY',
     'ENCRYPTION_SALT',
+    'GROQ_ENCRYPTION_KEY',
     'WORKER_URL',
     'WORKER_SHARED_SECRET',
     // GROQ_API_KEY is optional. Without it, only suggestions are off.
