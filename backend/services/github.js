@@ -114,6 +114,12 @@ async function blocksForcePush(storedToken, owner, repo, branch) {
     return protection != null && protection.allow_force_pushes?.enabled !== true;
 }
 
+async function setRepoPrivate(storedToken, owner, repo, isPrivate) {
+    const { data } = await client(storedToken).patch(`/repos/${owner}/${repo}`, { private: isPrivate });
+
+    return { private: data.private };
+}
+
 async function deleteBackupRef(storedToken, owner, repo, backupRef) {
     const rest = backupRef.slice('refs/'.length);
 
@@ -155,6 +161,7 @@ module.exports = {
     listEmails,
     getCommitPatch,
     blocksForcePush,
+    setRepoPrivate,
     deleteBackupRef,
     revokeStoredToken,
     tokenIsRevoked,

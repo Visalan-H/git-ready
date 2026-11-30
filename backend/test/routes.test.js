@@ -15,7 +15,7 @@ let base;
 
 beforeAll(async () => {
     const router = load('../routes/repoRoutes', {
-        '../controllers/repoController': { getRepos: record('repos'), getCommits: record('commits') },
+        '../controllers/repoController': { getRepos: record('repos'), getCommits: record('commits'), setVisibility: record('visibility') },
         '../controllers/rewriteController': { startRewrite: record('rewrite') },
         '../controllers/restoreController': {
             getBackups: record('backups'),

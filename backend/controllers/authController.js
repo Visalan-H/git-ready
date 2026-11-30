@@ -80,8 +80,8 @@ async function callback(req, res) {
 }
 
 function me(req, res) {
-    const { _id, githubId, username, email, avatarUrl, createdAt } = req.user;
-    res.json({ id: _id, githubId, username, email, avatarUrl, createdAt });
+    const { _id, githubId, username, email, avatarUrl, createdAt, groqKey } = req.user;
+    res.json({ id: _id, githubId, username, email, avatarUrl, createdAt, hasGroqKey: Boolean(groqKey) });
 }
 
 // Ends every session and revokes the token. A failed revoke is logged, and the user

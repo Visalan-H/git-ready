@@ -1,4 +1,4 @@
-const { listRepos, listCommits } = require('../services/github');
+const { listRepos, listCommits, setRepoPrivate } = require('../services/github');
 
 async function getRepos(req, res) {
     try {
@@ -35,4 +35,37 @@ async function getCommits(req, res) {
     }
 }
 
-module.exports = { getRepos, getCommits };
+async function setVisibility(req, res) {
+    const { owner, repo } = req.params;
+    const isPrivate = req.body?.private;
+
+    if (typeof isPrivate !== 'boolean') {
+        return res.status(400).json({ error: 'private must be true or false' });
+    }
+
+    try {
+        res.json(await setRepoPrivate(req.user.accessToken, owner, repo, isPrivate));
+    } catch (err) {
+        console.error('Failed to change visibility:', err.message);
+
+        const status = err.response?.status;
+
+        if (status === 401) {
+            return res.status(401).json({ error: 'GitHub token is no longer valid' });
+        }
+
+        if (status === 403 || status === 422) {
+            return res.status(status).json({
+                error: 'GitHub refused. Forks, some organization repos, and repos you do not admin cannot change visibility.',
+            });
+        }
+
+        if (status === 404) {
+            return res.status(404).json({ error: 'Repository not found' });
+        }
+
+        res.status(502).json({ error: 'Failed to reach GitHub' });
+    }
+}
+
+module.exports = { getRepos, getCommits, setVisibility };

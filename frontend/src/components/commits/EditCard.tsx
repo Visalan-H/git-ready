@@ -192,7 +192,11 @@ export function EditCard({
                         size="sm"
                         disabled={disabled || suggestion === 'loading'}
                         isLoading={suggestion === 'loading'}
-                        onClick={onSuggest}
+                        onClick={() => {
+                            // Focus left on this button while it is disabled lets Tab skip the field.
+                            (inputRef.current ?? rootRef.current?.querySelector('textarea'))?.focus({ preventScroll: true });
+                            onSuggest();
+                        }}
                         title="Suggest a conventional commit message from the diff"
                         className="h-[42px] w-[6.75rem] shrink-0 self-end sm:self-auto"
                     >

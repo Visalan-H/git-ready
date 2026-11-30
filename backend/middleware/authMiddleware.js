@@ -13,7 +13,7 @@ async function requireAuth(req, res, next) {
     }
 
     // Outside the try: a database failure is a server error, not a signed-out user.
-    const user = await User.findById(session.userId).select('+accessToken');
+    const user = await User.findById(session.userId).select('+accessToken +groqKey');
 
     if (!user) {
         return res.status(403).json({ error: 'User no longer exists' });

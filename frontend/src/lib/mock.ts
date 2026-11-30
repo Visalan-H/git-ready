@@ -170,6 +170,16 @@ export function installMock(api: AxiosInstance) {
 
         if (url === '/api/auth/me') return reply(user, config);
         if (url === '/api/auth/logout') return reply({}, config);
+        if (url === '/api/auth/groq-key') {
+            user.hasGroqKey = method === 'put';
+            return reply({ hasGroqKey: user.hasGroqKey }, config);
+        }
+        if (method === 'post' && url.endsWith('/visibility')) {
+            const { private: isPrivate } = JSON.parse(String(config.data ?? '{}')) as { private?: boolean };
+            const found = repos.find((r) => url === `/api/repos/${r.full_name}/visibility`);
+            if (found) found.private = Boolean(isPrivate);
+            return reply({ private: Boolean(isPrivate) }, config);
+        }
         if (url === '/api/repos') return reply(repos, config);
         if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);

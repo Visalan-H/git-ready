@@ -4,16 +4,20 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-const key = crypto.scryptSync(process.env.ENCRYPTION_KEY, process.env.ENCRYPTION_SALT, 32);
+const deriveKey = (secret) => crypto.scryptSync(secret, process.env.ENCRYPTION_SALT, 32);
 
-function encrypt(plaintext) {
+// Groq keys get their own key, so a leak of one secret exposes one kind of credential.
+const githubKey = deriveKey(process.env.ENCRYPTION_KEY);
+const groqKey = deriveKey(process.env.GROQ_ENCRYPTION_KEY);
+
+function seal(key, plaintext) {
     const iv = crypto.randomBytes(IV_BYTES);
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
     const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
     return [iv, cipher.getAuthTag(), ciphertext].map((part) => part.toString('hex')).join(':');
 }
 
-function decrypt(value) {
+function open(key, value) {
     const parts = String(value).split(':');
 
     if (parts.length !== 3) {
@@ -32,4 +36,9 @@ function decrypt(value) {
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
 }
 
-module.exports = { encrypt, decrypt };
+module.exports = {
+    encrypt: (plaintext) => seal(githubKey, plaintext),
+    decrypt: (value) => open(githubKey, value),
+    encryptGroqKey: (plaintext) => seal(groqKey, plaintext),
+    decryptGroqKey: (value) => open(groqKey, value),
+};

@@ -80,7 +80,7 @@ GitReady uses a GitHub OAuth App with the `repo` scope.
 Other guards:
 
 - CORS is pinned to the website's origin, and the API refuses writes sent from any other site.
-- Rate limits are per account and stored in MongoDB: 20 rewrites an hour and 300 suggestions an hour.
+- Rate limits are per account and stored in MongoDB: 20 rewrites an hour, 300 suggestions an hour, and 3 suggestions a day on the shared Groq key for users without their own.
 - Repo names are checked before they reach a GitHub URL.
 - The website sends `frame-ancestors 'none'`, so no other site can frame the push button.
 - Login errors are fixed codes, never free text from the address bar.
@@ -100,7 +100,7 @@ The audit reads the newest 100 commits of the default branch through REST, which
 
 The email and name checks skip every commit that GitHub links to a different account, so a collaborator or a bot is never flagged.
 
-"Fix all" stages a suggested message for each vague commit and removes AI co-author trailers. A trailer counts as AI only by its bot email address, so a person named Devin keeps their credit. Suggestions come from Groq, built from the commit's own diff, and the key stays on the server.
+"Fix all" stages a suggested message for each vague commit and removes AI co-author trailers. A trailer counts as AI only by its bot email address, so a person named Devin keeps their credit. Suggestions come from Groq, built from the commit's own diff. Each user can paste their own Groq key in the account menu. The API checks it against Groq, stores it encrypted with its own key, separate from the one that locks GitHub tokens, and never sends it back to the browser. Users without a key get 3 a day on the shared key.
 
 ## Key decisions
 
@@ -142,7 +142,7 @@ You need [Bun](https://bun.sh), `git` 2.32 or newer, `zip` for downloads, a Mong
 # API
 cd backend && bun install
 cp .env.example .env    # OAuth client id and secret, MONGODB_URI, JWT_SECRET,
-                        # ENCRYPTION_KEY, ENCRYPTION_SALT, WORKER_URL,
+                        # ENCRYPTION_KEY, ENCRYPTION_SALT, GROQ_ENCRYPTION_KEY, WORKER_URL,
                         # WORKER_SHARED_SECRET, GROQ_API_KEY (optional)
 bun run dev
 

@@ -37,7 +37,8 @@ function wait(ms) {
 // Per-account limit, mounted after requireAuth. Counts live in MongoDB because each
 // serverless instance would keep its own tally in memory. Routes with the same name
 // share a budget.
-function rateLimit({ name, limit, windowMs, what }) {
+// `error` and `code` replace the default "Too many" answer when the caller has a better one.
+function rateLimit({ name, limit, windowMs, what, error, code }) {
     return async function limited(req, res, next) {
         const now = Date.now();
         const window = Math.floor(now / windowMs);
@@ -58,7 +59,10 @@ function rateLimit({ name, limit, windowMs, what }) {
         if (count <= limit) return next();
 
         res.set('Retry-After', String(Math.ceil((resetAt - now) / 1000)));
-        res.status(429).json({ error: `Too many ${what}. Try again in ${wait(resetAt - now)}.` });
+        res.status(429).json({
+            error: error ?? `Too many ${what}. Try again in ${wait(resetAt - now)}.`,
+            ...(code ? { code } : {}),
+        });
     };
 }
 

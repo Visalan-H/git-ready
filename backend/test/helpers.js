@@ -4,6 +4,7 @@
 // on these before the first require. Real values from a developer's .env never matter.
 process.env.ENCRYPTION_KEY = 'test-encryption-key';
 process.env.ENCRYPTION_SALT = 'test-encryption-salt';
+process.env.GROQ_ENCRYPTION_KEY = 'test-groq-encryption-key';
 process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.WORKER_URL = 'http://worker.test';
 process.env.WORKER_SHARED_SECRET = 'test-shared-secret';
