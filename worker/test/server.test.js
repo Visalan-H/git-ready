@@ -178,3 +178,24 @@ test.each(['a b@c.d', 'a@b@c', '@c.d', 'a@', '<a@c.d>', 'plain'])('authorEmail %
     const res = await post('/jobs', { ...valid, edits: { [SHA]: { authorEmail } } });
     expect(res.status).toBe(400);
 });
+
+test('a browser asking for an expired download gets a 410 page, an API call a JSON 404', async () => {
+    const id = '00000000-0000-0000-0000-000000000000';
+    const page = await fetch(`${base}/jobs/${id}/artifact?token=x`, { headers: { Accept: 'text/html,*/*' } });
+
+    expect(page.status).toBe(410);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(await page.text()).toContain('This download has expired');
+
+    const api = await fetch(`${base}/jobs/${id}/artifact?token=x`, { headers: { Accept: 'application/json' } });
+    expect(api.status).toBe(404);
+});
+
+test('a wrong token on a live job answers like an unknown id', async () => {
+    const job = jobs.create();
+    const page = await fetch(`${base}/jobs/${job.id}/artifact?token=nope`, { headers: { Accept: 'text/html' } });
+    expect(page.status).toBe(410);
+
+    const api = await fetch(`${base}/jobs/${job.id}/artifact?token=nope`, { headers: { Accept: 'application/json' } });
+    expect(api.status).toBe(404);
+});

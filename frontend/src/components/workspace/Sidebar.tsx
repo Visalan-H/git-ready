@@ -55,9 +55,9 @@ function Row({
 
 function Heading({ children }: { children: React.ReactNode }) {
     return (
-        <p className="hidden px-3 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wider text-faint md:block">
+        <h2 className="hidden px-3 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wider text-faint md:block">
             {children}
-        </p>
+        </h2>
     );
 }
 
@@ -134,9 +134,9 @@ export const Sidebar = memo(function Sidebar({
     return (
         <aside
             aria-label="Views and problems"
-            className="flex flex-col border-b border-line md:sticky md:top-[52px] md:h-[calc(100vh-52px)] md:w-[232px] md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r md:px-3 md:py-4"
+            className="flex min-w-0 flex-col border-b border-line md:sticky md:top-[52px] md:h-[calc(100vh-52px)] md:w-[232px] md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r md:px-3 md:py-4"
         >
-            <nav className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3 md:flex-col md:gap-0.5 md:overflow-visible md:p-0">
+            <nav className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto px-4 py-3 [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:flex-col md:gap-0.5 md:overflow-visible md:p-0 md:[mask-image:none]">
                 <Row active={is('to-fix')} onClick={() => onShow('to-fix')} count={counts.toFix}>
                     To fix
                 </Row>

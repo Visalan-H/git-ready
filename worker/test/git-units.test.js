@@ -257,3 +257,16 @@ test('an explicit offset in the edit is used as given', async () => {
         '2024-01-15T19:00:00+00:00|2024-01-15T19:00:00+00:00',
     );
 });
+
+test('a full listing queue throws BusyError instead of starting more git processes', async () => {
+    const { root, remote } = seedRemote(['one']);
+    const calls = Array.from({ length: 20 }, () =>
+        listBackups({ token: null, owner: 'test', repo: 'repo', remote }),
+    );
+    const results = await Promise.allSettled(calls);
+    const busy = results.filter((r) => r.status === 'rejected' && r.reason.name === 'BusyError');
+
+    expect(busy.length).toBeGreaterThan(0);
+    expect(results.filter((r) => r.status === 'fulfilled').length).toBeGreaterThan(0);
+    fs.rmSync(root, { recursive: true, force: true });
+});

@@ -38,25 +38,37 @@ function wait(ms) {
 // serverless instance would keep its own tally in memory. Routes with the same name
 // share a budget.
 // `error` and `code` replace the default "Too many" answer when the caller has a better one.
-function rateLimit({ name, limit, windowMs, what, error, code }) {
+// `refundFailures` gives the slot back when the request ends in a 4xx or 5xx, so a
+// request that never got its result does not spend the budget.
+function rateLimit({ name, limit, windowMs, what, error, code, refundFailures }) {
     return async function limited(req, res, next) {
         const now = Date.now();
         const window = Math.floor(now / windowMs);
         const resetAt = (window + 1) * windowMs;
+        const id = `${req.user._id}:${name}:${window}`;
 
         let count;
 
         try {
-            count = await hit(
-                `${req.user._id}:${name}:${window}`,
-                new Date(resetAt + EXPIRY_GRACE_MS),
-            );
+            count = await hit(id, new Date(resetAt + EXPIRY_GRACE_MS));
         } catch (err) {
             // Fails closed when the store is down.
             return next(err);
         }
 
-        if (count <= limit) return next();
+        if (count <= limit) {
+            if (refundFailures) {
+                res.on('finish', () => {
+                    if (res.statusCode < 400) return;
+
+                    RateLimit.updateOne({ _id: id }, { $inc: { count: -1 } }).catch((err) =>
+                        console.error('Could not refund a rate-limit slot:', err.message),
+                    );
+                });
+            }
+
+            return next();
+        }
 
         res.set('Retry-After', String(Math.ceil((resetAt - now) / 1000)));
         res.status(429).json({

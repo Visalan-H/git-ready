@@ -58,12 +58,23 @@ export function VisibilityToggle({ repo, onChange }: { repo: Repo; onChange: (is
                             ? 'GitHub removes its stars and watchers for good. Public forks stay public.'
                             : 'Anyone can read the code and every commit in its history. Run the audit first.'}
                     </p>
+                    {!next && (
+                        <p className="mt-2 text-xs leading-relaxed text-warn">
+                            Backups of old history, with the old emails and messages, will be public too. Delete them first if needed.
+                        </p>
+                    )}
                     {error && (
                         <p role="alert" className="mt-2 text-xs text-bad">
                             {error}
                         </p>
                     )}
                     <HoldButton
+                        confirmTitle={`Make this repo ${next ? 'private' : 'public'}?`}
+                        confirmText={
+                            next
+                                ? 'GitHub removes its stars and watchers for good. Public forks stay public.'
+                                : 'Anyone can read the code, every commit and every backup of old history.'
+                        }
                         label={saving ? 'Saving' : `Hold to make ${next ? 'private' : 'public'}`}
                         onConfirm={() => void flip()}
                         hint="Press and hold, or hold Enter or Space, to confirm"

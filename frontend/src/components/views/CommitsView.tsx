@@ -65,7 +65,7 @@ export function CommitsView({
                     <button
                         type="button"
                         onClick={() => onSelectShas(new Set(commits.map((c) => c.sha)))}
-                        className="text-xs text-faint hover:text-text cursor-pointer pointer-coarse:min-h-9"
+                        className="relative text-xs text-faint hover:text-text cursor-pointer after:absolute after:-inset-1 after:content-[''] pointer-coarse:min-h-11"
                     >
                         Select all
                     </button>

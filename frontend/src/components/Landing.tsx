@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { enterDemo } from '../lib/demo';
 import { loginError, startLogin } from '../lib/auth';
 import { loginErrorMessage } from '../lib/loginError';
@@ -54,8 +55,14 @@ function ProductWindow() {
     );
 }
 
+const LANDING_TITLE = 'GitReady: fix your GitHub commit history';
+
 export function Landing() {
     const error = loginErrorMessage(loginError());
+
+    useEffect(() => {
+        document.title = LANDING_TITLE;
+    }, []);
 
     return (
         <div className="w-full flex-1 px-3 sm:px-4 pb-3 sm:pb-4 flex">
@@ -92,6 +99,10 @@ export function Landing() {
                             Try the demo
                         </Button>
                     </div>
+
+                    <p className="mt-3 max-w-sm text-xs opacity-80">
+                        GitHub will ask for access to your repositories, including private ones. GitReady needs it to read and rewrite your history.
+                    </p>
 
                     {error && (
                         <p role="alert" className="mt-2 rounded-md bg-panel px-2.5 py-1 text-xs font-medium text-bad">

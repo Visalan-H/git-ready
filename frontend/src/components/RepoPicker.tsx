@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { isDemo } from '../lib/demo';
 import { fetchAudit, listRepos, type Repo } from '../lib/github';
@@ -60,6 +60,12 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
     const [intro, setIntro] = useState(true);
     const keyMoved = useRef(false);
     const listRef = useRef<HTMLDivElement>(null);
+    const listId = useId();
+    const optionId = (idx: number) => `${listId}-opt-${idx}`;
+
+    useEffect(() => {
+        document.title = 'Pick a repository · GitReady';
+    }, []);
 
     const [attempt, setAttempt] = useState(0);
 
@@ -167,9 +173,11 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
         const time = relativeTime(repo.pushed_at);
 
         return (
-            <button
+            <div
                 key={repo.id}
-                type="button"
+                id={optionId(idx)}
+                role="option"
+                aria-selected={isFocused}
                 data-focused={isFocused}
                 onClick={() => onSelect(repo)}
                 onMouseEnter={() => setFocusedIndex(idx)}
@@ -193,7 +201,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                     {scored ? (clean ? '✓' : score.total) : failed ? '—' : pending ? '…' : ''}
                 </span>
                 <span className="w-7 text-right text-xs text-faint sm:w-10">{time}</span>
-            </button>
+            </div>
         );
     }
 
@@ -230,10 +238,16 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
         );
     } else {
         body = (
-            <div ref={listRef} className="no-scrollbar max-h-[min(52vh,430px)] overflow-y-auto pb-2">
+            <div
+                ref={listRef}
+                id={listId}
+                role="listbox"
+                aria-label="Repositories"
+                className="no-scrollbar max-h-[min(52vh,430px)] overflow-y-auto pb-2"
+            >
                 {groups.needsWork.length > 0 && (
                     <>
-                        <div className="flex justify-between px-[18px] pb-1.5 pt-3 text-[11.5px] uppercase tracking-[0.06em] text-faint">
+                        <div role="presentation" className="flex justify-between px-[18px] pb-1.5 pt-3 text-[11.5px] uppercase tracking-[0.06em] text-faint">
                             <span>Needs work</span>
                             <span>Issues</span>
                         </div>
@@ -242,7 +256,7 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                 )}
                 {groups.clean.length > 0 && (
                     <>
-                        <div className="px-[18px] pb-1.5 pt-4 text-[11.5px] uppercase tracking-[0.06em] text-faint">
+                        <div role="presentation" className="px-[18px] pb-1.5 pt-4 text-[11.5px] uppercase tracking-[0.06em] text-faint">
                             Clean
                         </div>
                         {groups.clean.map((r, i) => renderRow(r, groups.needsWork.length + i))}
@@ -268,6 +282,11 @@ export function RepoPicker({ onSelect }: { onSelect: (repo: Repo) => void }) {
                         <Search className="size-4 shrink-0 text-faint" />
                         <input
                             type="text"
+                            role="combobox"
+                            aria-expanded={flat.length > 0}
+                            aria-controls={flat.length > 0 ? listId : undefined}
+                            aria-activedescendant={flat.length > 0 ? optionId(focused) : undefined}
+                            aria-autocomplete="list"
                             value={query}
                             onChange={(e) => {
                                 setQuery(e.target.value);

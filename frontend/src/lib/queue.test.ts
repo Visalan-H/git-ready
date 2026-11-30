@@ -69,7 +69,7 @@ test('filters pick commits with problems, edited ones, fixed, all, or one proble
     const edits = { c: { message: 'feat: x' } };
     const list = problemsOf(audit, edits);
     const shas = (f: Parameters<typeof filterCommits>[1]) =>
-        filterCommits(commits, f, list, edits).map((c) => c.sha);
+        filterCommits(commits, f, list).map((c) => c.sha);
     expect(shas('to-fix')).toEqual(['c', 'b', 'a']);
     expect(shas('fixed')).toEqual(['c']);
     expect(shas('all')).toEqual(['c', 'b', 'a', 'z']);

@@ -45,7 +45,7 @@ export const Dock = React.memo(function Dock({
                     show && 'pointer-events-auto',
                 )}
             >
-                <span className="whitespace-nowrap text-sm font-medium tabular-nums">
+                <span role="status" className="whitespace-nowrap text-sm font-medium tabular-nums">
                     {shownCount}<span className="max-[359px]:sr-only"> {shownCount === 1 ? 'change' : 'changes'}</span> ready
                 </span>
                 <div className="flex items-center gap-1 sm:gap-2">

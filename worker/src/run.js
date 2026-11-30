@@ -1,5 +1,5 @@
-const { withRepo, isLeaseRejection, removeArtifacts } = require('./git');
-const { publish, finish } = require('./jobs');
+const { withRepo, isLeaseRejection, removeArtifacts, GitError } = require('./git');
+const { publish, finish, ARTIFACT_RETENTION_MS } = require('./jobs');
 const { refreshContributors } = require('./contributors');
 
 const progress = (job) => (phase) => publish(job, 'progress', { phase });
@@ -60,6 +60,7 @@ async function runRewrite(job, spec) {
                 output: 'download',
                 formats: ['zip', 'bundle'],
                 rewritten: result.rewritten,
+                expiresAt: Date.now() + ARTIFACT_RETENTION_MS,
             });
         }
 
@@ -118,7 +119,35 @@ function fail(job, err) {
 
     // err.message only, never the error object: it is not worth trusting near a token.
     console.error(`job ${job.id} failed:`, err.message);
-    finish(job, 'failed', { message: err.message });
+    finish(job, 'failed', { message: friendlyMessage(err, lastPhase(job)) });
 }
 
-module.exports = { runRewrite, runRestore };
+function lastPhase(job) {
+    return job.events.findLast((event) => event.type === 'progress' && event.phase)?.phase;
+}
+
+// The client sees this text, so it never carries git output or server paths.
+function friendlyMessage(err, phase) {
+    const git = err instanceof GitError;
+
+    if (git && /authentication failed|could not read username|invalid credentials|bad credentials|requested url returned error: 40[13]/i.test(err.stderr)) {
+        return 'GitHub rejected the sign-in. Sign out and back in, then try again.';
+    }
+
+    if (git && err.subcommand === 'clone') {
+        return 'Could not copy the repository from GitHub. Check that it still exists and try again.';
+    }
+
+    if (git && err.subcommand === 'push') {
+        return 'GitHub refused the push. Someone may have pushed in the meantime. Reload and try again.';
+    }
+
+    // A push that died halfway may have moved the branch, so do not promise it did not.
+    if (phase === 'pushing') {
+        return 'Something went wrong while pushing. Check the branch on GitHub before trying again.';
+    }
+
+    return 'Something went wrong on our side. Nothing was pushed.';
+}
+
+module.exports = { runRewrite, runRestore, friendlyMessage };

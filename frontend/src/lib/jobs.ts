@@ -50,6 +50,8 @@ export type JobEvent =
           newHead?: string;
           restoredFrom?: string;
           contributors?: ContributorsRefresh;
+          // When a download job's files expire on the worker, in epoch ms.
+          expiresAt?: number;
       }
     | { type: 'noop' }
     | { type: 'lease-rejected' }

@@ -58,21 +58,27 @@ export function ReviewPane({
                 className,
             )}
         >
-            <div className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-x-2 border-b border-line px-4 py-2.5 font-sans text-xs uppercase tracking-wider text-faint">
-                <span>Now</span>
-                <span />
-                <span>After push</span>
+            <div role="table" aria-label="Before and after">
+            <div
+                role="row"
+                className="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-x-2 border-b border-line px-4 py-2.5 font-sans text-xs uppercase tracking-wider text-faint"
+            >
+                <span role="columnheader">Now</span>
+                <span role="columnheader" aria-hidden="true" />
+                <span role="columnheader">After push</span>
             </div>
-            <div className={cn(rows.length > SCROLL_AFTER && 'max-h-[40rem] overflow-y-auto')}>
+            <div role="rowgroup" className={cn(rows.length > SCROLL_AFTER && 'max-h-[40rem] overflow-y-auto')}>
                 {rows.map((row) => (
                     <div
                         key={row.key}
+                        role="row"
                         className={cn(
                             'grid min-h-11 grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-x-2 border-b border-line px-4 py-2 last:border-b-0',
                             ROW[row.kind],
                         )}
                     >
                         <span
+                            role="cell"
                             className={cn(
                                 'min-w-0 break-words',
                                 row.kind === 'same' ? 'text-faint' : 'text-bad',
@@ -81,10 +87,11 @@ export function ReviewPane({
                         >
                             <Text value={row.before} />
                         </span>
-                        <span className="text-center text-faint" aria-hidden="true">
+                        <span role="cell" className="text-center text-faint" aria-hidden="true">
                             {MID[row.kind]}
                         </span>
                         <span
+                            role="cell"
                             className={cn(
                                 'min-w-0 break-words',
                                 row.kind === 'same' && 'text-faint',
@@ -96,6 +103,7 @@ export function ReviewPane({
                         </span>
                     </div>
                 ))}
+            </div>
             </div>
             {hidden > 0 && (
                 <button

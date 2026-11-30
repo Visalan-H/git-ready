@@ -35,6 +35,8 @@ export function AuthorPicker({
     const [emailTouched, setEmailTouched] = useState(false);
     const [username, setUsername] = useState('');
     const [lookup, setLookup] = useState<{ login: string; result: LookupResult } | null>(null);
+    // Bumps when the text changes after a failed lookup, so the same name is asked again.
+    const [attempt, setAttempt] = useState(0);
 
     const login = cleanLogin(username);
     const result = login && lookup?.login === login ? lookup.result : null;
@@ -50,12 +52,20 @@ export function AuthorPicker({
                     if (controller.signal.aborted) return;
                     setLookup({ login, result: { status: 'error', message: 'Could not reach GitHub. Try again.' } });
                 });
-        }, 350);
+        }, 450);
         return () => {
             clearTimeout(timer);
             controller.abort();
         };
-    }, [login]);
+    }, [login, attempt]);
+
+    function editUsername(next: string) {
+        setUsername(next);
+        if (lookup?.result.status === 'error') {
+            setLookup(null);
+            setAttempt((n) => n + 1);
+        }
+    }
 
     const emailValid = EMAIL.test(email.trim());
     const ready = name.trim() !== '' && emailValid;
@@ -89,15 +99,22 @@ export function AuthorPicker({
             <PopoverTrigger asChild>{trigger}</PopoverTrigger>
             <PopoverContent
                 collisionPadding={16}
+                aria-label="Choose an author"
                 className="max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-2rem)] sm:w-80 overflow-y-auto p-0"
             >
-                <div className="flex flex-col max-h-40 sm:max-h-56 overflow-y-auto p-1.5">
+                <div
+                    role="listbox"
+                    aria-label="Authors in this history"
+                    className="flex flex-col max-h-40 sm:max-h-56 overflow-y-auto p-1.5"
+                >
                     {identities.map((who) => {
                         const isCurrent = current !== undefined && sameIdentity(who, current);
                         return (
                             <button
                                 key={`${who.name} <${who.email.toLowerCase()}>`}
                                 type="button"
+                                role="option"
+                                aria-selected={current !== undefined ? isCurrent : undefined}
                                 onClick={() => pick(who)}
                                 className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer transition-colors ${
                                     isCurrent
@@ -140,7 +157,7 @@ export function AuthorPicker({
                             placeholder="octocat"
                             autoComplete="off"
                             spellCheck={false}
-                            onChange={(e) => setUsername(e.target.value)}
+                            onChange={(e) => editUsername(e.target.value)}
                             className="h-8 pl-7 pr-7 text-xs font-mono"
                         />
                         {searching && (

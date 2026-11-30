@@ -1,7 +1,7 @@
 // The small contribution grid in the sidebar.
 
 import { test, expect } from 'bun:test';
-import { miniGrid } from './graph';
+import { miniGrid, summarize } from './graph';
 import type { Commit } from './github';
 
 function at(sha: string, date: string): Commit {
@@ -34,4 +34,24 @@ test('staged date edits move a commit in the After grid', () => {
 
 test('no commits gives an empty grid', () => {
     expect(miniGrid([], {}, 4).flat().every((level) => level === 0)).toBe(true);
+});
+
+test('summarize totals commits, finds the busiest day and counts per month', () => {
+    const counts = new Map([
+        ['2026-10-30', 2],
+        ['2026-11-02', 5],
+        ['2026-11-03', 1],
+    ]);
+    expect(summarize(counts)).toEqual({
+        total: 8,
+        busiest: { day: '2026-11-02', count: 5 },
+        months: [
+            { month: '2026-10', count: 2 },
+            { month: '2026-11', count: 6 },
+        ],
+    });
+});
+
+test('summarize handles no commits', () => {
+    expect(summarize(new Map())).toEqual({ total: 0, busiest: null, months: [] });
 });

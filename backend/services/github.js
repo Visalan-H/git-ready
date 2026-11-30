@@ -139,6 +139,12 @@ async function getCommitPatch(storedToken, owner, repo, sha) {
     };
 }
 
+async function getGithubUser(storedToken, login) {
+    const { data } = await client(storedToken).get(`/users/${encodeURIComponent(login)}`);
+
+    return { id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url };
+}
+
 async function tokenIsRevoked(storedToken) {
     try {
         await client(storedToken).get('/user');
@@ -160,6 +166,7 @@ module.exports = {
     listCommits,
     listEmails,
     getCommitPatch,
+    getGithubUser,
     blocksForcePush,
     setRepoPrivate,
     deleteBackupRef,

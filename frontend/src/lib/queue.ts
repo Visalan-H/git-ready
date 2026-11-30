@@ -86,10 +86,14 @@ export function filterCommits(
     commits: Commit[],
     filter: Filter,
     problems: Problem[],
-    edits: Edits,
 ): Commit[] {
     if (filter === 'all') return commits;
-    if (filter === 'fixed') return commits.filter((c) => c.sha in edits);
+    if (filter === 'fixed') {
+        // Matches the Fixed count: a flagged commit with nothing left open on it.
+        const open = new Set(problems.flatMap((p) => p.open));
+        const flagged = new Set(problems.flatMap((p) => p.shas));
+        return commits.filter((c) => flagged.has(c.sha) && !open.has(c.sha));
+    }
     if (filter === 'to-fix') {
         // Fixed ones stay in the list: a row that vanishes on the first keystroke is hard to finish typing in.
         const left = new Set(problems.flatMap((p) => p.shas));

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, ExternalLink, Undo2, X } from 'lucide-react';
 import type { Commit, Downloads, Edits } from '../../lib/github';
 import { describeJob, type JobEvent, type StaleContributors } from '../../lib/jobs';
@@ -37,6 +38,9 @@ export interface JobViewProps {
     /** Restores the backup the finished push made. */
     onUndoPush: () => void;
 }
+
+// A download link without a reported expiry is assumed to live this long.
+const FALLBACK_LIFETIME_MS = 10 * 60 * 1000;
 
 const TITLES: Record<JobKind, { running: string; done: string; failed: string }> = {
     push: { running: 'Pushing to', done: 'Pushed', failed: 'Push failed' },
@@ -110,7 +114,10 @@ export function JobView({
     const now = useNow(running);
     const kind = job?.kind ?? 'push';
     const edited = job ? Object.keys(job.edits).length : 0;
-    const steps = jobSteps({ kind, refreshes: job?.refreshes ?? false, commits: edited, event, timeline, now });
+    // The demo packages nothing, so its last step must not claim a download.
+    const steps = jobSteps({ kind, refreshes: job?.refreshes ?? false, commits: edited, event, timeline, now }).filter(
+        (step) => !(isDemo && kind === 'download' && step.key === 'package'),
+    );
     const titles = TITLES[kind];
 
     const finished = event?.type === 'done';
@@ -127,6 +134,25 @@ export function JobView({
               : 'Nothing to push';
     const backupRef = event?.type === 'done' && kind === 'push' ? event.backupRef : undefined;
     const showTable = job && kind !== 'restore' && edited > 0;
+
+    // The links die on the worker after a while, so the buttons must not outlive them.
+    const linksLive = finished && kind === 'download' && !!downloads;
+    const expiresAt = event?.type === 'done' ? event.expiresAt : undefined;
+    const [expired, setExpired] = useState(false);
+    useEffect(() => {
+        if (!linksLive) return;
+        const at = expiresAt ?? Date.now() + FALLBACK_LIFETIME_MS;
+        const id = setTimeout(() => setExpired(true), Math.max(0, at - Date.now()));
+        return () => {
+            clearTimeout(id);
+            setExpired(false);
+        };
+    }, [linksLive, expiresAt]);
+
+    // A new screen starts at its heading, so keyboard and screen reader users keep their place.
+    useEffect(() => {
+        document.getElementById('job-title')?.focus({ preventScroll: true });
+    }, []);
 
     return (
         <div className="flex flex-col gap-4">
@@ -164,8 +190,10 @@ export function JobView({
                         !showTable && 'max-w-md',
                     )}
                 >
-                    <h2 key={title} className="motion-fade font-serif text-2xl text-text">
-                        {title}
+                    <h2 id="job-title" tabIndex={-1} className="font-serif text-2xl text-text outline-none">
+                        <span key={title} className="motion-fade">
+                            {title}
+                        </span>
                     </h2>
 
                     {steps.length > 0 && (
@@ -187,7 +215,7 @@ export function JobView({
                         </p>
                     )}
 
-                    {running && <p className="text-[13px] text-mute">Safe to leave this page</p>}
+                    {running && <p className="text-[13px] text-mute">Safe to leave this page. The job keeps running.</p>}
 
                     {finished && kind === 'push' && (
                         <div className="flex flex-col gap-2">
@@ -226,10 +254,19 @@ export function JobView({
                         <p className="text-[13px] text-mute">Downloads are off in the demo.</p>
                     )}
 
-                    {finished && kind === 'download' && downloads && (
+                    {linksLive && !expired && (
                         <div className="flex flex-col gap-2">
                             <DownloadLinks downloads={downloads} stacked />
                             <p className="text-center text-[13px] text-mute">GitHub was left untouched.</p>
+                        </div>
+                    )}
+
+                    {linksLive && expired && (
+                        <div className="flex flex-col gap-2">
+                            <p className="text-[13px] text-mute">These downloads expired. Run the download again.</p>
+                            <Button variant="secondary" className="h-[46px] w-full" onClick={onRetry}>
+                                Download again
+                            </Button>
                         </div>
                     )}
 

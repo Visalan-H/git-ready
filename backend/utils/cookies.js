@@ -6,7 +6,9 @@ const isProd = process.env.NODE_ENV === 'production';
 const baseOptions = {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    // Lax still sends the cookie on the top-level redirect back from GitHub. The site
+    // and the API share a registrable domain, so they never need None.
+    sameSite: 'lax',
     path: '/',
 };
 

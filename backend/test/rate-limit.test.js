@@ -7,6 +7,9 @@ function limiterModule({ fail, collideOnce } = {}) {
     let collisions = collideOnce ? 1 : 0;
 
     const RateLimit = {
+        updateOne: async ({ _id }, { $inc }) => {
+            counts.set(_id, (counts.get(_id) ?? 0) + $inc.count);
+        },
         findOneAndUpdate: async ({ _id }) => {
             if (fail) throw new Error('database down');
             if (collisions > 0) {
@@ -107,4 +110,39 @@ test('a limit with its own error and code answers with those in place of the def
 
     expect(res.statusCode).toBe(429);
     expect(res.body).toEqual({ error: 'Add a key', code: 'needs-key' });
+});
+
+// A response whose finish event the test fires itself.
+async function callThenFinish(limited, status) {
+    const res = fakeRes();
+    res.headers = {};
+    res.set = () => res;
+    const finishers = [];
+    res.on = (event, fn) => finishers.push(fn);
+
+    await limited({ user: { _id: 'user-1' } }, res, () => {});
+    res.statusCode = status;
+    finishers.forEach((fn) => fn());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+test.each([
+    [400, 0],
+    [503, 0],
+    [200, 1],
+])('with refundFailures a %i answer leaves %i slot spent', async (status, spent) => {
+    const { rateLimit, HOUR, counts } = limiterModule();
+    const limited = rateLimit({ name: 't', limit: 3, windowMs: HOUR, what: 'tries', refundFailures: true });
+
+    await callThenFinish(limited, status);
+
+    expect([...counts.values()]).toEqual([spent]);
+});
+
+test('without refundFailures a failed request still spends its slot', async () => {
+    const { limited, counts } = limiter();
+
+    await callThenFinish(limited, 502);
+
+    expect([...counts.values()]).toEqual([1]);
 });

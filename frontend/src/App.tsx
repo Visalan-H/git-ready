@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { fetchUser, logout, type User } from './lib/auth';
-import { exitDemo, isDemo } from './lib/demo';
+import { enterDemo, exitDemo, isDemo } from './lib/demo';
 import { Landing } from './components/Landing';
-import { RepoPicker } from './components/RepoPicker';
 import { Navbar } from './components/Navbar';
 import { findRepo, type Repo } from './lib/github';
 import { parseRepoPath, repoPath, setPath } from './lib/route';
@@ -12,6 +11,7 @@ import { Modal } from './components/ui/modal';
 
 // Only a signed-in user opens a repo, so the date picker and the rest of the workspace
 // stay out of the landing page bundle.
+const RepoPicker = lazy(() => import('./components/RepoPicker').then((m) => ({ default: m.RepoPicker })));
 const Workspace = lazy(() => import('./components/Workspace').then((m) => ({ default: m.Workspace })));
 
 type Status = 'loading' | 'loggedIn' | 'loggedOut' | 'error';
@@ -105,6 +105,14 @@ function App() {
         setStatus('loggedOut');
     }
 
+    function handleDeleted() {
+        setUser(null);
+        setRepo(null);
+        setEditedCount(0);
+        setPath('/', 'replace');
+        setStatus('loggedOut');
+    }
+
     return (
         <div className="min-h-screen flex flex-col bg-bg text-text">
             <Navbar
@@ -114,6 +122,7 @@ function App() {
                 onLogout={() => guardLeave(handleLogout)}
                 onUserChange={setUser}
                 onRepoChange={setRepo}
+                onDeleted={handleDeleted}
                 transparent={onArt}
                 borderless={status === 'loggedOut'}
             >
@@ -197,20 +206,23 @@ function App() {
                                 The server is not answering. Your session may still be fine.
                             </p>
                         </div>
-                        <Button
-                            size="md"
-                            onClick={() => {
-                                setStatus('loading');
-                                checkSession();
-                            }}
-                        >
-                            Try again
-                        </Button>
-                        {!isDemo && (
-                            <a href="/?demo" className="text-sm text-acc-txt underline-offset-4 hover:underline">
-                                Or look around the demo
-                            </a>
-                        )}
+                        <div className="flex flex-col items-stretch gap-2.5 sm:flex-row">
+                            {!isDemo && (
+                                <Button size="md" onClick={enterDemo}>
+                                    Try the demo
+                                </Button>
+                            )}
+                            <Button
+                                size="md"
+                                variant={isDemo ? 'primary' : 'secondary'}
+                                onClick={() => {
+                                    setStatus('loading');
+                                    checkSession();
+                                }}
+                            >
+                                Try again
+                            </Button>
+                        </div>
                     </div>
                 )}
 
@@ -229,7 +241,9 @@ function App() {
                             </Suspense>
                         ) : (
                             <div className="flex w-full justify-center">
-                                <RepoPicker onSelect={openRepo} />
+                                <Suspense fallback={null}>
+                                    <RepoPicker onSelect={openRepo} />
+                                </Suspense>
                             </div>
                         )}
                     </div>

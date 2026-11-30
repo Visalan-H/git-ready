@@ -1,4 +1,5 @@
 import type { Identity } from './authors';
+import { fetchGithubUser } from './github';
 
 const LOGIN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
 
@@ -38,20 +39,43 @@ export type LookupResult =
     | { status: 'missing' }
     | { status: 'error'; message: string };
 
-export async function lookupGithubUser(login: string, signal?: AbortSignal): Promise<LookupResult> {
-    const res = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, {
-        signal,
-        headers: { Accept: 'application/vnd.github+json' },
-    });
-    if (res.status === 404) return { status: 'missing' };
-    if (res.status === 403 || res.status === 429) {
-        return { status: 'error', message: 'GitHub is limiting lookups. Try again in a minute.' };
-    }
-    if (!res.ok) return { status: 'error', message: 'GitHub did not answer. Try again.' };
+// Found and missing answers last for the session. Errors are not kept, so a retry asks again.
+const cache = new Map<string, LookupResult>();
 
-    const data = (await res.json()) as Profile & { avatar_url: string };
-    return {
+export function clearLookupCache() {
+    cache.clear();
+}
+
+/** "N minutes" rounded up, or "about an hour" past 50 minutes. */
+export function waitText(retryAfterSeconds: number | undefined): string {
+    const minutes = Math.max(1, Math.ceil((retryAfterSeconds ?? 60) / 60));
+    if (minutes > 50) return 'about an hour';
+    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
+
+export async function lookupGithubUser(login: string, signal?: AbortSignal): Promise<LookupResult> {
+    const key = login.toLowerCase();
+    const cached = cache.get(key);
+    if (cached) return cached;
+
+    const { status, data } = await fetchGithubUser(login, signal);
+    if (status === 404) {
+        const result: LookupResult = { status: 'missing' };
+        cache.set(key, result);
+        return result;
+    }
+    if (status === 429) {
+        if (!(data.retryAfter && data.retryAfter > 0)) {
+            return { status: 'error', message: 'GitHub is limiting lookups. Try again later.' };
+        }
+        return { status: 'error', message: `GitHub is limiting lookups. Try again in ${waitText(data.retryAfter)}.` };
+    }
+
+    const profile = { id: data.id ?? 0, login: data.login ?? login, name: data.name ?? null };
+    const result: LookupResult = {
         status: 'found',
-        user: { ...identityFromProfile(data), login: data.login, avatarUrl: data.avatar_url },
+        user: { ...identityFromProfile(profile), login: profile.login, avatarUrl: data.avatarUrl ?? '' },
     };
+    cache.set(key, result);
+    return result;
 }

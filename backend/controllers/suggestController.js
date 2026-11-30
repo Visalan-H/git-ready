@@ -2,6 +2,9 @@ const { getCommitPatch } = require('../services/github');
 const { suggestMessage, MAX_PATCH_CHARS } = require('../services/suggest');
 const { decryptGroqKey } = require('../services/crypto');
 
+// The full 40-character id, which is what the website sends.
+const SHA = /^[0-9a-f]{40}$/i;
+
 // A coded 503 is about the user's key, so the client shows its text, not "turned off".
 const NEEDS_KEY = 'needs-key';
 const BAD_KEY = 'bad-key';
@@ -14,6 +17,10 @@ async function getSuggestion(req, res) {
 
     if (!sha) {
         return res.status(400).json({ error: 'sha is required' });
+    }
+
+    if (typeof sha !== 'string' || !SHA.test(sha)) {
+        return res.status(400).json({ error: 'Invalid commit id' });
     }
 
     // The user's own key wins. Without one, the shared key covers a small daily trial,

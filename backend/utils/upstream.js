@@ -17,12 +17,20 @@ function githubFailure(err, res) {
 }
 
 /**
- * A failed worker call. Only its 413 is meant for the user. A 401 or 400 from the worker
- * is a misconfiguration or a bug on this side, never the user's token.
+ * A failed worker call. Only its 413 and its busy 503 are meant for the user. A 401 or
+ * 400 from the worker is a misconfiguration or a bug on this side, never the user's token.
  */
 function workerFailure(err, res, error) {
-    if (err.response?.status === 413) {
+    const status = err.response?.status;
+
+    if (status === 413) {
         return res.status(413).json({ error: err.response.data?.error });
+    }
+
+    if (status === 503) {
+        const retryAfter = err.response.headers?.['retry-after'];
+        if (retryAfter) res.set('Retry-After', retryAfter);
+        return res.status(503).json({ error: err.response.data?.error || error });
     }
 
     res.status(502).json({ error });

@@ -9,6 +9,7 @@ const cookieParser = require('cookie-parser');
 const connect = require('./db');
 const authRoutes = require('./routes/authRoutes');
 const repoRoutes = require('./routes/repoRoutes');
+const userRoutes = require('./routes/userRoutes');
 const { requireSameOrigin } = require('./middleware/originMiddleware');
 
 const app = express();
@@ -43,7 +44,7 @@ app.use(async (req, res, next) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/repos', repoRoutes);
-
+app.use('/api/users', userRoutes);
 
 app.use((err, req, res, next) => {
     console.error('Unhandled error:', err.message);

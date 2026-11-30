@@ -19,7 +19,7 @@ function req(groqKey) {
     return {
         user: { accessToken: 'stored-token', groqKey },
         params: { owner: 'me', repo: 'app' },
-        body: { sha: 'abc' },
+        body: { sha: 'a'.repeat(40) },
     };
 }
 

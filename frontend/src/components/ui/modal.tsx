@@ -6,6 +6,28 @@ const FOCUSABLE =
 
 const EXIT_MS = 150;
 
+// The last few elements that had focus, so a dialog can hand focus back to its opener.
+const recentFocus: HTMLElement[] = [];
+if (typeof document !== 'undefined') {
+    document.addEventListener(
+        'focusin',
+        (e) => {
+            const el = e.target;
+            if (!(el instanceof HTMLElement) || el === document.body) return;
+            recentFocus.push(el);
+            if (recentFocus.length > 8) recentFocus.shift();
+        },
+        true,
+    );
+}
+
+function tabStops(root: HTMLElement | null): HTMLElement[] {
+    return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+        // A roving tab list leaves its other tabs at tabIndex -1, so they are not stops.
+        (el) => el.tabIndex >= 0 && !el.closest('[inert]') &&(el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0),
+    );
+}
+
 export interface ModalProps {
     open: boolean;
     onClose: () => void;
@@ -44,8 +66,8 @@ export function Modal({
     // not the close button.
     React.useEffect(() => {
         if (!open) return;
-        const previous = document.activeElement as HTMLElement | null;
         const dialog = dialogRef.current;
+        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const target =
             dialog?.querySelector<HTMLElement>('[data-autofocus]') ??
             Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).find(
@@ -53,7 +75,18 @@ export function Modal({
             ) ??
             dialog;
         target?.focus();
-        return () => previous?.focus();
+        return () => {
+            // The opener may be gone, such as a menu item in a closed menu, so fall back
+            // to the latest element outside the dialog that still exists.
+            if (opener && opener !== document.body && opener.isConnected && !dialog?.contains(opener) && !opener.hasAttribute('disabled')) {
+                opener.focus();
+                return;
+            }
+            const back = [...recentFocus]
+                .reverse()
+                .find((el) => el.isConnected && !dialog?.contains(el) && !el.hasAttribute('disabled'));
+            back?.focus();
+        };
     }, [open]);
 
     // Freeze the page behind the dialog, and pad for the scrollbar that disappears.
@@ -76,17 +109,23 @@ export function Modal({
     function trapTab(e: React.KeyboardEvent) {
         if (e.key !== 'Tab') return;
         const dialog = dialogRef.current;
-        const items = Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+        const items = tabStops(dialog);
         if (!items.length) return e.preventDefault();
 
         const first = items[0];
         const last = items[items.length - 1];
-        const active = document.activeElement;
+        const active = document.activeElement as HTMLElement | null;
+        const before = (el: HTMLElement) => !!active && !!(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const after = (el: HTMLElement) => !!active && !!(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
 
-        if (e.shiftKey && (active === first || active === dialog)) {
+        // Focus on something that is not in the list, such as a scrollable area, still wraps at the ends.
+        const atStart = active === first || active === dialog || (!items.includes(active as HTMLElement) && !after(first));
+        const atEnd = active === last || (!items.includes(active as HTMLElement) && !before(last));
+
+        if (e.shiftKey && atStart) {
             e.preventDefault();
             last.focus();
-        } else if (!e.shiftKey && active === last) {
+        } else if (!e.shiftKey && atEnd) {
             e.preventDefault();
             first.focus();
         }
@@ -95,10 +134,14 @@ export function Modal({
     React.useEffect(() => {
         if (!open) return;
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            // An open popover takes the key first. A closing one, such as the account menu
+            // that opened this dialog, still swallows Escape for a moment, so run before it.
+            if (document.querySelector('[data-radix-popper-content-wrapper] [data-state="open"]')) return;
+            onClose();
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [open, onClose]);
 
     if (!mounted) return null;

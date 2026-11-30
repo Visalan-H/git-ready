@@ -3,6 +3,8 @@ const crypto = require('crypto');
 // Long enough that a browser reconnecting after a dropped stream still finds the
 // outcome, short enough that finished jobs stop holding a token in memory.
 const RETENTION_MS = 10 * 60 * 1000;
+// A download's files stay on disk this long, so a user can come back to the button.
+const ARTIFACT_RETENTION_MS = 60 * 60 * 1000;
 const SWEEP_MS = 60 * 1000;
 
 const jobs = new Map();
@@ -59,10 +61,12 @@ function subscribe(job, write) {
 }
 
 setInterval(() => {
-    const cutoff = Date.now() - RETENTION_MS;
+    const now = Date.now();
 
     jobs.forEach((job, id) => {
-        if (job.finishedAt && job.finishedAt < cutoff) {
+        const keepMs = job.cleanup ? ARTIFACT_RETENTION_MS : RETENTION_MS;
+
+        if (job.finishedAt && job.finishedAt < now - keepMs) {
             // Removes a download's files when the job leaves memory.
             job.cleanup?.();
             jobs.delete(id);
@@ -70,4 +74,4 @@ setInterval(() => {
     });
 }, SWEEP_MS).unref();
 
-module.exports = { create, get, publish, finish, subscribe };
+module.exports = { ARTIFACT_RETENTION_MS, create, get, publish, finish, subscribe };

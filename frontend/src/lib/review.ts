@@ -1,5 +1,6 @@
 import { dayKey, formatOffset, offsetOf, toPickerValue } from './dates';
 import type { Commit, Edits } from './github';
+import type { Problem } from './queue';
 
 export type RowKind = 'changed' | 'same' | 'fold';
 
@@ -87,4 +88,15 @@ export function reviewRows(commits: Commit[], edits: Edits): ReviewRow[] {
     }
 
     return rows;
+}
+
+/**
+ * How many commits the edits fully fixed. A commit counts when it had a flagged
+ * problem and none is left open on it, so a date-only edit on a vague commit
+ * does not count.
+ */
+export function fixedCount(problems: Problem[]): number {
+    const flagged = new Set(problems.flatMap((p) => p.shas));
+    const open = new Set(problems.flatMap((p) => p.open));
+    return [...flagged].filter((sha) => !open.has(sha)).length;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { Calendar } from './calendar';
@@ -21,36 +21,35 @@ function toValue(date: Date, time: string): string {
 }
 
 // Replaces `<input type="datetime-local">` with the same "YYYY-MM-DDTHH:mm" value,
-// and ignores the offset as the native input does.
+// and ignores the offset as the native input does. `zone` only labels the clock the value is in.
 export function DateTimePicker({
     value,
     onChange,
     disabled,
     className,
+    zone,
     'aria-label': ariaLabel,
 }: {
     value: string;
     onChange: (value: string) => void;
     disabled?: boolean;
     className?: string;
+    zone?: string;
     'aria-label'?: string;
 }) {
     const [open, setOpen] = useState(false);
     const parsed = parseValue(value);
-    const [time, setTime] = useState(parsed?.time ?? '00:00');
-
-    useEffect(() => {
-        if (parsed) setTime(parsed.time);
-        // Only resync when the incoming value changes, not on every local `time` edit.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [value]);
+    // What was typed in the time box, kept only for the value it was typed against. When
+    // the incoming value moves on, the typed text is stale and the value's own time wins.
+    const [typed, setTyped] = useState<{ value: string; time: string } | null>(null);
+    const time = typed?.value === value ? typed.time : (parsed?.time ?? '00:00');
 
     function commitDate(date: Date) {
         onChange(toValue(date, time));
     }
 
     function commitTime(next: string) {
-        setTime(next);
+        setTyped({ value, time: next });
         if (parsed) onChange(toValue(parsed.date, next));
     }
 
@@ -65,6 +64,7 @@ export function DateTimePicker({
                     type="button"
                     disabled={disabled}
                     aria-label={ariaLabel}
+                    title={zone ? `Shown in your time zone, ${zone}` : undefined}
                     className={cn(
                         'inline-flex items-center gap-1 h-6 rounded border px-1.5 text-[11px] font-mono bg-transparent cursor-pointer disabled:cursor-not-allowed disabled:opacity-60',
                         className,
@@ -91,6 +91,7 @@ export function DateTimePicker({
                         onChange={(e) => commitTime(e.target.value)}
                         className="h-8 flex-1 rounded-md border border-line bg-panel px-2 text-xs font-mono text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-acc"
                     />
+                    {zone && <span className="text-[11px] text-mute whitespace-nowrap">{zone}</span>}
                 </div>
             </PopoverContent>
         </Popover>

@@ -163,6 +163,24 @@ export async function fetchCommitPatch(fullName: string, sha: string): Promise<P
     return data;
 }
 
+/** A GitHub account as the API's lookup route reports it. A 404 or 429 answers with `error` instead. */
+export interface UserLookup {
+    status: number;
+    data: { id?: number; login?: string; name?: string | null; avatarUrl?: string; error?: string; retryAfter?: number };
+}
+
+/** Looks a username up through the API, which holds the token. Only 200, 404 and 429 are answers. */
+export async function fetchGithubUser(login: string, signal?: AbortSignal): Promise<UserLookup> {
+    const { status, data, headers } = await api.get<UserLookup['data']>(`/api/users/${encodeURIComponent(login)}`, {
+        signal,
+        validateStatus: (code) => code === 200 || code === 404 || code === 429,
+    });
+    // Our own limiter sends the wait in the Retry-After header only.
+    const header = Number(headers?.['retry-after']);
+    if (status === 429 && data.retryAfter === undefined && header > 0) return { status, data: { ...data, retryAfter: header } };
+    return { status, data };
+}
+
 /** The API's own error message when it sent one, and a plain fallback when it did not. */
 export function apiError(err: unknown): string {
     const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
