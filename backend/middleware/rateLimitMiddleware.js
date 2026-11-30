@@ -34,9 +34,10 @@ function wait(ms) {
     return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
-// Per-account limit, mounted after requireAuth. Counts live in MongoDB because each
-// serverless instance would keep its own tally in memory. Routes with the same name
-// share a budget.
+// Per-account limit, mounted after requireAuth. Keyed on the GitHub id, not the document
+// _id, so deleting the account and signing in again does not reset a count. Counts live
+// in MongoDB because each serverless instance would keep its own tally in memory.
+// Routes with the same name share a budget.
 // `error` and `code` replace the default "Too many" answer when the caller has a better one.
 // `refundFailures` gives the slot back when the request ends in a 4xx or 5xx, so a
 // request that never got its result does not spend the budget.
@@ -45,7 +46,7 @@ function rateLimit({ name, limit, windowMs, what, error, code, refundFailures })
         const now = Date.now();
         const window = Math.floor(now / windowMs);
         const resetAt = (window + 1) * windowMs;
-        const id = `${req.user._id}:${name}:${window}`;
+        const id = `${req.user.githubId}:${name}:${window}`;
 
         let count;
 
