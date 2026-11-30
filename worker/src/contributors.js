@@ -1,22 +1,13 @@
-// GitHub caches a repo's contributors list and rebuilds it only when the default
-// branch is renamed. After a rewrite changes who authored the commits, the list keeps
-// showing the old names until that happens, so the worker renames the branch away,
-// waits, and renames it back.
-//
-// The round trip is the one GitHub action here that the user did not click directly,
-// so it fails soft. A failure never fails the job, because the push already landed.
-// The result tells the browser whether to fall back to the manual instructions.
+// GitHub rebuilds a repo's cached contributors list only when the default branch is
+// renamed. So after a rewrite the worker renames the branch away and back. A failure
+// never fails the job, because the push already landed.
 
 const API = 'https://api.github.com';
 
-// The rename returns at once but finishes in the background, and the old name
-// cannot be reused until it does. These waits give the second rename about half a
-// minute to get through.
+// A rename finishes in the background, and the old name stays taken until it does.
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 8000, 8000];
 
-// A rename straight back was accepted but left the cached list stale, while a manual
-// rename with a pause between the steps cleared it. So the branch rests under the
-// temporary name first.
+// An instant rename back left the list stale in testing. A pause cleared it.
 const SETTLE_MS = 10000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -39,8 +30,6 @@ function renameRequest({ token, owner, repo, from, to, request }) {
 }
 
 /**
- * Rename `branch` to a temporary name and back.
- *
  * Returns one of:
  *   { status: 'refreshed' }                the list will rebuild
  *   { status: 'forbidden' }                the user is not an admin, nothing changed

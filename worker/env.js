@@ -1,10 +1,7 @@
 const dotenv = require('dotenv');
 
-// Deliberately short, and the shortness is the point. This box never reads the
-// database and never decrypts anything: the API decrypts the GitHub token and ships
-// it in the job payload. So MONGODB_URI, ENCRYPTION_KEY, ENCRYPTION_SALT,
-// JWT_SECRET and GITHUB_CLIENT_SECRET have no business here — if one of them ever
-// shows up in this list, something has gone wrong with the split.
+// Short on purpose. The worker never reads the database or decrypts anything, so no
+// database URL or encryption key belongs here.
 const REQUIRED = ['WORKER_SHARED_SECRET', 'FRONTEND_URL'];
 
 // Must be called by every entry point before anything that reads process.env.

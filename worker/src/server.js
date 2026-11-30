@@ -74,9 +74,7 @@ const target = {
     token: z.string().min(1),
 };
 
-// git.js owns format, because it owns what reaches an argv. Running it here too
-// makes a bad target a 400 at the door rather than a failure event arriving after
-// the caller already holds a job id.
+// git.js checks again. Checking here turns a bad target into a 400 before a job id.
 const checkTarget = (spec, ctx) => {
     try {
         validateTarget(spec);
@@ -88,14 +86,11 @@ const checkTarget = (spec, ctx) => {
 const jobSpec = z
     .object({
         ...target,
-        // Keyed by the SHA each edit applies to. The worker resolves these against
-        // the clone; there is no commit list in the payload and no fixed window,
-        // because rewrite scope is derived from how far back the oldest edit reaches.
+        // Keyed by SHA. The worker reads the commits from the clone, not the payload.
         edits: z.record(z.string(), edit).refine((value) => Object.keys(value).length > 0, {
             message: 'edits must not be empty',
         }),
-        // push moves the branch on GitHub; download packages the rewrite as files and
-        // never touches the remote. Absent means push, the original behaviour.
+        // download builds files and never touches the remote. Absent means push.
         output: z.enum(['push', 'download']).optional(),
         // Rename the branch away and back after the push, so GitHub rebuilds the
         // contributors list. The API sets it only for a push to the default branch.
@@ -114,10 +109,8 @@ const restoreSpec = z
     })
     .superRefine(checkTarget);
 
-/** Shared by both dispatch routes: size gate, job id, detached driver, 202. */
 function accept(spec, driver, res) {
-    // Distinct from a 400: the payload is fine, the repo is just too big for this
-    // box's disk. The caller relays this one to the user; a 400 is its own bug.
+    // Not a 400: the payload is fine, the repo is too big. The API shows this message.
     const tooLarge = overSizeBudget(spec.sizeKb);
 
     if (tooLarge) return res.status(413).json({ error: tooLarge });
@@ -167,8 +160,7 @@ app.post('/backups', requireSharedSecret, json, async (req, res) => {
     }
 });
 
-// Rolling a branch back is a force-push like any other, so it runs as a job and
-// streams on the same channel a rewrite does.
+// A restore is a force push, so it runs as a job like a rewrite.
 app.post('/restores', requireSharedSecret, json, (req, res) => {
     const parsed = restoreSpec.safeParse(req.body);
 
@@ -225,10 +217,8 @@ app.get('/jobs/:id/events', cors({ origin: process.env.FRONTEND_URL }), (req, re
     });
 });
 
-// Download mode's counterpart to the push: the browser fetches the packaged rewrite
-// here. Browser-facing like the event stream, so it carries the same token-in-query
-// guard and CORS. The file only exists on a download job that has finished; anything
-// else is a 404, the same non-committal answer a wrong token gets.
+// The browser fetches a finished download here, with the same query token and CORS
+// as the event stream. Anything else is a 404, as for a wrong token.
 app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
     const job = jobs.get(req.params.id);
 
@@ -247,8 +237,7 @@ app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, 
     res.download(file, name);
 });
 
-// Without this Express renders its default handler, which ships a full stack trace —
-// absolute paths and dependency versions — to whoever made the request.
+// Express's default handler sends a stack trace with paths and versions.
 app.use((err, req, res, next) => {
     console.error('Unhandled error:', err.message);
 
