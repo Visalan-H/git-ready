@@ -144,6 +144,12 @@ export async function suggestMessage(fullName: string, sha: string): Promise<Sug
     return data;
 }
 
+/** Make the repo private or public on GitHub. Resolves to what GitHub now reports. */
+export async function setRepoPrivate(fullName: string, isPrivate: boolean): Promise<boolean> {
+    const { data } = await api.post<{ private: boolean }>(`/api/repos/${fullName}/visibility`, { private: isPrivate });
+    return data.private;
+}
+
 /** A commit's patch for the diff pane. */
 export interface Patch {
     patch: string;

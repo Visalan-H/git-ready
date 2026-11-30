@@ -3,6 +3,7 @@ import type { User } from '../lib/auth';
 import type { Repo } from '../lib/github';
 import { GroqKeyModal } from './GroqKeyModal';
 import { Logo } from './Logo';
+import { VisibilityToggle } from './VisibilityToggle';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { ThemeToggle } from './ui/theme-toggle';
 
@@ -33,6 +34,7 @@ export function Navbar({
     onSwitchRepo,
     onLogout,
     onUserChange,
+    onRepoChange,
     transparent,
     borderless,
     children,
@@ -42,6 +44,7 @@ export function Navbar({
     onSwitchRepo: () => void;
     onLogout: () => void;
     onUserChange: (user: User) => void;
+    onRepoChange: (repo: Repo) => void;
     transparent?: boolean;
     borderless?: boolean;
     children?: React.ReactNode;
@@ -74,6 +77,7 @@ export function Navbar({
                         <span className="hidden sm:inline rounded-md border border-line2 px-[7px] py-px font-mono text-xs text-mute">
                             {repo.default_branch}
                         </span>
+                        <VisibilityToggle repo={repo} onChange={(isPrivate) => onRepoChange({ ...repo, private: isPrivate })} />
                     </>
                 )}
 
