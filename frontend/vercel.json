@@ -6,7 +6,7 @@
             "headers": [
                 {
                     "key": "Content-Security-Policy",
-                    "value": "default-src 'self'; script-src 'self' 'sha256-YB7Fx+kcMy496aaVev4pRo/N1Pi1zX4G57O3jiJ/HW8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self' data:; connect-src 'self' https://api.gitready.visalan.me https://jobs.visalan.me; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+                    "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
                 },
                 { "key": "X-Frame-Options", "value": "DENY" }
             ]
