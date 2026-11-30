@@ -109,13 +109,7 @@ export interface Edit {
     authorName?: string;
     /** New author email. This is what decides whether a commit counts as a contribution. */
     authorEmail?: string;
-    /**
-     * Fold this commit into its immediate child (the next newer commit). A run of
-     * consecutive squash commits all fold into the first non-squash commit above the
-     * run, the run's survivor, which carries the combined text as an ordinary
-     * `message` edit. The newest commit in the window and a merge commit can't be
-     * squashed.
-     */
+    /** Fold into the child. The survivor carries the combined text as a `message` edit. */
     squash?: boolean;
 }
 

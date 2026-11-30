@@ -1,10 +1,7 @@
 import type { Commit, Edits } from './github';
 
-// Detection + removal of AI co-author trailers (Co-authored-by: <AI tool>) from
-// commit messages. Scoped to trailer lines only, so body text that happens to
-// mention a tool name is never touched. A trailer counts as AI only when its email
-// address belongs to a known bot, never because of a word in the name, so a human
-// named Devin or Cursor keeps their credit.
+// Finds and removes AI co-author trailers. Only trailer lines are touched, and only a
+// bot email marks one as AI, so a person named Devin keeps their credit.
 const AI_EMAILS = new Set([
     'noreply@anthropic.com',
     'claude@anthropic.com',
@@ -52,14 +49,7 @@ export function stripAiTrailers(message: string): string {
     return lines.join('\n');
 }
 
-/**
- * Whether these edits take an AI co-author off any commit, however it happened: the
- * quick fix, a hand edit of the message, or a squash, since a folded commit's message
- * is dropped along with its trailers.
- *
- * GitHub's contributors list keeps showing a removed co-author until the default
- * branch is renamed, so a push that does this has to tell the user about the rename.
- */
+// Whether the edits remove an AI co-author by any route, squash included.
 export function removesAiCoAuthors(commits: Commit[], edits: Edits): boolean {
     return commits.some((commit) => {
         const edit = edits[commit.sha];

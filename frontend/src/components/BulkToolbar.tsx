@@ -11,12 +11,7 @@ const TIMEZONE_PRESETS = [
     { label: 'CET', offset: '+01:00' },
 ];
 
-/**
- * Bulk date and author operations for a selected set of commits. Selection and
- * per-commit editing live in the commit list itself; this bar only ever acts on
- * `selectedShas`, or every commit when nothing is selected, so it never needs its own
- * picture of "which one."
- */
+// Acts on `selectedShas`, or on every commit when nothing is selected.
 export function BulkToolbar({
     commits,
     edits,

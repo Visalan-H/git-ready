@@ -20,12 +20,8 @@ function toValue(date: Date, time: string): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${time}`;
 }
 
-/**
- * A calendar + time popover standing in for `<input type="datetime-local">`. Same
- * "YYYY-MM-DDTHH:mm" wall-clock contract in and out, so callers that already round-trip
- * through `toPickerValue`/`fromPickerValue` don't need to change: this widget never
- * looks at what offset that wall-clock time belongs to, just like the native input.
- */
+// Replaces `<input type="datetime-local">` with the same "YYYY-MM-DDTHH:mm" value,
+// and ignores the offset as the native input does.
 export function DateTimePicker({
     value,
     onChange,

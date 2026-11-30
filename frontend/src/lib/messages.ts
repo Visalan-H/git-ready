@@ -53,15 +53,8 @@ export function squashBlock(commit: Commit, children: Map<string, string[]>): Sq
     return null;
 }
 
-/**
- * Which commit each commit lands in once squashes apply: itself, or the child it
- * folds into, following a run of squashed commits up to the first one that isn't. A
- * squashed commit with no child to fold into maps to nothing.
- *
- * This follows parent links, not list order, because that is what the worker does.
- * On a branch with merges the next commit in the list can sit on another branch, and
- * a label or a folded note pointing there would name the wrong commit.
- */
+// Maps each commit to the commit it lands in once squashes apply. Follows parent
+// links, not list order, as the worker does, so merges point at the right commit.
 export function survivorMap(commits: Commit[], edits: Edits): Map<string, string> {
     const children = childrenOf(commits);
     const survivors = new Map<string, string>();
