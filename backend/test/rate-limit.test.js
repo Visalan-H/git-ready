@@ -97,3 +97,14 @@ test('a store failure refuses the request instead of waving it through', async (
     expect(passed).toBe(false);
     expect(error.message).toBe('database down');
 });
+
+test('a limit with its own error and code answers with those in place of the default', async () => {
+    const { rateLimit, HOUR } = limiterModule();
+    const limited = rateLimit({ name: 'trial', limit: 1, windowMs: HOUR, what: 'tries', error: 'Add a key', code: 'needs-key' });
+
+    await call(limited);
+    const { res } = await call(limited);
+
+    expect(res.statusCode).toBe(429);
+    expect(res.body).toEqual({ error: 'Add a key', code: 'needs-key' });
+});

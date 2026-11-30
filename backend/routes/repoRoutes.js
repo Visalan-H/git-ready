@@ -27,11 +27,28 @@ const jobs = rateLimit({ name: 'jobs', limit: 20, windowMs: HOUR, what: 'rewrite
 
 const deletes = rateLimit({ name: 'backup-delete', limit: 60, windowMs: HOUR, what: 'deletions' });
 
-// Each suggestion costs LLM money. The hourly budget covers a few "Fix all" passes.
+// The shared key pays for a few tries a day. Users who brought their own key skip it.
+const trial = rateLimit({
+    name: 'suggest-trial',
+    limit: 3,
+    windowMs: 24 * HOUR,
+    what: 'free suggestions',
+    error: 'Free suggestions are used up for today. Add your own Groq key in the account menu to keep going.',
+    code: 'needs-key',
+});
+
+function trialUnlessOwnKey(req, res, next) {
+    if (req.user.groqKey) return next();
+    return trial(req, res, next);
+}
+
+// The hourly budget covers a few "Fix all" passes on the user's own key.
 const suggestions = [
     rateLimit({ name: 'suggest-hour', limit: 300, windowMs: HOUR, what: 'suggestions' }),
     rateLimit({ name: 'suggest-day', limit: 1000, windowMs: 24 * HOUR, what: 'suggestions' }),
+    trialUnlessOwnKey,
 ];
+
 
 router.get('/', requireAuth, getRepos);
 router.get('/:owner/:repo/commits', requireAuth, getCommits);
