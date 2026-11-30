@@ -104,10 +104,8 @@ export function CommitList({
     const children = childrenOf(history);
     const identities = knownIdentities(history, edits);
 
-    // Each commit folded into a survivor leaves a "- subject" line in the survivor's
-    // message. Toggling squash can move several commits between survivors (unsquashing
-    // one splits its run in two), so diff the before and after survivor maps and move
-    // exactly the lines of the commits that changed hands.
+    // A toggle can move several commits between survivors, so diff the survivor maps
+    // and move the "- subject" lines of each commit that changed hands.
     function toggleSquash(sha: string, squash: boolean) {
         const before = survivors;
         const after = survivorMap(history, { ...edits, [sha]: { ...edits[sha], squash } });

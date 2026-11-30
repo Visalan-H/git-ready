@@ -7,14 +7,8 @@ const HOUR = 60 * MINUTE;
 // costs nothing, so documents are kept a little past the window's end.
 const EXPIRY_GRACE_MS = 5 * MINUTE;
 
-/**
- * Count one request against `id` and return the new total.
- *
- * The increment is a single atomic upsert, so two requests arriving together cannot
- * both read the same count. Two upserts racing to create the document can collide on
- * the id, and the loser gets a duplicate-key error. By then the document exists, so
- * one retry lands as a plain increment.
- */
+// One atomic upsert per request. Two first requests can race on the insert, and the
+// loser's single retry becomes a plain increment.
 async function hit(id, expiresAt) {
     const increment = () =>
         RateLimit.findOneAndUpdate(
@@ -40,22 +34,9 @@ function wait(ms) {
     return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
-/**
- * Cap how often one account can use a route. Mount it after requireAuth.
- *
- * The count lives in MongoDB rather than in memory because the API runs on
- * serverless instances: each one would keep its own tally, and a fresh instance
- * would start from zero. Limits are per account, not per IP, since every route worth
- * limiting already requires a signed-in user.
- *
- * Windows are fixed, so a burst that straddles a boundary can reach twice the limit.
- * That is fine for what this guards, the LLM bill and the worker's disk.
- *
- * @param name     Routes that share a name share a budget.
- * @param limit    Requests allowed per window.
- * @param windowMs Window length.
- * @param what     Plural noun for the refusal, e.g. "suggestions".
- */
+// Per-account limit, mounted after requireAuth. Counts live in MongoDB because each
+// serverless instance would keep its own tally in memory. Routes with the same name
+// share a budget.
 function rateLimit({ name, limit, windowMs, what }) {
     return async function limited(req, res, next) {
         const now = Date.now();
@@ -70,8 +51,7 @@ function rateLimit({ name, limit, windowMs, what }) {
                 new Date(resetAt + EXPIRY_GRACE_MS),
             );
         } catch (err) {
-            // Fails closed. A limiter that waves everything through when its store is
-            // down is no limit at the one moment something is already going wrong.
+            // Fails closed when the store is down.
             return next(err);
         }
 

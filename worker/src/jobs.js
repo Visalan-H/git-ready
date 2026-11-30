@@ -33,7 +33,7 @@ function publish(job, type, data = {}) {
     job.subscribers.forEach((write) => write(event));
 }
 
-/** Terminal. `status` is one of done | failed | lease-rejected | noop. */
+// `status` is one of done | failed | lease-rejected | noop.
 function finish(job, status, data = {}) {
     publish(job, status, data);
 
@@ -44,13 +44,8 @@ function finish(job, status, data = {}) {
     job.subscribers.clear();
 }
 
-/**
- * Replay what already happened, then attach for the rest. The replay matters: the
- * browser subscribes after the job has started, so a fast clone would otherwise
- * finish before anyone was listening.
- *
- * `write` receives each event, then null when the job is over.
- */
+// Replays past events first, because the browser subscribes after the job starts.
+// `write` gets each event, then null when the job is over.
 function subscribe(job, write) {
     job.events.forEach(write);
 
@@ -68,8 +63,7 @@ setInterval(() => {
 
     jobs.forEach((job, id) => {
         if (job.finishedAt && job.finishedAt < cutoff) {
-            // Download jobs leave a bundle on disk; a job may register a cleanup to run
-            // when it leaves memory so the artifact does not outlive the token to fetch it.
+            // Removes a download's files when the job leaves memory.
             job.cleanup?.();
             jobs.delete(id);
         }

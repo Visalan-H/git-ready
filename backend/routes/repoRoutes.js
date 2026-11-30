@@ -9,9 +9,8 @@ const { rateLimit, HOUR } = require('../middleware/rateLimitMiddleware');
 
 const router = express.Router();
 
-// Express decodes %2F in a param, so "x%2F..%2Fme" would otherwise reach GitHub URLs
-// built from these as a path of its own. A leading dot is legal, as in ".github", but
-// "." and ".." are path steps.
+// Express decodes %2F, so "x%2F..%2Fme" could climb a GitHub URL. "." and ".." are
+// path steps, but a leading dot, as in ".github", is legal.
 const NAME = /^(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 
 function checkName(req, res, next, value) {
@@ -23,17 +22,12 @@ function checkName(req, res, next, value) {
 router.param('owner', checkName);
 router.param('repo', checkName);
 
-// A rewrite and a restore each cost the worker a full clone, so they share one budget.
-// Twenty an hour is far more than cleaning up a repo takes.
+// A rewrite and a restore each cost a full clone, so they share one budget.
 const jobs = rateLimit({ name: 'jobs', limit: 20, windowMs: HOUR, what: 'rewrites' });
 
-// Deleting is one cheap GitHub call, so it gets its own budget and does not eat the
-// rewrites above.
 const deletes = rateLimit({ name: 'backup-delete', limit: 60, windowMs: HOUR, what: 'deletions' });
 
-// Each suggestion spends the LLM key. The audit shows 100 commits and "rewrite all"
-// asks for every vague one, so the hourly budget covers a few full passes. The daily
-// one bounds what a single account can cost.
+// Each suggestion costs LLM money. The hourly budget covers a few "Fix all" passes.
 const suggestions = [
     rateLimit({ name: 'suggest-hour', limit: 300, windowMs: HOUR, what: 'suggestions' }),
     rateLimit({ name: 'suggest-day', limit: 1000, windowMs: 24 * HOUR, what: 'suggestions' }),

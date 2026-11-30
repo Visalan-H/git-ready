@@ -63,16 +63,8 @@ export function isTerminal(event: JobEvent): boolean {
     return TERMINAL.includes(event.type);
 }
 
-/**
- * Follow one job to its end. Returns a function that closes the stream early.
- *
- * The stream carries its own token in the URL and goes straight to the worker, so no
- * cookie travels with it and this never touches the API. The worker replays whatever
- * already happened when the connection opens, so attaching late loses nothing.
- *
- * EventSource retries on its own, which is wrong once a job is over: the last event
- * is terminal, so close on it rather than reconnecting to a job that no longer exists.
- */
+// Follows one job on the worker's stream and returns a close function. The last
+// event closes the stream, or EventSource would reconnect to a finished job.
 export function watchJob(streamUrl: string, onEvent: (event: JobEvent) => void): () => void {
     const source = new EventSource(streamUrl);
 

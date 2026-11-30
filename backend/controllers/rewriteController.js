@@ -2,15 +2,8 @@ const { getRepo, blocksForcePush } = require('../services/github');
 const { dispatchRewrite, streamUrl, artifactUrl } = require('../services/worker');
 const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
 
-/**
- * Pre-flight against GitHub, then hand the edits to the worker. Returns 202 with a
- * stream URL rather than a result — the clone dominates the wall time, so the
- * browser watches progress instead of holding a request open.
- *
- * The commit list is deliberately not sent. The worker clones the repo anyway, so it
- * reads the commits from there: same data, one fewer round trip, and no window in
- * which a REST snapshot and the clone can disagree.
- */
+// Checks the repo, then hands the edits to the worker and answers 202 with a stream
+// URL. No commit list is sent: the worker reads commits from its own clone.
 async function startRewrite(req, res) {
     const { owner, repo } = req.params;
     const { branch, edits, output, refreshContributors } = req.body ?? {};
@@ -25,17 +18,15 @@ async function startRewrite(req, res) {
         return githubFailure(err, res);
     }
 
-    // Owned repos only. Force-pushing a repo the user only collaborates on
-    // rewrites history other people have already pulled. Ids, not logins: a login can
-    // be renamed while a session is open, and later taken by someone else.
+    // Owned repos only, because others may have pulled a shared repo. Compare ids,
+    // because a login can be renamed and reused.
     if (String(meta.ownerId) !== req.user.githubId) {
         return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
     }
 
     const target = branch || meta.default_branch;
 
-    // A branch that blocks force pushes refuses the push after the whole clone and rewrite have
-    // run. A failed check does not block: GitHub still has the last word at push time.
+    // Refuse early, before a clone. If the check itself fails, GitHub decides at push.
     if (!download) {
         try {
             if (await blocksForcePush(req.user.accessToken, owner, repo, target)) {
@@ -69,8 +60,7 @@ async function startRewrite(req, res) {
     res.status(202).json({
         jobId: job.jobId,
         streamUrl: streamUrl(job),
-        // The download links are known up front, but the files only exist once the
-        // job finishes, so the browser waits for the done event before using them.
+        // The files exist only after the done event.
         downloads: download
             ? { zip: artifactUrl(job, 'zip'), bundle: artifactUrl(job, 'bundle') }
             : undefined,

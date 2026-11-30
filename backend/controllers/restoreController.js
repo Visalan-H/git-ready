@@ -6,12 +6,6 @@ const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/ups
 // refs/backup/ once it becomes part of a GitHub URL.
 const BACKUP_REF = /^refs\/backup\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
-/**
- * Every restore point the worker has ever cut for this repository.
- *
- * Cheap enough to answer inline: the worker reads them with ls-remote, so nothing is
- * cloned and nothing touches disk.
- */
 async function getBackups(req, res) {
     const { owner, repo } = req.params;
 
@@ -23,13 +17,7 @@ async function getBackups(req, res) {
     }
 }
 
-/**
- * Roll a branch back to a restore point.
- *
- * This is a force-push, so it goes through the worker exactly as a rewrite does:
- * 202 with a stream URL, and the branch tip is leased against the clone so a stale
- * restore point list cannot silently clobber work pushed since.
- */
+// A restore is a force push, so it runs on the worker like a rewrite.
 async function startRestore(req, res) {
     const { owner, repo } = req.params;
     const { branch, backupRef } = req.body ?? {};
@@ -47,9 +35,8 @@ async function startRestore(req, res) {
         return githubFailure(err, res);
     }
 
-    // Owned repos only. Force-pushing a repo the user only collaborates on
-    // rewrites history other people have already pulled. Ids, not logins: a login can
-    // be renamed while a session is open, and later taken by someone else.
+    // Owned repos only, because others may have pulled a shared repo. Compare ids,
+    // because a login can be renamed and reused.
     if (String(meta.ownerId) !== req.user.githubId) {
         return res.status(403).json({ error: 'GitReady only rewrites repositories you own' });
     }
@@ -82,10 +69,6 @@ async function startRestore(req, res) {
     res.status(202).json({ jobId: job.jobId, streamUrl: streamUrl(job) });
 }
 
-/**
- * Delete one restore point. The ref lives on GitHub, so this is a plain REST call and
- * never touches the worker.
- */
 async function deleteBackup(req, res) {
     const { owner, repo } = req.params;
     const { backupRef } = req.body ?? {};

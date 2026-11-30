@@ -81,10 +81,8 @@ export function Workspace({
     const [backupCount, setBackupCount] = useState<number | null>(null);
     const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
     const [showGraph, setShowGraph] = useState(false);
-    // Set when a finished job took AI co-authors off commits. GitHub's contributors
-    // list is cached and keeps showing them until the default branch is renamed, so
-    // the user needs telling, or the removal looks like it failed. 'download' means
-    // the rewrite has not reached GitHub yet.
+    // Set when a job removed AI co-authors, because GitHub's cached contributors list
+    // still shows them. 'download' means the rewrite is not on GitHub yet.
     const [staleContributors, setStaleContributors] = useState<StaleContributors | null>(null);
 
     const close = useRef<(() => void) | null>(null);

@@ -4,7 +4,7 @@ const { revokeToken } = require('../utils/githubOAuth');
 const { WINDOW } = require('./audit');
 
 const PER_PAGE = 100;
-const MAX_PAGES = 10; // 1000 repos; past that the picker needs search, not a longer list.
+const MAX_PAGES = 10;
 
 function client(storedToken) {
     return axios.create({
@@ -22,7 +22,6 @@ async function listRepos(storedToken) {
     const api = client(storedToken);
     const repos = [];
 
-    // Paginate: a single per_page=100 call silently truncated anyone with more repos.
     for (let page = 1; page <= MAX_PAGES; page += 1) {
         const { data } = await api.get('/user/repos', {
             params: { affiliation: 'owner', sort: 'pushed', per_page: PER_PAGE, page },
@@ -42,12 +41,6 @@ async function listRepos(storedToken) {
     }));
 }
 
-/**
- * A page of commits for the UI to render and the user to build edits against.
- *
- * The rewrite does not use this: the worker reads commits from its own clone, so
- * nothing here has to be shipped anywhere or kept in sync with what gets rebuilt.
- */
 async function listCommits(storedToken, owner, repo, branch, page = 1) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}/commits`, {
         params: { sha: branch, per_page: WINDOW, page },
@@ -55,12 +48,10 @@ async function listCommits(storedToken, owner, repo, branch, page = 1) {
 
     return data.map((entry) => ({
         sha: entry.sha,
-        // The linked GitHub account, null when the commit's email matches none. The audit
-        // uses it to tell the user's commits from a collaborator's.
+        // null when the email matches no GitHub account.
         author: entry.author ? { id: entry.author.id, login: entry.author.login } : null,
         parents: entry.parents.map((parent) => ({ sha: parent.sha })),
-        // Whether GitHub shows the "Verified" badge. A rewritten commit is a new object
-        // with no signature, so the UI warns before a push that would drop one.
+        // A rewrite drops the Verified badge, so the UI warns first.
         verified: entry.commit.verification?.verified === true,
         commit: {
             tree: { sha: entry.commit.tree.sha },
@@ -80,11 +71,7 @@ async function listCommits(storedToken, owner, repo, branch, page = 1) {
 }
 
 
-/**
- * The account's verified email addresses, which is what decides whether a commit
- * counts as a contribution. Needs the `user:email` scope, which the OAuth App already
- * asks for alongside `repo`.
- */
+// Verified emails decide whether a commit counts as a contribution.
 async function listEmails(storedToken) {
     const { data } = await client(storedToken).get('/user/emails', {
         params: { per_page: PER_PAGE },
@@ -93,7 +80,7 @@ async function listEmails(storedToken) {
     return data.filter((entry) => entry.verified).map((entry) => entry.email.toLowerCase());
 }
 
-/** `size` is in KB and gates the clone before it starts; `ownerId` gates who may write. */
+// `size` is in KB.
 async function getRepo(storedToken, owner, repo) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}`);
 
@@ -106,12 +93,8 @@ async function getRepo(storedToken, owner, repo) {
     };
 }
 
-/**
- * Whether GitHub would refuse a force-push to the branch, which fails only after the
- * clone and rewrite have run. Classic protection blocks unless "Allow force pushes" is
- * on. A ruleset blocks through its non_fast_forward rule. Each endpoint answers 404
- * when the branch has none of its kind.
- */
+// Classic protection blocks unless "Allow force pushes" is on. A ruleset blocks
+// through non_fast_forward. Each endpoint answers 404 when the branch has none.
 async function blocksForcePush(storedToken, owner, repo, branch) {
     const api = client(storedToken);
     const path = `/repos/${owner}/${repo}`;
@@ -131,18 +114,12 @@ async function blocksForcePush(storedToken, owner, repo, branch) {
     return protection != null && protection.allow_force_pushes?.enabled !== true;
 }
 
-/** Delete one restore point. `backupRef` is the full `refs/backup/...` name. */
 async function deleteBackupRef(storedToken, owner, repo, backupRef) {
     const rest = backupRef.slice('refs/'.length);
 
     await client(storedToken).delete(`/repos/${owner}/${repo}/git/refs/${rest}`);
 }
 
-/**
- * One commit's patch, ready for the suggestion prompt. Fetched lazily, only when a
- * user asks for a suggestion on that commit, per the spec: opening the audit should
- * not pull a patch for every commit up front.
- */
 async function getCommitPatch(storedToken, owner, repo, sha) {
     const { data } = await client(storedToken).get(`/repos/${owner}/${repo}/commits/${sha}`);
 
@@ -156,7 +133,6 @@ async function getCommitPatch(storedToken, owner, repo, sha) {
     };
 }
 
-/** Whether GitHub refuses the stored token outright, which is what revoked looks like. */
 async function tokenIsRevoked(storedToken) {
     try {
         await client(storedToken).get('/user');
@@ -167,10 +143,7 @@ async function tokenIsRevoked(storedToken) {
     }
 }
 
-/**
- * Decrypt lives in this module and services/worker.js only, so the plaintext token
- * never spreads to a controller.
- */
+// Only this module and services/worker.js decrypt the token.
 async function revokeStoredToken(storedToken) {
     await revokeToken(decrypt(storedToken));
 }

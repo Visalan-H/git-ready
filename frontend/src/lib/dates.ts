@@ -1,19 +1,6 @@
-/**
- * Author-date math for the timeline.
- *
- * The contribution graph buckets by author date, so the timeline edits the
- * author date and the worker moves the committer date to match. GitHub buckets a commit
- * onto the calendar day of the author date read in its own UTC offset, so every helper
- * here keeps the offset explicit rather than collapsing to UTC. That matters: an edit
- * is not just an instant, it is an instant plus the zone the day is counted in.
- *
- * REST hands us dates already normalized to UTC with the original offset gone,
- * so an unedited commit starts at offset 0. The `+5:30` control re-tags that instant
- * into a real zone, which is the whole point of the IST fix.
- *
- * Every function is pure. No dependency on the browser's own timezone, ever: a date
- * that rendered differently for a user in Berlin than in Bengaluru would be a bug.
- */
+// Author-date math. GitHub counts a commit on the day of its author date in its own
+// offset, so every helper keeps the offset explicit. REST returns UTC, so an unedited
+// commit starts at offset 0. Nothing here reads the browser's timezone.
 
 import type { Commit } from './github';
 
@@ -32,7 +19,7 @@ export function offsetOf(iso: string): number {
     return match[1] === '-' ? -minutes : minutes;
 }
 
-/** "+05:30" for 330, "-08:00" for -480, "Z" for 0 — the tail of an ISO string. */
+/** "+05:30" for 330, "-08:00" for -480, "Z" for 0. */
 export function formatOffset(minutes: number): string {
     if (minutes === 0) return 'Z';
 
@@ -55,14 +42,8 @@ export function shiftIso(iso: string, minutes: number): string {
     return isoAt(Date.parse(iso) + minutes * 60_000, offsetOf(iso));
 }
 
-/**
- * Re-express the same instant in a new offset. The wall clock changes, the moment does
- * not: `02:00Z` at +330 becomes `07:30+05:30`. This is the IST fix — the commit was
- * always made at that instant; it was only ever labelled in the wrong zone.
- *
- * UTC comes out as `+00:00`, not `Z`. The worker reads a trailing `Z` as "keep the
- * commit's own zone" and an explicit offset as a choice, and picking UTC is a choice.
- */
+// Same instant, new offset: `02:00Z` at +330 becomes `07:30+05:30`. UTC comes out as
+// `+00:00`, because the worker reads a trailing `Z` as "keep the commit's own zone".
 export function applyZone(iso: string, offsetMinutes: number): string {
     return isoAt(Date.parse(iso), offsetMinutes, true);
 }

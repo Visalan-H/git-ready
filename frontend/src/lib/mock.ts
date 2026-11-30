@@ -1,7 +1,5 @@
-// Canned-data harness. When the app opens with `?demo` (any build) or `?mock` (dev
-// only), this installs an axios adapter on the shared `api` instance and answers every
-// backend call with canned data. The full authed workspace renders with no GitHub OAuth,
-// no MongoDB, and no worker, and no request leaves the page.
+// `?demo` (any build) or `?mock` (dev only) answers every API call with canned data,
+// so the workspace runs with no backend.
 import type { AxiosInstance } from 'axios';
 import type { Audit, Backup, Commit, Repo } from './github';
 import type { User } from './auth';

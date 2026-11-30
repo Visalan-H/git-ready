@@ -84,12 +84,8 @@ function me(req, res) {
     res.json({ id: _id, githubId, username, email, avatarUrl, createdAt });
 }
 
-/**
- * Ends every session the account holds and kills the credential. Revocation is
- * best-effort: a GitHub-side failure must not trap the user in a session they asked
- * to leave, so we log and still clear the cookie. The account record survives, and
- * logging back in just mints a fresh token via the callback's upsert.
- */
+// Ends every session and revokes the token. A failed revoke is logged, and the user
+// is still signed out.
 async function logout(req, res) {
     try {
         await revokeStoredToken(req.user.accessToken);
@@ -104,13 +100,8 @@ async function logout(req, res) {
     res.json({ message: 'Logged out' });
 }
 
-/**
- * The account-deletion version: revoke at GitHub, then drop the account.
- *
- * Revoke first here, same as logout — a record whose token we failed to revoke can be
- * retried; a token we can no longer find because we deleted its record first is
- * force-push authority we have lost the ability to kill.
- */
+// Revokes before deleting. Deleting first would lose a live token we could no longer
+// revoke.
 async function disconnect(req, res) {
     try {
         await revokeStoredToken(req.user.accessToken);
