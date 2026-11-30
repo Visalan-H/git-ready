@@ -237,11 +237,11 @@ const EXPIRED_PAGE = `<!doctype html>
 app.get('/jobs/:id/artifact', cors({ origin: process.env.FRONTEND_URL }), (req, res) => {
     const job = jobs.get(req.params.id);
 
-    if (!job && /text\/html/.test(req.get('accept') ?? '')) {
-        return res.status(410).type('html').send(EXPIRED_PAGE);
-    }
-
+    // An unknown id and a wrong token answer alike, so a guess learns nothing.
     if (!job || !safeEqual(req.query.token, job.token)) {
+        if (/text\/html/.test(req.get('accept') ?? '')) {
+            return res.status(410).type('html').send(EXPIRED_PAGE);
+        }
         return res.status(404).json({ error: 'No such job' });
     }
 

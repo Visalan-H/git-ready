@@ -191,9 +191,11 @@ test('a browser asking for an expired download gets a 410 page, an API call a JS
     expect(api.status).toBe(404);
 });
 
-test('a wrong token on a live job is a 404 even for a browser', async () => {
+test('a wrong token on a live job answers like an unknown id', async () => {
     const job = jobs.create();
-    const res = await fetch(`${base}/jobs/${job.id}/artifact?token=nope`, { headers: { Accept: 'text/html' } });
+    const page = await fetch(`${base}/jobs/${job.id}/artifact?token=nope`, { headers: { Accept: 'text/html' } });
+    expect(page.status).toBe(410);
 
-    expect(res.status).toBe(404);
+    const api = await fetch(`${base}/jobs/${job.id}/artifact?token=nope`, { headers: { Accept: 'application/json' } });
+    expect(api.status).toBe(404);
 });
