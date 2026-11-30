@@ -6,14 +6,19 @@ export function backupTitle(backup: Pick<Backup, 'ref'> & { kind?: Backup['kind'
     return restore ? 'Before a restore' : 'Before your push';
 }
 
-export interface BackupGroup {
+/** One listed row. Backups that share a branch and sha merge into it, keeping every ref. */
+export interface BackupRow extends Backup {
+    refs: string[];
+}
+
+export interface BackupGroup<T extends Backup = Backup> {
     branch: string;
-    backups: Backup[];
+    backups: T[];
 }
 
 /** One group per branch, the current branch first and the rest in the order they first appear. */
-export function groupBackups(backups: Backup[], currentBranch: string): BackupGroup[] {
-    const groups = new Map<string, Backup[]>();
+export function groupBackups<T extends Backup>(backups: T[], currentBranch: string): BackupGroup<T>[] {
+    const groups = new Map<string, T[]>();
     for (const backup of backups) {
         const list = groups.get(backup.branch);
         if (list) list.push(backup);
@@ -41,18 +46,19 @@ export function backupDate(ms: number | null, now = new Date()): string {
     return `${day}, ${time}`;
 }
 
-/** One row per branch and sha. The newest backup stays, since its ref is the one a restore just cut. */
-export function dedupeBackups(backups: Backup[]): Backup[] {
+/** One row per branch and sha. The newest backup shows, since its ref is the one a restore just cut. Every ref stays in `refs` so a delete removes them all. */
+export function dedupeBackups(backups: Backup[]): BackupRow[] {
     const seen = new Map<string, number>();
-    const out: Backup[] = [];
+    const out: BackupRow[] = [];
     for (const backup of backups) {
         const id = `${backup.branch}\0${backup.sha}`;
         const at = seen.get(id);
         if (at === undefined) {
             seen.set(id, out.length);
-            out.push(backup);
-        } else if ((backup.createdAt ?? 0) > (out[at].createdAt ?? 0)) {
-            out[at] = backup;
+            out.push({ ...backup, refs: [backup.ref] });
+        } else {
+            const refs = [...out[at].refs, backup.ref];
+            out[at] = (backup.createdAt ?? 0) > (out[at].createdAt ?? 0) ? { ...backup, refs } : { ...out[at], refs };
         }
     }
     return out;

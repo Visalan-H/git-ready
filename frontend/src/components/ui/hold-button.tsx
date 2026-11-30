@@ -51,6 +51,9 @@ export function HoldButton({
     const hintId = React.useId();
     const disabledRef = useLatest(disabled);
 
+    // Close the dialog if the button turns off while it is open.
+    if (disabled && asking) setAsking(false);
+
     React.useEffect(() => {
         onConfirmRef.current = onConfirm;
     });
@@ -175,7 +178,7 @@ export function HoldButton({
                             size="sm"
                             onClick={() => {
                                 setAsking(false);
-                                onConfirmRef.current();
+                                if (!disabledRef.current) onConfirmRef.current();
                             }}
                         >
                             Confirm

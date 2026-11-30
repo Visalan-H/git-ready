@@ -131,6 +131,7 @@ const auditFor = (url: string): Audit => live.get(repoName(url)) ?? baseAudit(re
 const backups: Backup[] = [
     { ref: 'refs/backup/main-1717500000000', sha: 'aa11bb22', branch: 'main', kind: 'push', createdAt: 1717500000000 },
     { ref: 'refs/backup/main-1717400000000', sha: 'cc33dd44', branch: 'main', kind: 'push', createdAt: 1717400000000 },
+    { ref: 'refs/backup/main-1717300000000', sha: 'cc33dd44', branch: 'main', kind: 'push', createdAt: 1717300000000 },
 ];
 
 function reply(data: unknown, config: unknown) {

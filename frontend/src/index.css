@@ -76,7 +76,7 @@
   --art-opacity: 0.6;
   --warn: #855000;
   --warn-soft: rgba(133, 80, 0, 0.08);
-  --ai: #4a6fa5;
+  --ai: #3f629a;
   --input: #fff;
   --shadow: 0 30px 80px rgba(60, 40, 10, 0.16);
   --scrim: rgba(40, 30, 15, 0.45);
@@ -128,7 +128,6 @@
 
 html, body {
   max-width: 100%;
-  overflow-x: clip;
 }
 
 body {

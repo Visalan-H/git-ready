@@ -94,6 +94,13 @@ describe('dedupeBackups', () => {
         expect(dedupeBackups(list).map((b) => b.ref)).toEqual(['b', 'c']);
     });
 
+    test('carries every ref of a merged row', () => {
+        const list = [make('a', 's1', 'push', 1), make('b', 's1', 'restore', 2), make('c', 's1', 'push', 0)];
+        const [row] = dedupeBackups(list);
+        expect(row.ref).toBe('b');
+        expect(row.refs).toEqual(['a', 'b', 'c']);
+    });
+
     test('keeps the same sha on different branches', () => {
         const list = [make('a', 's1', 'push', 1), make('b', 's1', 'push', 2, 'dev')];
         expect(dedupeBackups(list)).toHaveLength(2);

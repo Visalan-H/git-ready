@@ -33,7 +33,7 @@ const SQUASH_BLOCKED: Record<SquashBlock, string> = {
 
 const TAG_TONE: Record<RowTag['tone'], string> = {
     bad: 'bg-bad-soft text-bad',
-    warn: 'bg-warn-soft/60 text-warn/85',
+    warn: 'bg-warn-soft text-warn',
     ai: 'bg-ai/10 text-ai',
     acc: 'bg-acc-soft text-acc-txt',
 };

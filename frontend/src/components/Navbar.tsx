@@ -36,7 +36,7 @@ export function Navbar({
         <header
             className={`sticky top-0 z-40 w-full border-b ${transparent ? 'bg-transparent' : 'bg-bg'} ${transparent || borderless ? 'border-transparent' : 'border-line'}`}
         >
-            <div className="flex h-[52px] items-center gap-2.5 px-4 sm:px-5 text-[13.5px]">
+            <div className="flex min-h-[52px] flex-wrap items-center gap-y-1 py-1 gap-2.5 px-4 max-sm:gap-1.5 max-sm:px-3 sm:px-5 text-[13.5px]">
                 <button
                     type="button"
                     onClick={onSwitchRepo}
@@ -48,7 +48,7 @@ export function Navbar({
 
                 {repo && (
                     <>
-                        <span className="text-faint" aria-hidden="true">/</span>
+                        <span className="text-faint max-sm:hidden" aria-hidden="true">/</span>
                         <span className="min-w-0 truncate text-text" title={repo.name}>
                             {repo.name}
                         </span>
@@ -61,7 +61,7 @@ export function Navbar({
                     </>
                 )}
 
-                <div className="ml-auto flex shrink-0 items-center gap-2 text-mute">
+                <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:gap-1 text-mute">
                     {children}
                     <span className="flex shrink-0 [&>button]:shrink-0 max-sm:[&>button]:size-10">
                         <ThemeToggle />

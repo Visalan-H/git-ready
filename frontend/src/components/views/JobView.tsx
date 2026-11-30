@@ -190,8 +190,10 @@ export function JobView({
                         !showTable && 'max-w-md',
                     )}
                 >
-                    <h2 key={title} id="job-title" tabIndex={-1} className="motion-fade font-serif text-2xl text-text outline-none">
-                        {title}
+                    <h2 id="job-title" tabIndex={-1} className="font-serif text-2xl text-text outline-none">
+                        <span key={title} className="motion-fade">
+                            {title}
+                        </span>
                     </h2>
 
                     {steps.length > 0 && (

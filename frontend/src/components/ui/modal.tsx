@@ -67,6 +67,7 @@ export function Modal({
     React.useEffect(() => {
         if (!open) return;
         const dialog = dialogRef.current;
+        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const target =
             dialog?.querySelector<HTMLElement>('[data-autofocus]') ??
             Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).find(
@@ -77,6 +78,10 @@ export function Modal({
         return () => {
             // The opener may be gone, such as a menu item in a closed menu, so fall back
             // to the latest element outside the dialog that still exists.
+            if (opener && opener !== document.body && opener.isConnected && !dialog?.contains(opener) && !opener.hasAttribute('disabled')) {
+                opener.focus();
+                return;
+            }
             const back = [...recentFocus]
                 .reverse()
                 .find((el) => el.isConnected && !dialog?.contains(el) && !el.hasAttribute('disabled'));
@@ -129,10 +134,14 @@ export function Modal({
     React.useEffect(() => {
         if (!open) return;
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            // An open popover takes the key first. A closing one, such as the account menu
+            // that opened this dialog, still swallows Escape for a moment, so run before it.
+            if (document.querySelector('[data-radix-popper-content-wrapper] [data-state="open"]')) return;
+            onClose();
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [open, onClose]);
 
     if (!mounted) return null;

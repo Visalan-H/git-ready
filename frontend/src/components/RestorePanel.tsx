@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { apiError, deleteBackup, listBackups, startRestore, type Backup, type Repo } from '../lib/github';
 import { describeJob, watchJob, type JobEvent } from '../lib/jobs';
-import { backupDate, backupTitle, commitsGoingBack, dedupeBackups, groupBackups } from '../lib/backups';
+import { backupDate, backupTitle, commitsGoingBack, dedupeBackups, groupBackups, type BackupRow } from '../lib/backups';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { HoldButton } from './ui/hold-button';
@@ -46,7 +46,7 @@ export function RestorePanel({
     const [pendingRef, setPendingRef] = useState<string | null>(null);
     const [seenOpenRef, setSeenOpenRef] = useState<string | null>(null);
     const [event, setEvent] = useState<JobEvent | null>(null);
-    const [deleting, setDeleting] = useState<Backup | null>(null);
+    const [deleting, setDeleting] = useState<BackupRow | null>(null);
     const [deleteBusy, setDeleteBusy] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
     const close = useRef<(() => void) | null>(null);
@@ -112,11 +112,18 @@ export function RestorePanel({
         }
     }
 
-    async function confirmDelete(backup: Backup) {
+    async function confirmDelete(backup: BackupRow) {
         setDeleteBusy(true);
         setDeleteError(null);
         try {
-            await deleteBackup(repo.full_name, backup.ref);
+            // Delete every ref of the row, or a hidden duplicate keeps the old commits public.
+            for (const ref of backup.refs) {
+                try {
+                    await deleteBackup(repo.full_name, ref);
+                } catch (err) {
+                    if ((err as { response?: { status?: number } }).response?.status !== 404) throw err;
+                }
+            }
             setDeleting(null);
             setRetry((n) => n + 1);
         } catch (err) {
