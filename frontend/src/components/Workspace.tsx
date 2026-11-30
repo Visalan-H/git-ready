@@ -13,10 +13,9 @@ import {
 import { afterPush, watchJob, type JobEvent, type StaleContributors } from '../lib/jobs';
 import { changesContributors } from '../lib/authors';
 import { mergeEdit } from '../lib/edits';
-import { fixedCount } from '../lib/review';
 import { cacheScore, scoreOf } from '../lib/picker';
 import { emptyHistory, record, sameEdits, undo, type History } from '../lib/history';
-import { filterCommits, problemsOf, progressOf, type Filter } from '../lib/queue';
+import { doneShas, filterCommits, problemsOf, progressOf, type Filter } from '../lib/queue';
 import { cn } from '../lib/utils';
 import { useLatest } from '../hooks/useLatest';
 import { useJobTimeline } from '../hooks/useJobTimeline';
@@ -118,13 +117,13 @@ export function Workspace({
     const problems = useMemo(() => (audit ? problemsOf(audit, edits) : []), [audit, edits]);
     const { total, left } = progressOf(problems);
     const shown = useMemo(
-        () => filterCommits(commits, filter, problems),
-        [commits, filter, problems],
+        () => filterCommits(commits, filter, problems, edits),
+        [commits, filter, problems, edits],
     );
     const historyShas = useMemo(() => commits.map((commit) => commit.sha), [commits]);
     const counts = useMemo(
-        () => ({ toFix: left, fixed: fixedCount(problems), all: commits.length }),
-        [left, problems, commits.length],
+        () => ({ toFix: left, fixed: doneShas(problems, edits).size, all: commits.length }),
+        [left, problems, edits, commits.length],
     );
 
     function resetEdits() {
@@ -304,7 +303,7 @@ export function Workspace({
         setFilter(next);
         if (!audit) return;
         const visible = new Set(
-            filterCommits(commits, next, problems).map((c) => c.sha),
+            filterCommits(commits, next, problems, edits).map((c) => c.sha),
         );
         setSelectedShas((prev) => new Set([...prev].filter((sha) => visible.has(sha))));
     });

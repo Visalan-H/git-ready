@@ -1,7 +1,7 @@
 // What is left to fix, what is fixed, and which commits each filter shows.
 
 import { test, expect } from 'bun:test';
-import { problemsOf, progressOf, filterCommits, AI_PROBLEM } from './queue';
+import { problemsOf, progressOf, filterCommits, doneShas, AI_PROBLEM } from './queue';
 import type { Audit, Commit } from './github';
 
 function commit(sha: string, message: string): Commit {
@@ -69,11 +69,27 @@ test('filters pick commits with problems, edited ones, fixed, all, or one proble
     const edits = { c: { message: 'feat: x' } };
     const list = problemsOf(audit, edits);
     const shas = (f: Parameters<typeof filterCommits>[1]) =>
-        filterCommits(commits, f, list).map((c) => c.sha);
+        filterCommits(commits, f, list, edits).map((c) => c.sha);
     expect(shas('to-fix')).toEqual(['c', 'b', 'a']);
     expect(shas('fixed')).toEqual(['c']);
     expect(shas('all')).toEqual(['c', 'b', 'a', 'z']);
     expect(shas({ problem: 'vague-message' })).toEqual(['c']);
+});
+
+test('Fixed holds fixed commits and edited clean ones, never one with a problem left', () => {
+    const date = '2024-02-01T00:00:00Z';
+    const edits = {
+        c: { message: 'feat: x' },
+        z: { authorDate: date },
+        b: { authorDate: date },
+    };
+    const list = problemsOf(audit, edits);
+    expect(filterCommits(commits, 'fixed', list, edits).map((c) => c.sha)).toEqual(['c', 'z']);
+    expect(doneShas(list, edits).size).toBe(2);
+});
+
+test('Fixed is empty with no edits', () => {
+    expect(doneShas(problemsOf(audit, {}), {}).size).toBe(0);
 });
 
 test('a vague commit is fixed only when its new subject is not vague too', () => {
