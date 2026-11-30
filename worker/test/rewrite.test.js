@@ -207,3 +207,102 @@ test('a run with no survivor is refused', async () => {
 
     fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// git commit and commit-tree strip trailing punctuation from names, so a seed with a
+// name like "Bob Jr." has to be written as a raw object.
+function rawCommit(dir, { tree, parent, name, date = '1577919845 +0530', message }) {
+    const body = [
+        `tree ${tree}`,
+        ...(parent ? [`parent ${parent}`] : []),
+        `author ${name} <bob@example.com> ${date}`,
+        `committer ${name} <bob@example.com> ${date}`,
+        '',
+        message,
+    ].join('\n');
+    return git(dir, ['hash-object', '-t', 'commit', '-w', '--stdin'], body).trim();
+}
+
+function seedRawRepo(name) {
+    const { dir, shas } = seedRepo(['first']);
+    const tree = git(dir, ['rev-parse', `${shas[0]}^{tree}`]).trim();
+    const first = rawCommit(dir, { tree, name, message: 'one\n' });
+    const second = rawCommit(dir, { tree, parent: first, name, message: 'two\n' });
+    return { dir, shas: [first, second], tree };
+}
+
+test('an unedited commit after the oldest edit keeps its exact author name', async () => {
+    const { dir, shas } = seedRawRepo('Bob Jr.');
+    const commits = commitsFor(dir, shas);
+    const edits = new Map([[shas[0], { message: 'one, edited\n' }]]);
+
+    const map = await rewriteCommits({ dir, commits, edits });
+    const raw = git(dir, ['cat-file', 'commit', map.get(shas[1])]);
+
+    expect(map.get(shas[1])).not.toBe(shas[1]);
+    expect(raw).toContain('author Bob Jr. <bob@example.com> 1577919845 +0530\n');
+    expect(raw).toContain('committer Bob Jr. <bob@example.com> 1577919845 +0530\n');
+
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('an edited author name keeps its trailing period', async () => {
+    const { dir, shas } = seedRepo(['first']);
+    const commits = commitsFor(dir, shas);
+    const edits = new Map([[shas[0], { authorName: 'Alice Jr.' }]]);
+
+    const map = await rewriteCommits({ dir, commits, edits });
+
+    expect(git(dir, ['log', '-1', '--format=%an', map.get(shas[0])]).trim()).toBe('Alice Jr.');
+    expect(git(dir, ['log', '-1', '--format=%cn', map.get(shas[0])]).trim()).toBe('Alice Jr.');
+
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a name or email with a newline, bracket or NUL is refused', async () => {
+    const { dir, shas } = seedRepo(['first']);
+    const commits = commitsFor(dir, shas);
+    const bad = [
+        { authorName: 'Eve\ncommitter Mallory <m@example.com> 1 +0000' },
+        { authorName: 'Eve\r' },
+        { authorName: 'Eve\0' },
+        { authorName: 'Eve <x@example.com>' },
+        { authorEmail: 'a@b.c>\nparent 0000' },
+        { authorEmail: 'a<@b.c' },
+    ];
+
+    for (const edit of bad) {
+        await expect(
+            rewriteCommits({ dir, commits, edits: new Map([[shas[0], edit]]) }),
+        ).rejects.toThrow(/Invalid/);
+    }
+
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a rewritten commit has the same SHA commit-tree gave it before', async () => {
+    const { dir, shas, tree } = seedRawRepo('Bob');
+    const commits = commitsFor(dir, shas);
+    const message = 'two, edited\n\nwith a body\n';
+    const edits = new Map([[shas[1], { message }]]);
+    const date = commits[1].commit.author.date;
+
+    const map = await rewriteCommits({ dir, commits, edits });
+    const expected = execFileSync('git', ['commit-tree', tree, '-p', shas[0]], {
+        cwd: dir,
+        input: message,
+        encoding: 'utf8',
+        env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: 'Bob',
+            GIT_AUTHOR_EMAIL: 'bob@example.com',
+            GIT_AUTHOR_DATE: date,
+            GIT_COMMITTER_NAME: 'Bob',
+            GIT_COMMITTER_EMAIL: 'bob@example.com',
+            GIT_COMMITTER_DATE: date,
+        },
+    }).trim();
+
+    expect(map.get(shas[1])).toBe(expected);
+
+    fs.rmSync(dir, { recursive: true, force: true });
+});

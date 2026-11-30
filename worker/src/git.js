@@ -337,6 +337,57 @@ function inOriginalOffset(date, original) {
     return `${local}${match[1]}${match[2]}:${match[3]}`;
 }
 
+// An identity field lands inside a header line, so a newline or angle bracket would
+// forge a header or a second identity.
+function assertIdentity(value, label, { allowEmpty = false } = {}) {
+    if (typeof value !== 'string' || /[\n\r\0<>]/.test(value) || (!allowEmpty && !value.length)) {
+        throw new Error(`Invalid ${label} for a rewritten commit`);
+    }
+    return value;
+}
+
+// "2020-01-02T03:04:05+05:30" to "1577919845 +0530". A date without an offset is UTC.
+function toGitDate(date) {
+    const match =
+        /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?$/i.exec(
+            String(date).trim(),
+        );
+    let instant;
+    let sign = '+';
+    let hh = '00';
+    let mm = '00';
+
+    if (match) {
+        if (match[4]) [, , , , sign, hh, mm] = match;
+        instant = Date.parse(`${match[1]}T${match[2]}${sign}${hh}:${mm}`);
+    } else {
+        instant = Date.parse(date);
+    }
+
+    if (Number.isNaN(instant)) throw new Error(`Invalid date for a rewritten commit: ${date}`);
+
+    return `${Math.floor(instant / 1000)} ${sign}${hh}${mm}`;
+}
+
+function buildCommitObject({ tree, parents, author, committer, message }) {
+    assertIdentity(author.name, 'author name');
+    assertIdentity(author.email, 'author email', { allowEmpty: true });
+    assertIdentity(committer.name, 'committer name');
+    assertIdentity(committer.email, 'committer email', { allowEmpty: true });
+    if (typeof message !== 'string' || message.includes('\0')) {
+        throw new Error('Invalid message for a rewritten commit');
+    }
+
+    return [
+        `tree ${tree}`,
+        ...parents.map((sha) => `parent ${sha}`),
+        `author ${author.name} <${author.email}> ${toGitDate(author.date)}`,
+        `committer ${committer.name} <${committer.email}> ${toGitDate(committer.date)}`,
+        '',
+        message,
+    ].join('\n');
+}
+
 // Returns the oldest edited commit and everything after it, oldest first. Every
 // descendant of a rewritten commit gets a new SHA, edited or not. `head` is the tip
 // the push leases against.
@@ -453,28 +504,32 @@ async function rewriteCommits({ dir, commits, edits = new Map() }) {
             date: commit.commit.committer.date,
         };
 
-        const stdout = await run(
-            ['commit-tree', tree, ...parents.flatMap((sha) => ['-p', sha])],
-            {
-                cwd: dir,
-                // stdin avoids quoting and argv length limits for user text.
-                input: edit?.message ?? commit.commit.message,
-                env: {
-                    GIT_AUTHOR_NAME: edit?.authorName ?? author.name,
-                    GIT_AUTHOR_EMAIL: edit?.authorEmail ?? author.email,
-                    GIT_AUTHOR_DATE: edit?.authorDate
-                        ? inOriginalOffset(edit.authorDate, author.date)
-                        : author.date,
-                    GIT_COMMITTER_NAME: committer.name,
-                    GIT_COMMITTER_EMAIL: committer.email,
-                    GIT_COMMITTER_DATE: edit?.committerDate
-                        ? inOriginalOffset(edit.committerDate, committer.date)
-                        : edit?.authorDate
-                          ? inOriginalOffset(edit.authorDate, author.date)
-                          : committer.date,
-                },
+        const authorDate = edit?.authorDate
+            ? inOriginalOffset(edit.authorDate, author.date)
+            : author.date;
+        const committerDate = edit?.committerDate
+            ? inOriginalOffset(edit.committerDate, committer.date)
+            : edit?.authorDate
+              ? authorDate
+              : committer.date;
+
+        // Written as raw text, because commit-tree strips "crud" like a trailing "."
+        // from names and would change authors the user never edited.
+        const raw = buildCommitObject({
+            tree,
+            parents,
+            author: {
+                name: edit?.authorName ?? author.name,
+                email: edit?.authorEmail ?? author.email,
+                date: authorDate,
             },
-        );
+            committer: { ...committer, date: committerDate },
+            message: edit?.message ?? commit.commit.message,
+        });
+        const stdout = await run(['hash-object', '-t', 'commit', '-w', '--stdin'], {
+            cwd: dir,
+            input: raw,
+        });
 
         const newSha = check(SHA, stdout.trim(), 'rewritten sha');
         map.set(commit.sha, newSha);
