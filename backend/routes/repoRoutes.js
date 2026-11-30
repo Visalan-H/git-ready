@@ -1,5 +1,5 @@
 const express = require('express');
-const { getRepos, getCommits } = require('../controllers/repoController');
+const { getRepos, getCommits, setVisibility } = require('../controllers/repoController');
 const { startRewrite } = require('../controllers/rewriteController');
 const { getBackups, startRestore, deleteBackup } = require('../controllers/restoreController');
 const { getAudit } = require('../controllers/auditController');
@@ -49,6 +49,7 @@ const suggestions = [
     trialUnlessOwnKey,
 ];
 
+const visibility = rateLimit({ name: 'visibility', limit: 20, windowMs: HOUR, what: 'visibility changes' });
 
 router.get('/', requireAuth, getRepos);
 router.get('/:owner/:repo/commits', requireAuth, getCommits);
@@ -59,5 +60,6 @@ router.get('/:owner/:repo/backups', requireAuth, getBackups);
 router.post('/:owner/:repo/restore', requireAuth, jobs, startRestore);
 router.post('/:owner/:repo/backups/delete', requireAuth, deletes, deleteBackup);
 router.post('/:owner/:repo/suggest', requireAuth, suggestions, getSuggestion);
+router.post('/:owner/:repo/visibility', requireAuth, visibility, setVisibility);
 
 module.exports = router;
