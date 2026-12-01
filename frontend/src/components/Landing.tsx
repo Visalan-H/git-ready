@@ -100,13 +100,15 @@ export function Landing() {
                         </Button>
                     </div>
 
-                    <p className="mt-3 max-w-sm text-xs opacity-80">
-                        GitHub will ask for access to your repositories, including private ones. GitReady needs it to read and rewrite your history.
-                    </p>
-
-                    {error && (
-                        <p role="alert" className="mt-2 rounded-md bg-panel px-2.5 py-1 text-xs font-medium text-bad">
+                    {/* An error takes the notice's line, so the hero keeps its height. */}
+                    {error ? (
+                        <p role="alert" className="mt-3 flex items-center gap-1.5 text-xs font-medium">
+                            <span aria-hidden="true" className="size-1.5 rounded-full bg-bad" />
                             {error}
+                        </p>
+                    ) : (
+                        <p className="mt-3 text-xs opacity-80">
+                            GitHub will ask for full repo access. GitReady needs it to rewrite history.
                         </p>
                     )}
                 </div>

@@ -59,6 +59,25 @@ export async function fetchUser(): Promise<User | null> {
     }
 }
 
+// The API answers 401 when the session ends or GitHub stops accepting the stored token.
+// The session check and logout already end in the login screen, so they are skipped.
+const SIGNED_OUT_ALREADY = ['/api/auth/me', '/api/auth/logout'];
+
+/** Calls `handler` when a request finds the user signed out. Returns a function that stops it. */
+export function onSignedOut(handler: () => void): () => void {
+    const id = api.interceptors.response.use(undefined, (err) => {
+        if (
+            axios.isAxiosError(err) &&
+            err.response?.status === 401 &&
+            !SIGNED_OUT_ALREADY.includes(err.config?.url ?? '')
+        ) {
+            handler();
+        }
+        return Promise.reject(err);
+    });
+    return () => api.interceptors.response.eject(id);
+}
+
 export async function deleteAccount(): Promise<void> {
     await api.post('/api/auth/disconnect');
 }
