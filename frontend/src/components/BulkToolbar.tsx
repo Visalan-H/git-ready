@@ -1,6 +1,7 @@
 import type { Commit, Edits } from '../lib/github';
 import { applyZone, parseOffset, shiftIso } from '../lib/dates';
 import { effectiveAuthor, knownIdentities, sameIdentity } from '../lib/authors';
+import { revertable } from '../lib/edits';
 import { AuthorPicker } from './AuthorPicker';
 
 const TIMEZONE_PRESETS = [
@@ -31,14 +32,12 @@ export function BulkToolbar({
 }) {
     const iso = (commit: Commit) => edits[commit.sha]?.authorDate ?? commit.commit.author.date;
 
-    const changedDates = commits.filter((c) => edits[c.sha]?.authorDate !== undefined);
-    const changedAuthors = commits.filter(
-        (c) => edits[c.sha]?.authorName !== undefined || edits[c.sha]?.authorEmail !== undefined,
-    );
-
-    // Squashed commits take their survivor's author, so author edits skip them.
+    // Every control here, revert included, acts on the selected commits only.
     const activeSelected = commits.filter((c) => selectedShas.has(c.sha));
     const none = activeSelected.length === 0;
+    const { dates: changedDates, authors: changedAuthors } = revertable(activeSelected, edits);
+
+    // Squashed commits take their survivor's author, so author edits skip them.
     const authorTargets = activeSelected.filter((c) => !edits[c.sha]?.squash);
 
     // One shared author shows as the current pick; a mix shows as "mixed."
@@ -75,7 +74,7 @@ export function BulkToolbar({
 
     function revertDates() {
         if (disabled) return;
-        for (const c of commits) {
+        for (const c of changedDates) {
             onEditDate(c.sha, c.commit.author.date);
         }
     }

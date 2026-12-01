@@ -1,7 +1,7 @@
 // How one change to a commit folds into the staged edits.
 
 import { test, expect } from 'bun:test';
-import { mergeEdit } from './edits';
+import { mergeEdit, revertable } from './edits';
 import type { Commit } from './github';
 
 const commit: Commit = {
@@ -37,4 +37,23 @@ test('a message with no subject line is not a change, and clears an earlier mess
     expect(mergeEdit({}, [commit], 'a1', { message: '\n\nthe body stays' })).toEqual({});
     expect(mergeEdit({}, [commit], 'a1', { message: '  \n ' })).toEqual({});
     expect(mergeEdit({ a1: { message: 'feat: x' } }, [commit], 'a1', { message: '' })).toEqual({});
+});
+
+// --- revertable ----------------------------------------------------------------
+
+const other: Commit = { ...commit, sha: 'b2' };
+
+test('bulk revert splits commits by the date or author they changed', () => {
+    const edits = {
+        a1: { authorDate: '2024-02-01T00:00:00Z' },
+        b2: { authorName: 'You', authorEmail: 'you@x.com' },
+    };
+    const found = revertable([commit, other], edits);
+    expect(found.dates.map((c) => c.sha)).toEqual(['a1']);
+    expect(found.authors.map((c) => c.sha)).toEqual(['b2']);
+});
+
+test('bulk revert skips a commit whose only change is its message', () => {
+    const found = revertable([commit], { a1: { message: 'feat: x' } });
+    expect(found).toEqual({ dates: [], authors: [] });
 });
