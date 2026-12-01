@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { fetchUser, logout, type User } from './lib/auth';
+import { fetchUser, logout, onSignedOut, type User } from './lib/auth';
 import { enterDemo, exitDemo, isDemo } from './lib/demo';
 import { Landing } from './components/Landing';
 import { Navbar } from './components/Navbar';
@@ -56,6 +56,19 @@ function App() {
     }
 
     useEffect(checkSession, []);
+
+    useEffect(
+        () =>
+            onSignedOut(() => {
+                setUser(null);
+                setRepo(null);
+                setEditedCount(0);
+                setPendingLeave(null);
+                window.history.replaceState(null, '', '/?error=ended');
+                setStatus('loggedOut');
+            }),
+        [],
+    );
 
     function openRepo(next: Repo) {
         setRepo(next);

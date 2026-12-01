@@ -9,6 +9,7 @@ test('known codes map to fixed text', () => {
     expect(loginErrorMessage('cancelled')).toBe('Sign-in was cancelled.');
     expect(loginErrorMessage('state')).toBe('Sign-in expired. Try again.');
     expect(loginErrorMessage('github')).toBe("GitHub didn't answer. Try again.");
+    expect(loginErrorMessage('ended')).toBe('Your sign-in ended. Sign in again.');
 });
 
 test('anything else gets the generic text and never echoes the query', () => {

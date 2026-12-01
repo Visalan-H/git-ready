@@ -3,7 +3,7 @@
 
 import { test, expect } from 'bun:test';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
-import { api, fetchUser } from './auth';
+import { api, fetchUser, onSignedOut } from './auth';
 
 function answer(status: number) {
     api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
@@ -26,4 +26,34 @@ test('a session whose account was deleted is logged out too', async () => {
 test('a server error is an error, not a logout', async () => {
     answer(503);
     await expect(fetchUser()).rejects.toThrow();
+});
+
+// A 401 from any later call means GitHub or the session stopped accepting us mid-visit.
+
+test('a 401 from a later call signs the user out', async () => {
+    answer(401);
+    let signedOut = 0;
+    const stop = onSignedOut(() => signedOut++);
+    await api.get('/api/repos').catch(() => {});
+    stop();
+    expect(signedOut).toBe(1);
+});
+
+test('a 401 from the session check or from logging out is not a second sign-out', async () => {
+    answer(401);
+    let signedOut = 0;
+    const stop = onSignedOut(() => signedOut++);
+    await fetchUser();
+    await api.post('/api/auth/logout').catch(() => {});
+    stop();
+    expect(signedOut).toBe(0);
+});
+
+test('other failures leave the user signed in', async () => {
+    answer(502);
+    let signedOut = 0;
+    const stop = onSignedOut(() => signedOut++);
+    await api.get('/api/repos').catch(() => {});
+    stop();
+    expect(signedOut).toBe(0);
 });
