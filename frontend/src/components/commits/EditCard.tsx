@@ -94,11 +94,12 @@ export function EditCard({
     const inputRef = useRef<HTMLInputElement>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     // A message with a body opens as a textarea, which has no ref of its own here.
+    // The subject opens selected, so typing replaces it and an arrow key keeps it.
     useEffect(() => {
         const field = inputRef.current ?? rootRef.current?.querySelector('textarea');
         if (!field) return;
         field.focus({ preventScroll: true });
-        field.setSelectionRange(0, 0);
+        field.setSelectionRange(0, subject(field.value).length);
         field.scrollLeft = 0;
         field.scrollTop = 0;
     }, []);
