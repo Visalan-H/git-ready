@@ -28,3 +28,13 @@ export function mergeEdit(current: Edits, commits: Commit[] | undefined, sha: st
 
     return next;
 }
+
+/** The commits whose date or author a bulk revert would put back. */
+export function revertable(commits: Commit[], edits: Edits) {
+    return {
+        dates: commits.filter((c) => edits[c.sha]?.authorDate !== undefined),
+        authors: commits.filter(
+            (c) => edits[c.sha]?.authorName !== undefined || edits[c.sha]?.authorEmail !== undefined,
+        ),
+    };
+}
