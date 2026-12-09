@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { CliError } from './output.ts';
 
@@ -57,6 +58,61 @@ export async function writeAuth(ctx: Context, auth: Auth): Promise<void> {
         await rm(temp, { force: true });
         throw new CliError('server', `Could not save the sign-in: ${(err as Error).message}`);
     }
+}
+
+export interface Plan {
+    apiUrl: string;
+    username: string;
+    owner: string;
+    repo: string;
+    branch: string;
+    head: string;
+    createdAt: string;
+    edits: Record<string, { message: string }>;
+}
+
+type PlanKey = Pick<Plan, 'apiUrl' | 'username' | 'owner' | 'repo' | 'branch'>;
+
+function planPath(ctx: Context, key: PlanKey): string {
+    const hash = createHash('sha256')
+        .update(JSON.stringify([key.apiUrl, key.username, `${key.owner}/${key.repo}`, key.branch]))
+        .digest('hex');
+    return join(configDir(ctx), 'plans', `${hash}.json`);
+}
+
+export async function writePlan(ctx: Context, plan: Plan): Promise<void> {
+    const path = planPath(ctx, plan);
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    const temp = `${path}.${process.pid}.tmp`;
+    try {
+        await writeFile(temp, JSON.stringify(plan), { mode: 0o600 });
+        await rename(temp, path);
+    } catch (err) {
+        await rm(temp, { force: true });
+        throw new CliError('server', `Could not save the plan: ${(err as Error).message}`);
+    }
+}
+
+/** The saved plan for this key, or null when there is none or it lacks the fields a push needs. */
+export async function readPlan(ctx: Context, key: PlanKey): Promise<Plan | null> {
+    try {
+        const plan = JSON.parse(await readFile(planPath(ctx, key), 'utf8')) as Plan;
+        const same = (['apiUrl', 'username', 'owner', 'repo', 'branch'] as const).every((f) => plan[f] === key[f]);
+        const edits = Object.entries(plan.edits ?? {});
+        const sound =
+            /^[0-9a-f]{40}$/.test(plan.head) &&
+            edits.length > 0 &&
+            edits.every(
+                ([sha, e]) => /^[0-9a-f]{40}$/.test(sha) && typeof e?.message === 'string' && e.message.split('\n')[0].trim() !== '',
+            );
+        return same && sound ? plan : null;
+    } catch {
+        return null;
+    }
+}
+
+export async function removePlan(ctx: Context, key: PlanKey): Promise<void> {
+    await rm(planPath(ctx, key), { force: true });
 }
 
 export async function removeAuth(ctx: Context): Promise<boolean> {
