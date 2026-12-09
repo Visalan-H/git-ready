@@ -52,6 +52,15 @@ class UserError extends Error {
     }
 }
 
+// The branch is no longer where the caller planned it. Nothing was pushed.
+class BranchMovedError extends UserError {
+    constructor() {
+        super('The branch changed on GitHub since you planned this. Nothing was pushed. Plan again.');
+        this.name = 'BranchMovedError';
+        this.code = 'branch-moved';
+    }
+}
+
 // Thrown when the listing queue is full. The caller should retry shortly.
 class BusyError extends Error {
     constructor() {
@@ -391,7 +400,11 @@ function buildCommitObject({ tree, parents, author, committer, message }) {
 // Returns the oldest edited commit and everything after it, oldest first. Every
 // descendant of a rewritten commit gets a new SHA, edited or not. `head` is the tip
 // the push leases against.
-async function readCommits({ dir, branch, editShas }) {
+async function readCommits({ dir, branch, editShas, expectedHead }) {
+    if (expectedHead && (await run(['rev-parse', branch], { cwd: dir })).trim() !== expectedHead) {
+        throw new BranchMovedError();
+    }
+
     // --topo-order puts every parent before its children. The default date order can
     // list a parent after its child on a branch with merges.
     const count = Number((await run(['rev-list', '--count', branch], { cwd: dir })).trim());
@@ -826,6 +839,7 @@ async function fetchRef({ dir, token, ref }) {
 module.exports = {
     GitError,
     UserError,
+    BranchMovedError,
     MAX_CONCURRENT_JOBS,
     BusyError,
     isLeaseRejection,
