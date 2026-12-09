@@ -27,7 +27,8 @@ function failLogin(res, code) {
 function githubUrl(req, res) {
     const state = crypto.randomBytes(16).toString('hex');
     setStateCookie(res, state);
-    if (req.query?.next === 'cli') setNextCookie(res);
+    if (req.query.next === 'cli') setNextCookie(res);
+    else clearCookie(res, NEXT_COOKIE);
     res.redirect(buildAuthorizeUrl(state));
 }
 

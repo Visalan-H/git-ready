@@ -79,7 +79,7 @@ async function startRewrite(req, res) {
             // GitHub builds the contributors list from the default branch only, and a
             // download never reaches GitHub, so any other case has nothing to refresh.
             refreshContributors:
-                !req.viaCli && refreshContributors === true && !download && target === meta.default_branch,
+                refreshContributors === true && !download && target === meta.default_branch,
         });
     } catch (err) {
         console.error('Failed to start rewrite:', err.message);

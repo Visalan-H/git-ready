@@ -61,7 +61,7 @@ test('starting sign-in sets a state cookie and redirects with the same state', (
     const { githubUrl } = authController();
     const res = fakeRes();
 
-    githubUrl({}, res);
+    githubUrl({ query: {} }, res);
 
     const state = res.cookies.oauth_state.value;
     expect(state).toMatch(/^[0-9a-f]{32}$/);
@@ -192,6 +192,7 @@ test('sign-in remembers a request to return to /cli, and nothing else', () => {
         const res = fakeRes();
         githubUrl({ query: { next } }, res);
         expect(res.cookies.cli_next).toBeUndefined();
+        expect(res.cleared).toContain('cli_next');
     }
 });
 
