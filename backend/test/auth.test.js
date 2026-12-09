@@ -152,7 +152,7 @@ test('logout clears the session even when GitHub refuses the revoke', async () =
     expect(res.body).toEqual({ message: 'Logged out' });
 });
 
-test('logout clears the cookie even when the session version cannot be bumped', async () => {
+test('logout answers 500 and keeps the cookie when the session version cannot be bumped', async () => {
     const res = fakeRes();
     const User = { updateOne: async () => Promise.reject(new Error('db down')) };
     const ctl = load('../controllers/authController', {
@@ -160,8 +160,62 @@ test('logout clears the cookie even when the session version cannot be bumped', 
         '../services/github': { revokeStoredToken: async () => {}, tokenIsRevoked: async () => true },
     });
 
-    await expect(ctl.logout({ user: { _id: 'user-1', accessToken: 'stored' } }, res)).rejects.toThrow('db down');
-    expect(res.cleared).toContain('jwt');
+    await ctl.logout({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(res.statusCode).toBe(500);
+    expect(res.cleared).not.toContain('jwt');
+});
+
+test('logout bumps the session version before it clears the cookie', async () => {
+    const order = [];
+    const res = fakeRes();
+    res.clearCookie = (name) => order.push(`clear ${name}`);
+    const User = { updateOne: async () => order.push('bump') };
+    const ctl = load('../controllers/authController', {
+        '../models/User': User,
+        '../services/github': { revokeStoredToken: async () => {}, tokenIsRevoked: async () => true },
+    });
+
+    await ctl.logout({ user: { _id: 'user-1', accessToken: 'stored' } }, res);
+
+    expect(order).toEqual(['bump', 'clear jwt']);
+});
+
+test('sign-in remembers a request to return to /cli, and nothing else', () => {
+    const { githubUrl } = authController();
+
+    const cli = fakeRes();
+    githubUrl({ query: { next: 'cli' } }, cli);
+    expect(cli.cookies.cli_next.value).toBe('1');
+
+    for (const next of [undefined, 'dashboard', 'https://evil.test', ['cli', 'cli']]) {
+        const res = fakeRes();
+        githubUrl({ query: { next } }, res);
+        expect(res.cookies.cli_next).toBeUndefined();
+    }
+});
+
+test('a good callback returns to /cli only when sign-in asked for it, and clears the flag', async () => {
+    const { callback } = authController();
+
+    const asked = fakeRes();
+    await callback({ query: { code: 'c', state: 's' }, cookies: { oauth_state: 's', cli_next: '1' } }, asked);
+    expect(asked.redirectedTo).toBe('http://app.test/cli');
+    expect(asked.cleared).toContain('cli_next');
+
+    const plain = fakeRes();
+    await callback({ query: { code: 'c', state: 's', next: 'cli' }, cookies: { oauth_state: 's' } }, plain);
+    expect(plain.redirectedTo).toBe('http://app.test/dashboard');
+});
+
+test('a failed callback never lands on /cli', async () => {
+    const { callback } = authController();
+    const res = fakeRes();
+
+    await callback({ query: { error: 'access_denied' }, cookies: { oauth_state: 's', cli_next: '1' } }, res);
+
+    expect(res.redirectedTo).toBe('http://app.test/?error=cancelled');
+    expect(res.cleared).toContain('cli_next');
 });
 
 test('logout bumps the session version, so every other session for the account ends', async () => {
