@@ -3,7 +3,7 @@
 
 import { test, expect } from 'bun:test';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
-import { api, fetchUser, onSignedOut } from './auth';
+import { api, fetchUser, logout, onSignedOut } from './auth';
 
 function answer(status: number) {
     api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
@@ -47,6 +47,18 @@ test('a 401 from the session check or from logging out is not a second sign-out'
     await api.post('/api/auth/logout').catch(() => {});
     stop();
     expect(signedOut).toBe(0);
+});
+
+// Logout ends CLI sign-ins on the server, so a failed call must not look like a logout.
+
+test('logout reports a server failure so the user can retry', async () => {
+    answer(500);
+    await expect(logout()).rejects.toThrow();
+});
+
+test('logout of a session that already ended is a success', async () => {
+    answer(401);
+    await logout();
 });
 
 test('other failures leave the user signed in', async () => {
