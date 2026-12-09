@@ -40,4 +40,13 @@ function workerFailure(err, res, error) {
     res.status(502).json({ error });
 }
 
-module.exports = { githubFailure, workerFailure, PROTECTED_BRANCH };
+// Compare ids, because a login can be renamed and reused.
+function ownsRepo(meta, user) {
+    return String(meta.ownerId) === user.githubId;
+}
+
+function notOwner(res) {
+    return res.status(403).json({ error: 'GitReady only rewrites repositories you own', code: 'not-owner' });
+}
+
+module.exports = { githubFailure, workerFailure, ownsRepo, notOwner, PROTECTED_BRANCH };

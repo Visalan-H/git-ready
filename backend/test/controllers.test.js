@@ -631,7 +631,7 @@ test("GitHub's 409 for an empty repository is an empty audit, not an error", asy
     await getAudit(req(), res);
 
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({ branch: null, commits: [], window: 0, findings: [] });
+    expect(res.body).toEqual({ branch: null, head: null, commits: [], window: 0, findings: [] });
 });
 
 // --- repos ----------------------------------------------------------------------
@@ -719,4 +719,183 @@ test.each([
 
     expect(res.statusCode).toBe(400);
     expect(dispatched).toBe(false);
+});
+
+// --- CLI sign-ins -----------------------------------------------------------------
+
+const cli = (options) => ({ ...req(options), viaCli: true });
+const STRANGER = { ...META, ownerId: 99 };
+const NOT_OWNER = { code: 'not-owner' };
+
+test('the audit answer carries the branch tip, the first commit GitHub lists', async () => {
+    const commits = [commit('tip', 'feat: new', 'me@x.com'), commit('old', 'feat: old', 'me@x.com')];
+    const { getAudit } = auditController(github({ listCommits: async () => commits }));
+    const res = fakeRes();
+
+    await getAudit(req(), res);
+    expect(res.body.head).toBe('tip');
+});
+
+test('an audit of an empty repository has no head', async () => {
+    const { getAudit } = auditController(github({ listCommits: async () => Promise.reject(httpError(409)) }));
+    const res = fakeRes();
+
+    await getAudit(req(), res);
+    expect(res.body.head).toBeNull();
+});
+
+test('a CLI audit asks GitHub for refs/heads/<branch>, so a tag never wins', async () => {
+    let asked;
+    const { getAudit } = auditController(github({ listCommits: async (_, __, ___, branch) => ((asked = branch), []) }));
+    const res = fakeRes();
+
+    await getAudit(cli({ query: { branch: 'dev' } }), res);
+    expect(asked).toBe('refs/heads/dev');
+    expect(res.body.branch).toBe('dev');
+
+    await getAudit(cli(), fakeRes());
+    expect(asked).toBe('refs/heads/trunk');
+});
+
+test('a CLI audit of a repository the user does not own is refused before commits are read', async () => {
+    let read = false;
+    const { getAudit } = auditController(
+        github({ getRepo: async () => STRANGER, listCommits: async () => ((read = true), []) }),
+    );
+    const res = fakeRes();
+
+    await getAudit(cli(), res);
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toMatchObject(NOT_OWNER);
+    expect(read).toBe(false);
+});
+
+test('a website audit of a repository the user does not own still runs', async () => {
+    const { getAudit } = auditController(github({ getRepo: async () => STRANGER }));
+    const res = fakeRes();
+
+    await getAudit(req(), res);
+    expect(res.statusCode).toBe(200);
+});
+
+test('a CLI suggestion for a repository the user does not own is refused before the diff is read', async () => {
+    let read = false;
+    const { getSuggestion } = suggestController(
+        github({ getRepo: async () => STRANGER, getCommitPatch: async () => ((read = true), {}) }),
+    );
+    const res = fakeRes();
+
+    await getSuggestion(cli({ body: { sha: SHA } }), res);
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toMatchObject(NOT_OWNER);
+    expect(read).toBe(false);
+});
+
+test(
+    'a CLI suggestion for an owned repository goes through',
+    withKey(async () => {
+        const { getSuggestion } = suggestController();
+        const res = fakeRes();
+
+        await getSuggestion(cli({ body: { sha: SHA } }), res);
+        expect(res.body.message).toBe('feat: suggested');
+    }),
+);
+
+test('a website suggestion does not look the repository up', async () => {
+    let looked = false;
+    const { getSuggestion } = suggestController(github({ getRepo: async () => ((looked = true), META) }));
+
+    await getSuggestion(req({ body: { sha: SHA } }), fakeRes());
+    expect(looked).toBe(false);
+});
+
+test('CLI backups of a repository the user does not own are refused before the worker is asked', async () => {
+    let asked = false;
+    const { getBackups } = restoreController(
+        github({ getRepo: async () => STRANGER }),
+        worker({ listBackups: async () => ((asked = true), []) }),
+    );
+    const res = fakeRes();
+
+    await getBackups(cli(), res);
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toMatchObject(NOT_OWNER);
+    expect(asked).toBe(false);
+});
+
+test('CLI backups of an owned repository are listed', async () => {
+    const { getBackups } = restoreController(github(), worker({ listBackups: async () => [{ ref: 'refs/backup/trunk-1' }] }));
+    const res = fakeRes();
+
+    await getBackups(cli(), res);
+    expect(res.body).toEqual([{ ref: 'refs/backup/trunk-1' }]);
+});
+
+test('website backups do not look the repository up', async () => {
+    let looked = false;
+    const { getBackups } = restoreController(github({ getRepo: async () => ((looked = true), META) }));
+
+    await getBackups(req(), fakeRes());
+    expect(looked).toBe(false);
+});
+
+const EDITS = { [SHA]: { message: 'feat: better' } };
+
+test('a CLI rewrite sends a message-only push, pinned to expectedHead, with no contributor refresh', async () => {
+    const sent = [];
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async (_, spec) => (sent.push(spec), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(cli({ body: { branch: 'trunk', edits: EDITS, expectedHead: SHA } }), res);
+
+    expect(res.statusCode).toBe(202);
+    expect(sent[0]).toMatchObject({ edits: EDITS, expectedHead: SHA, output: 'push', refreshContributors: false });
+});
+
+test.each([
+    ['no expectedHead', { edits: EDITS }],
+    ['no edits', { expectedHead: SHA }],
+    ['edits that are a list', { edits: [], expectedHead: SHA }],
+    ['an edit that is not an object', { edits: { [SHA]: 'feat: x' }, expectedHead: SHA }],
+    ['an edit with an author', { edits: { [SHA]: { message: 'x', authorName: 'A' } }, expectedHead: SHA }],
+    ['an edit with no message', { edits: { [SHA]: {} }, expectedHead: SHA }],
+    ['an edit with a date only', { edits: { [SHA]: { authorDate: 'x' } }, expectedHead: SHA }],
+    ['a download output', { edits: EDITS, expectedHead: SHA, output: 'download' }],
+    ['a push output', { edits: EDITS, expectedHead: SHA, output: 'push' }],
+    ['a contributor refresh', { edits: EDITS, expectedHead: SHA, refreshContributors: true }],
+    ['a squash', { edits: EDITS, expectedHead: SHA, squash: [] }],
+    ['no body', undefined],
+])('a CLI rewrite with %s is a 400 and reaches no GitHub or worker', async (_, body) => {
+    let touched = false;
+    const { startRewrite } = rewriteController(
+        github({ getRepo: async () => ((touched = true), META) }),
+        worker({ dispatchRewrite: async () => ((touched = true), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(cli({ body }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(touched).toBe(false);
+});
+
+test('a website rewrite still needs no expectedHead and may carry any edit', async () => {
+    const sent = [];
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async (_, spec) => (sent.push(spec), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: { [SHA]: { authorName: 'A' } }, refreshContributors: true } }), res);
+
+    expect(res.statusCode).toBe(202);
+    expect(sent[0]).toMatchObject({ refreshContributors: true });
 });

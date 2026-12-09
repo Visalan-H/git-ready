@@ -1,6 +1,6 @@
 const { getRepo, blocksForcePush, deleteBackupRef } = require('../services/github');
 const { listBackups, dispatchRestore, streamUrl } = require('../services/worker');
-const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
+const { githubFailure, workerFailure, ownsRepo, notOwner, PROTECTED_BRANCH } = require('../utils/upstream');
 
 // The same shape the worker accepts. The dot-dot check keeps a ref from climbing out of
 // refs/backup/ once it becomes part of a GitHub URL.
@@ -17,6 +17,10 @@ async function getBackups(req, res) {
     const { owner, repo } = req.params;
 
     try {
+        if (req.viaCli && !ownsRepo(await getRepo(req.user.accessToken, owner, repo), req.user)) {
+            return notOwner(res);
+        }
+
         res.json(await listBackups(req.user.accessToken, { owner, repo }));
     } catch (err) {
         console.error('Failed to list restore points:', err.message);

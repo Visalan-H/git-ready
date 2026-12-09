@@ -1,7 +1,7 @@
 const express = require('express');
 const { githubUrl, callback, me, logout, disconnect } = require('../controllers/authController');
 const { saveGroqKey, deleteGroqKey } = require('../controllers/keyController');
-const { requireAuth } = require('../middleware/authMiddleware');
+const { requireAuth, requireAuthOrCli } = require('../middleware/authMiddleware');
 const { rateLimit, HOUR } = require('../middleware/rateLimitMiddleware');
 
 const router = express.Router();
@@ -11,7 +11,7 @@ const keySaves = rateLimit({ name: 'groq-key', limit: 10, windowMs: HOUR, what: 
 
 router.get('/github/url', githubUrl);
 router.get('/github/callback', callback);
-router.get('/me', requireAuth, me);
+router.get('/me', requireAuthOrCli, me);
 router.post('/logout', requireAuth, logout);
 router.post('/disconnect', requireAuth, disconnect);
 router.put('/groq-key', requireAuth, keySaves, saveGroqKey);

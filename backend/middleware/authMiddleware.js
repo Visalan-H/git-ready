@@ -2,13 +2,19 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { JWT_COOKIE } = require('../utils/cookies');
 
-async function requireAuth(req, res, next) {
+// A cookie session carries no kind, so a CLI token placed in the cookie fails here.
+// A bearer token must carry kind 'cli'.
+async function authenticate(token, kind, req, res, next) {
     let session;
 
     try {
-        session = jwt.verify(req.cookies[JWT_COOKIE] ?? '', process.env.JWT_SECRET);
+        session = jwt.verify(token ?? '', process.env.JWT_SECRET);
     } catch {
         // Never echo the JWT error. It describes how we verify.
+        return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    if (session.kind !== kind) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
 
@@ -28,4 +34,24 @@ async function requireAuth(req, res, next) {
     next();
 }
 
-module.exports = { requireAuth };
+function requireAuth(req, res, next) {
+    return authenticate(req.cookies[JWT_COOKIE], undefined, req, res, next);
+}
+
+// For the few routes the CLI may call. A request carries a cookie or a bearer token, never both.
+function requireAuthOrCli(req, res, next) {
+    const header = req.headers.authorization;
+
+    if (header === undefined) return requireAuth(req, res, next);
+
+    const match = /^Bearer (.+)$/.exec(header);
+
+    if (!match || req.cookies[JWT_COOKIE] !== undefined) {
+        return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    req.viaCli = true;
+    return authenticate(match[1], 'cli', req, res, next);
+}
+
+module.exports = { requireAuth, requireAuthOrCli };
