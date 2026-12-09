@@ -46,7 +46,7 @@ function ownsRepo(meta, user) {
 }
 
 function notOwner(res) {
-    return res.status(403).json({ error: 'GitReady only rewrites repositories you own', code: 'not-owner' });
+    return res.status(403).json({ error: 'GitReady only works on repositories you own', code: 'not-owner' });
 }
 
 module.exports = { githubFailure, workerFailure, ownsRepo, notOwner, PROTECTED_BRANCH };

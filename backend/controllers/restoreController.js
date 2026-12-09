@@ -16,11 +16,16 @@ function backupBranch(ref) {
 async function getBackups(req, res) {
     const { owner, repo } = req.params;
 
-    try {
-        if (req.viaCli && !ownsRepo(await getRepo(req.user.accessToken, owner, repo), req.user)) {
-            return notOwner(res);
+    if (req.viaCli) {
+        try {
+            if (!ownsRepo(await getRepo(req.user.accessToken, owner, repo), req.user)) return notOwner(res);
+        } catch (err) {
+            console.error('Failed to read the repository:', err.message);
+            return githubFailure(err, res);
         }
+    }
 
+    try {
         res.json(await listBackups(req.user.accessToken, { owner, repo }));
     } catch (err) {
         console.error('Failed to list restore points:', err.message);
