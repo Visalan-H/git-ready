@@ -76,6 +76,10 @@ test('a branch that could reach git as a flag is a 400 at the door', async () =>
     expect(body.problems.join()).toContain('Invalid branch');
 });
 
+test.each(['abc', 'A'.repeat(40), 'a'.repeat(41)])('expectedHead %p is a 400', async (expectedHead) => {
+    expect((await post('/jobs', { ...valid, expectedHead })).status).toBe(400);
+});
+
 test('an unknown output mode is a 400', async () => {
     expect((await post('/jobs', { ...valid, output: 'email' })).status).toBe(400);
 });
