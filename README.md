@@ -55,7 +55,7 @@ On a public repo, anyone can see the backups. Delete them from the Backups page 
 
 ## Let your coding agent do it
 
-Claude Code, Codex and other coding agents can run `gitready check` and `gitready fix` from the terminal. You sign in once in the browser, and the agent never sees a key. Nothing is pushed until you or the agent add `--yes`.
+Claude Code, Codex and other coding agents can run `gitready check` and `gitready fix` from the terminal. You sign in once in the browser, and the agent never sees a key. Nothing is pushed until `gitready apply` or `gitready fix --yes` runs.
 
 ## Keep your Verified badges
 
