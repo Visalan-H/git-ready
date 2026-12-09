@@ -29,7 +29,8 @@ function App() {
     // park the leave action until the user confirms.
     const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
     const [logoutFailed, setLogoutFailed] = useState(false);
-    const onCli = isCliPath(window.location.pathname);
+    // State, not a read of the address bar, so leaving /cli re-renders even when repo stays null.
+    const [onCli, setOnCli] = useState(() => isCliPath(window.location.pathname));
 
     function guardLeave(leave: () => void) {
         if (editedCount > 0 || jobRunning) setPendingLeave(() => leave);
@@ -70,6 +71,7 @@ function App() {
                 setEditedCount(0);
                 setPendingLeave(null);
                 window.history.replaceState(null, '', '/?error=ended');
+                setOnCli(false);
                 setStatus('loggedOut');
             }),
         [],
@@ -82,6 +84,7 @@ function App() {
 
     function closeRepo() {
         setRepo(null);
+        setOnCli(false);
         setPath('/');
     }
 
@@ -91,6 +94,7 @@ function App() {
     useEffect(() => {
         function onPop() {
             const target = window.location.pathname;
+            setOnCli(isCliPath(target));
             const wanted = parseRepoPath(target);
             const { dirty: guarded, repo: current } = guard.current;
 
@@ -124,6 +128,7 @@ function App() {
         }
         setUser(null);
         setRepo(null);
+        setOnCli(false);
         setPath('/', 'replace');
         setStatus('loggedOut');
     }
