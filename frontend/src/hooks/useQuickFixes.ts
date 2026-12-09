@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiError, suggestMessage, type Audit, type Edits } from '../lib/github';
-import { hasAiTrailer, stripAiTrailers } from '../lib/trailers';
+import { quickFixTargets } from '../lib/quickFixes';
+import { stripAiTrailers } from '../lib/trailers';
 import { useLatest } from './useLatest';
 
 export interface MessagePatch {
@@ -9,8 +10,6 @@ export interface MessagePatch {
 }
 
 export const SUGGESTIONS_OFF = 'Suggestions are turned off on this server.';
-
-const MESSAGE_FINDINGS = ['vague-message', 'web-editor-default'];
 
 /**
  * The one-click fixes: strip AI co-author trailers, and ask for a new message on every
@@ -39,19 +38,8 @@ export function useQuickFixes({
     const [failure, setFailure] = useState<{ count: number; reason: string } | null>(null);
     const latestEdits = useLatest(edits);
 
-    const messageShas = new Set(
-        (audit?.findings ?? []).filter((f) => MESSAGE_FINDINGS.includes(f.id)).flatMap((f) => f.shas),
-    );
-    const commits = audit?.commits ?? [];
-    const messageTargets = commits.filter(
-        (commit) => messageShas.has(commit.sha) && edits[commit.sha]?.message === undefined,
-    );
-    const rewriting = new Set(messageTargets.map((c) => c.sha));
+    const { messageTargets, aiTargets } = quickFixTargets(audit, edits);
     const messageOf = (sha: string, original: string) => edits[sha]?.message ?? original;
-    // A vague commit that also carries a trailer gets a whole new message anyway.
-    const aiTargets = commits.filter(
-        (commit) => !rewriting.has(commit.sha) && hasAiTrailer(messageOf(commit.sha, commit.commit.message)),
-    );
 
     const count = messageTargets.length + aiTargets.length;
 

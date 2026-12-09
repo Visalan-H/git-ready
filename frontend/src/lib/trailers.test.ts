@@ -78,6 +78,12 @@ test('stripping the only trailer leaves just the message', () => {
     expect(stripAiTrailers('feat: x\n\nCo-authored-by: Claude <noreply@anthropic.com>\n')).toBe('feat: x');
 });
 
+test('stripping a leading trailer leaves the prose below it as the subject', () => {
+    const message = 'Co-authored-by: Claude <noreply@anthropic.com>\n\nfeat: x\n\nbody';
+
+    expect(stripAiTrailers(message)).toBe('feat: x\n\nbody');
+});
+
 test('a message with no AI trailer comes back unchanged apart from trailing blank lines', () => {
     expect(stripAiTrailers('feat: x\n\nbody')).toBe('feat: x\n\nbody');
 });
