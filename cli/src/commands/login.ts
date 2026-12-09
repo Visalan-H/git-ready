@@ -35,7 +35,9 @@ export const login: Command = {
             waited += wait;
             wait = start.interval;
 
-            const reply = await api.send('POST', '/api/cli/login/token', { deviceCode: start.deviceCode });
+            // A dropped poll or a 5xx is retried while the code lives, so one blip does not end a login.
+            const reply = await api.send('POST', '/api/cli/login/token', { deviceCode: start.deviceCode }).catch(() => null);
+            if (!reply || reply.status >= 500) continue;
             if (reply.status === 429) {
                 wait = Math.max(Number(reply.headers.get('retry-after')) || 0, start.interval);
                 continue;

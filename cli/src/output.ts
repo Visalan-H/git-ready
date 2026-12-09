@@ -16,6 +16,9 @@ export type ErrorCode =
     | 'server';
 
 export class CliError extends Error {
+    /** The server turned a push down before any job started. */
+    refused = false;
+
     constructor(
         readonly code: ErrorCode,
         message: string,

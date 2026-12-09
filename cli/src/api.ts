@@ -8,13 +8,16 @@ export interface Reply {
 
 const TIMEOUT_MS = 30_000;
 
+// The API's answer when GitHub refuses the token it holds. A new CLI login keeps that token.
+const GITHUB_TOKEN_DEAD = 'GitHub token is no longer valid';
+
 function codeOf(status: number, body: any): ErrorCode {
+    if (body?.code === 'needs-key' || body?.code === 'bad-key') return body.code;
     if (status === 401) return 'not-signed-in';
     if (status === 429) return 'rate-limited';
     if (status === 404) return 'not-found';
     if (status === 403 && body?.code === 'not-owner') return 'not-owner';
     if (status === 409 && body?.code === 'protected-branch') return 'protected-branch';
-    if (body?.code === 'needs-key' || body?.code === 'bad-key') return body.code;
     return 'server';
 }
 
@@ -22,7 +25,9 @@ function codeOf(status: number, body: any): ErrorCode {
 export function httpError(reply: Reply): CliError {
     const code = codeOf(reply.status, reply.body);
     const message =
-        code === 'not-signed-in'
+        reply.body?.error === GITHUB_TOKEN_DEAD
+            ? 'GitHub no longer accepts GitReady. Sign in again on the GitReady website, then retry.'
+            : code === 'not-signed-in'
             ? 'The sign-in was refused or has expired. Run gitready login.'
             : typeof reply.body?.error === 'string'
               ? reply.body.error

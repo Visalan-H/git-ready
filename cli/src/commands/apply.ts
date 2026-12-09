@@ -1,6 +1,6 @@
 import type { Api } from '../api.ts';
 import { httpError } from '../api.ts';
-import { readPlan, removePlan, type Plan } from '../config.ts';
+import { readPlan, removePlan, writePlan, type Plan } from '../config.ts';
 import { repoArg, signedIn, type Call, type Command } from '../command.ts';
 import { CliError } from '../output.ts';
 
@@ -113,7 +113,9 @@ export async function submitPlan(
     if (reply.status >= 500) throw unknown();
     if (reply.status !== 202 || typeof reply.body?.jobId !== 'string' || typeof reply.body?.streamUrl !== 'string') {
         if (reply.status >= 200 && reply.status < 300) throw unknown();
-        throw httpError(reply);
+        const refusal = httpError(reply);
+        refusal.refused = true;
+        throw refusal;
     }
     const { jobId, streamUrl } = reply.body as { jobId: string; streamUrl: string };
     call.out.progress(`Job ${jobId} started.`);
@@ -142,8 +144,17 @@ export const apply: Command = {
         const plan = await readPlan(call.ctx, key);
         if (!plan) throw new CliError('no-plan', `No saved plan for ${owner}/${repo} on ${branch}. Run gitready fix first.`);
 
+        // Removed before sending, so a plan that may have started never goes out twice. A clean
+        // refusal started nothing, so the plan comes back and keeps its paid-for suggestions.
         await removePlan(call.ctx, key);
-        const { jobId, outcome } = await submitPlan(call, api, plan);
+        let submitted;
+        try {
+            submitted = await submitPlan(call, api, plan);
+        } catch (err) {
+            if (err instanceof CliError && err.refused) await writePlan(call.ctx, plan);
+            throw err;
+        }
+        const { jobId, outcome } = submitted;
         call.out.result(
             { jobId, outcome },
             outcome === 'noop' ? 'Nothing to push. The history already matches.' : 'Pushed. The old history is saved as a backup.',

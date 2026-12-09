@@ -104,3 +104,10 @@ test('login refuses to open a verify URL that is not http or https', async () =>
     expect(out.code).toBe(1);
     expect(h.opened).toEqual([]);
 });
+
+test('login keeps polling through a 5xx', async () => {
+    polls = [{ status: 503, json: { error: 'Database unavailable' } }, approved];
+    const out = await h.cli(['login', '--api', stub.url]);
+    expect(out.code).toBe(0);
+    expect(await readAuth(h)).toMatchObject({ token: 'jwt-1' });
+});

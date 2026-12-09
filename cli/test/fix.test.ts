@@ -376,3 +376,28 @@ test('backups with none says so and maps not-owner', async () => {
     const out = await h.cli(['backups', 'octo/r', '--json', '--api', stub.url]);
     expect(JSON.parse(out.stdout).error.code).toBe('not-owner');
 });
+
+test('a clean refusal keeps the plan for another try, and a 5xx does not', async () => {
+    api({ rewrite: { status: 429, json: { error: 'Slow' } } });
+    await fix();
+    await apply();
+    expect(await plans()).toHaveLength(1);
+
+    api({ rewrite: { status: 502, json: { error: 'Bad gateway' } } });
+    await apply();
+    expect(await plans()).toHaveLength(0);
+});
+
+test('an empty trial is needs-key even when the server answers 429', async () => {
+    api({ suggest: () => ({ status: 429, json: { error: 'Free suggestions are used up', code: 'needs-key' } }) });
+    const out = await fix();
+    expect(JSON.parse(out.stdout).error.code).toBe('needs-key');
+});
+
+test('a dead GitHub token sends the user to the website, not to gitready login', async () => {
+    handler = () => ({ status: 401, json: { error: 'GitHub token is no longer valid' } });
+    const out = await fix();
+    const error = JSON.parse(out.stdout).error;
+    expect(error.code).toBe('not-signed-in');
+    expect(error.message).toContain('website');
+});
