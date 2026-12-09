@@ -6,10 +6,11 @@ import type { Context } from './context.ts';
 import { commandHelp, mainHelp } from './help.ts';
 import { CliError, exitCodeOf, Output } from './output.ts';
 
-type Options = NonNullable<Parameters<typeof parseArgs>[0]>['options'];
+type Options = Record<string, { type: 'string' | 'boolean' }>;
+type Values = Record<string, string | boolean | undefined>;
 
 function allOptions(): Options {
-    const options: NonNullable<Options> = {
+    const options: Options = {
         api: { type: 'string' },
         json: { type: 'boolean' },
         help: { type: 'boolean' },
@@ -18,7 +19,7 @@ function allOptions(): Options {
     return options;
 }
 
-function parse(argv: string[]) {
+function parse(argv: string[]): { values: Values; positionals: string[] } {
     try {
         return parseArgs({ args: argv, options: allOptions(), allowPositionals: true, strict: true });
     } catch (err) {
@@ -54,7 +55,7 @@ export async function run(argv: string[], ctx: Context): Promise<number> {
         }
 
         const apiUrl = resolveApiUrl(ctx, values.api as string | undefined);
-        await command.run({ ctx, out, apiUrl, positionals: rest, values: values as Record<string, string | boolean | undefined> });
+        await command.run({ ctx, out, apiUrl, positionals: rest, values });
         return 0;
     } catch (err) {
         const error = err instanceof CliError ? err : new CliError('server', (err as Error).message);
