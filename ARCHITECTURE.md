@@ -74,7 +74,7 @@ GitReady uses a GitHub OAuth App with the `repo` scope.
 - **The token never reaches the browser.** The browser holds a JWT session cookie only.
 - **At rest**, the token is encrypted with AES-256-GCM. The key is in Vercel's environment, never in the database.
 - **On its way to git**, the token goes through environment config as an `extraHeader`. It never appears in a remote URL, in `.git/config` or in the process list.
-- **Logout** revokes the token at GitHub and ends every session on the account. **Delete account**, in the account menu, revokes the token and deletes the user record with its encrypted GitHub token and Groq key. Repos and backups on GitHub stay.
+- **Logout** revokes the token at GitHub and ends every session on the account, CLI sign-ins included. If the server cannot end the sessions, the website says so and offers Retry. **Delete account**, in the account menu, revokes the token and deletes the user record with its encrypted GitHub token and Groq key. Repos and backups on GitHub stay.
 - **The session cookie** is `SameSite=Lax`. The website and the API share `visalan.me`, so the cookie never needs to cross sites.
 
 **Why an OAuth App and not a GitHub App:** a GitHub App gives per-repo access and short-lived tokens, which is safer. Its install flow costs much more UI and code for a one-person tool. The trade is accepted, and the token is guarded on the server instead.
@@ -158,6 +158,8 @@ The compose file also keeps an `oracle` profile for an Oracle Always Free VM. It
 - GitHub reads are not throttled or retried yet.
 - Sign-in does not use PKCE yet.
 - The contribution graph preview counts days in UTC. A correct per-timezone preview needs dates read from a clone.
+- A CLI sign-in cannot be revoked on its own. Logout on the website ends all of them at once.
+- The CLI restores nothing. `gitready backups` links to the website for that.
 
 ## Run it locally
 
