@@ -181,6 +181,51 @@ test('a push to a protected branch is a 409 and reaches no worker', async () => 
     expect(asked[0]).toEqual(['stored-token', 'me', 'app', 'release/1']);
 });
 
+test('a rewrite refusal carries a stable code', async () => {
+    const notOwner = fakeRes();
+    await rewriteController(github({ getRepo: async () => ({ ...META, ownerId: 8 }) })).startRewrite(
+        req({ body: { edits: {} } }),
+        notOwner,
+    );
+    expect(notOwner.body.code).toBe('not-owner');
+
+    const protectedRes = fakeRes();
+    await rewriteController(github({ blocksForcePush: async () => true })).startRewrite(
+        req({ body: { edits: {} } }),
+        protectedRes,
+    );
+    expect(protectedRes.body.code).toBe('protected-branch');
+});
+
+test('expectedHead is forwarded to the worker when it is a 40-character SHA', async () => {
+    const sent = [];
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async (_, spec) => (sent.push(spec), JOB) }),
+    );
+    const expectedHead = 'a'.repeat(40);
+
+    await startRewrite(req({ body: { edits: {}, expectedHead } }), fakeRes());
+    await startRewrite(req({ body: { edits: {} } }), fakeRes());
+
+    expect(sent[0].expectedHead).toBe(expectedHead);
+    expect(sent[1].expectedHead).toBeUndefined();
+});
+
+test.each(['abc', 'A'.repeat(40), 'a'.repeat(41), 7, {}])('expectedHead %p is a 400 and reaches no worker', async (expectedHead) => {
+    let dispatched = false;
+    const { startRewrite } = rewriteController(
+        github(),
+        worker({ dispatchRewrite: async () => ((dispatched = true), JOB) }),
+    );
+    const res = fakeRes();
+
+    await startRewrite(req({ body: { edits: {}, expectedHead } }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(dispatched).toBe(false);
+});
+
 test('a download never asks about branch protection', async () => {
     let asked = false;
     const { startRewrite } = rewriteController(
