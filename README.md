@@ -53,6 +53,10 @@ Rewriting history sounds scary. GitReady makes it safe.
 
 On a public repo, anyone can see the backups. Delete them from the Backups page once you're happy with the push.
 
+## Let your coding agent do it
+
+Claude Code, Codex and other coding agents can run `gitready check` and `gitready fix` from the terminal. You sign in once in the browser, and the agent never sees a key. Nothing is pushed until `gitready apply` or `gitready fix --yes` runs.
+
 ## Keep your Verified badges
 
 A pushed rewrite loses GitHub's Verified badge on the changed commits, because GitReady doesn't hold your signing key. If the badges matter to you, choose **Download instead**. You get the fixed history as a file with a script that signs it with your own key, and then you push it yourself.

@@ -10,8 +10,10 @@ const {
 } = require('../utils/githubOAuth');
 const {
     STATE_COOKIE,
+    NEXT_COOKIE,
     JWT_COOKIE,
     setStateCookie,
+    setNextCookie,
     setJwtCookie,
     clearCookie,
 } = require('../utils/cookies');
@@ -25,10 +27,15 @@ function failLogin(res, code) {
 function githubUrl(req, res) {
     const state = crypto.randomBytes(16).toString('hex');
     setStateCookie(res, state);
+    if (req.query.next === 'cli') setNextCookie(res);
+    else clearCookie(res, NEXT_COOKIE);
     res.redirect(buildAuthorizeUrl(state));
 }
 
 async function callback(req, res) {
+    const returnToCli = req.cookies[NEXT_COOKIE] === '1';
+    clearCookie(res, NEXT_COOKIE);
+
     // Anyone can craft this URL, so its text never reaches the page.
     if (req.query.error) {
         return failLogin(res, req.query.error === 'access_denied' ? 'cancelled' : 'github');
@@ -72,7 +79,7 @@ async function callback(req, res) {
         );
         setJwtCookie(res, token);
 
-        res.redirect(`${process.env.FRONTEND_URL}/dashboard`);
+        res.redirect(`${process.env.FRONTEND_URL}${returnToCli ? '/cli' : '/dashboard'}`);
     } catch (err) {
         console.error('GitHub sign-in failed:', err.message);
         failLogin(res, err.response ? 'github' : 'server');
@@ -84,18 +91,24 @@ function me(req, res) {
     res.json({ id: _id, githubId, username, email, avatarUrl, createdAt, hasGroqKey: Boolean(groqKey) });
 }
 
-// Ends every session and revokes the token. A failed revoke is logged, and the user
-// is still signed out.
+// Ends every session, CLI sign-ins included, and revokes the token. The version bump comes
+// first and is the one step that must succeed, so a failure answers 500 and keeps the cookie
+// for a retry. A failed revoke is logged, and the user is still signed out.
 async function logout(req, res) {
+    try {
+        await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
+    } catch (err) {
+        console.error('Failed to end sessions during logout:', err.message);
+        return res.status(500).json({ error: 'Could not log out' });
+    }
+
     try {
         await revokeStoredToken(req.user.accessToken);
     } catch (err) {
         console.error('Failed to revoke token at GitHub during logout:', err.message);
     }
 
-    // Cleared first, so a failed update below still ends the session in this browser.
     clearCookie(res, JWT_COOKIE);
-    await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
 
     res.json({ message: 'Logged out' });
 }

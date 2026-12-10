@@ -24,7 +24,7 @@ beforeAll(async () => {
         },
         '../controllers/auditController': { getAudit: record('audit') },
         '../controllers/suggestController': { getSuggestion: record('suggest'), getPatch: record('patch') },
-        '../middleware/authMiddleware': { requireAuth: passThrough() },
+        '../middleware/authMiddleware': { requireAuth: passThrough(), requireAuthOrCli: passThrough() },
         '../middleware/rateLimitMiddleware': { rateLimit: passThrough, HOUR: 1 },
     });
 

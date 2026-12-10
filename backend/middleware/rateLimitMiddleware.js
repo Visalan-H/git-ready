@@ -34,19 +34,16 @@ function wait(ms) {
     return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
-// Per-account limit, mounted after requireAuth. Keyed on the GitHub id, not the document
-// _id, so deleting the account and signing in again does not reset a count. Counts live
-// in MongoDB because each serverless instance would keep its own tally in memory.
-// Routes with the same name share a budget.
+// Builds a limiter that counts requests under the key `keyOf` returns.
 // `error` and `code` replace the default "Too many" answer when the caller has a better one.
 // `refundFailures` gives the slot back when the request ends in a 4xx or 5xx, so a
 // request that never got its result does not spend the budget.
-function rateLimit({ name, limit, windowMs, what, error, code, refundFailures }) {
+function limiter(keyOf, { name, limit, windowMs, what, error, code, refundFailures }) {
     return async function limited(req, res, next) {
         const now = Date.now();
         const window = Math.floor(now / windowMs);
         const resetAt = (window + 1) * windowMs;
-        const id = `${req.user.githubId}:${name}:${window}`;
+        const id = `${keyOf(req)}:${name}:${window}`;
 
         let count;
 
@@ -79,4 +76,17 @@ function rateLimit({ name, limit, windowMs, what, error, code, refundFailures })
     };
 }
 
-module.exports = { rateLimit, MINUTE, HOUR };
+// Per-account limit, mounted after requireAuth. Keyed on the GitHub id, not the document
+// _id, so deleting the account and signing in again does not reset a count. Counts live
+// in MongoDB because each serverless instance would keep its own tally in memory.
+// Routes with the same name share a budget.
+function rateLimit(options) {
+    return limiter((req) => req.user.githubId, options);
+}
+
+// The same limit for routes with no account, keyed on the address Express resolves.
+function ipRateLimit(options) {
+    return limiter((req) => `ip:${req.ip}`, options);
+}
+
+module.exports = { rateLimit, ipRateLimit, MINUTE, HOUR };

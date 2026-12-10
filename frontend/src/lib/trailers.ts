@@ -45,6 +45,7 @@ export function hasAiTrailer(message: string): boolean {
 
 export function stripAiTrailers(message: string): string {
     const lines = message.split('\n').filter((line) => !isAiTrailer(line));
+    while (lines.length > 0 && lines[0].trim() === '') lines.shift();
     while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
     return lines.join('\n');
 }

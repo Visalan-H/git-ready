@@ -2,13 +2,14 @@
 
 This file explains how GitReady works and why it is built this way.
 
-## The three parts
+## The parts
 
 | Part | Folder | Runs on | Job |
 |---|---|---|---|
 | Website | `frontend/` | Vercel, static files | Everything the user sees |
 | API | `backend/` | Vercel, one serverless function | Sign-in, sessions, GitHub reads, starting jobs |
 | Worker | `worker/` | An Azure VM in Docker, behind a Cloudflare Tunnel | Cloning, rewriting and pushing with real `git` |
+| CLI | `cli/` | The user's machine | Lets a coding agent check and fix repos through the API |
 
 ```
 browser ──► API (Vercel) ──► GitHub REST API     reads: repos, commits, emails, branch rules
@@ -73,7 +74,7 @@ GitReady uses a GitHub OAuth App with the `repo` scope.
 - **The token never reaches the browser.** The browser holds a JWT session cookie only.
 - **At rest**, the token is encrypted with AES-256-GCM. The key is in Vercel's environment, never in the database.
 - **On its way to git**, the token goes through environment config as an `extraHeader`. It never appears in a remote URL, in `.git/config` or in the process list.
-- **Logout** revokes the token at GitHub and ends every session on the account. **Delete account**, in the account menu, revokes the token and deletes the user record with its encrypted GitHub token and Groq key. Repos and backups on GitHub stay.
+- **Logout** revokes the token at GitHub and ends every session on the account, CLI sign-ins included. If the server cannot end the sessions, the website says so and offers Retry. **Delete account**, in the account menu, revokes the token and deletes the user record with its encrypted GitHub token and Groq key. Repos and backups on GitHub stay.
 - **The session cookie** is `SameSite=Lax`. The website and the API share `visalan.me`, so the cookie never needs to cross sites.
 
 **Why an OAuth App and not a GitHub App:** a GitHub App gives per-repo access and short-lived tokens, which is safer. Its install flow costs much more UI and code for a one-person tool. The trade is accepted, and the token is guarded on the server instead.
@@ -90,6 +91,24 @@ Other guards:
 - The website sends `frame-ancestors 'none'` as a header, so no other site can frame the push button. The build adds a full Content-Security-Policy as a meta tag, with `connect-src` taken from `VITE_API_URL` and `VITE_WORKER_URL`.
 - A failed job shows a plain message. Git output and server paths stay in the worker's log.
 - Login errors are fixed codes, never free text from the address bar.
+
+## The CLI
+
+`cli/` is a command-line tool for coding agents. Bun bundles it into one Node 20 file with no runtime dependencies. It imports the website's fix rules from `frontend/src/lib`, so "Fix all" and `gitready fix` choose the same commits.
+
+**Sign-in is a device-code flow,** like `gh auth login`. The CLI asks the API for a login and prints an 8-character code. The user opens `/cli` on the website, signs in with GitHub if needed, types the code and clicks Allow. The CLI polls every 5 seconds and receives a JWT with `kind: 'cli'` that lasts 30 days.
+
+- The user types the code. A link with the code filled in would let a stranger send someone a link that approves the stranger's terminal.
+- The database stores a SHA-256 hash of the device code, never the code. A login expires after 10 minutes, and every query checks `expiresAt`, because the TTL monitor runs late.
+- Approval, denial and redemption are each one atomic update, so a code is settled once and its token is handed out once.
+- Approval stores the account's `sessionVersion`. A logout between approval and the next poll voids the login.
+- Lookup, approve and deny require the website's exact `Origin`, and share a budget of 20 an hour per account. Login creation and polling are limited per IP.
+
+**A CLI token can do less than a website session.** `requireAuth` stays cookie-only and refuses any JWT that carries a `kind`. `requireAuthOrCli` sits on six routes only: `me`, the repo list, audit, suggest, rewrite and the backup list. Through the CLI, those routes refuse repos the user does not own, and a rewrite may change messages only. The CLI cannot restore, delete backups, change visibility or touch the Groq key. Logout on the website bumps `sessionVersion` before it clears the cookie, so it ends every CLI sign-in too.
+
+**A plan pins the branch tip.** `gitready fix` saves the new messages with the tip it audited. `gitready apply` deletes the plan, then sends it with `expectedHead`. The worker compares that SHA with the cloned tip before anything else and fails the job as `branch-moved` on a mismatch. The lease covers the clone-to-push gap as before. Deleting the plan first means a plan is never sent twice, even after a website restore puts the old tip back.
+
+**The CLI never guesses an outcome.** The worker starts a job before it answers, so a 5xx or a dropped request reports `outcome-unknown` instead of retrying. The same goes for a failure during the push step.
 
 ## The audit
 
@@ -139,6 +158,8 @@ The compose file also keeps an `oracle` profile for an Oracle Always Free VM. It
 - GitHub reads are not throttled or retried yet.
 - Sign-in does not use PKCE yet.
 - The contribution graph preview counts days in UTC. A correct per-timezone preview needs dates read from a clone.
+- A CLI sign-in cannot be revoked on its own. Logout on the website ends all of them at once.
+- The CLI restores nothing. `gitready backups` links to the website for that.
 
 ## Run it locally
 
@@ -165,6 +186,13 @@ bun run dev
 
 Open http://localhost:5173. Add `?demo` to use canned data with no backend.
 
+To try the CLI against the local API:
+
+```bash
+cd cli && bun install && bun run build
+GITREADY_API_URL=http://localhost:3000 node dist/gitready.js login
+```
+
 ## Tests
 
 Each part has its own suite, and none of them needs the network.
@@ -174,6 +202,7 @@ cd backend && bun test      # audit, GitHub and worker clients, controllers, aut
 cd worker && bun run test   # job registry, git guards, HTTP layer, full pipeline on a
                             # local remote, then test/restore.sh
 cd frontend && bun test     # dates, messages, trailers, undo, fix queue, job steps
+cd cli && bun test          # every command against a stub API, plans, login, job streams
 ```
 
 One extra test runs against real GitHub. It creates a private repo on your account and runs a rewrite, a download, a stale-lease rejection and a restore:

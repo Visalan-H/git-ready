@@ -19,6 +19,7 @@ const {
     withRepo,
     listBackups,
     isLeaseRejection,
+    BranchMovedError,
     sweepWorkRoot,
     removeArtifacts,
     openZipEntry,
@@ -203,6 +204,40 @@ test('a stale lease is rejected, nothing moves', async () => {
 
     expect(rejected).toBe(true);
     expect(remoteHead(remote)).toBe(shas[1]); // untouched
+});
+
+test('a matching expectedHead reads the branch as before', async () => {
+    const { remote, shas } = seedRemote([{ message: 'first' }, { message: 'second' }]);
+
+    const { head } = await withRepo(target(remote), ({ readCommits }) =>
+        readCommits({ editShas: new Set([shas[1]]), expectedHead: shas[1] }),
+    );
+
+    expect(head).toBe(shas[1]);
+});
+
+test('an expectedHead behind the tip fails as branch-moved', async () => {
+    const { remote, shas } = seedRemote([{ message: 'first' }, { message: 'second' }]);
+
+    const err = await withRepo(target(remote), ({ readCommits }) =>
+        readCommits({ editShas: new Set([shas[0]]), expectedHead: shas[0] }),
+    ).catch((e) => e);
+
+    expect(err).toBeInstanceOf(BranchMovedError);
+    expect(remoteHead(remote)).toBe(shas[1]);
+});
+
+test('an expectedHead whose edited commits were force-pushed away fails as branch-moved', async () => {
+    const { remote, shas } = seedRemote([{ message: 'first' }, { message: 'second' }]);
+    const work = path.join(bases[bases.length - 1], 'work');
+    git(work, ['commit', '-q', '--amend', '-m', 'second, rewritten elsewhere']);
+    git(work, ['push', '-q', '--force', 'origin', 'main']);
+
+    const err = await withRepo(target(remote), ({ readCommits }) =>
+        readCommits({ editShas: new Set([shas[1]]), expectedHead: shas[1] }),
+    ).catch((e) => e);
+
+    expect(err).toBeInstanceOf(BranchMovedError);
 });
 
 // The image installs zip and zipinfo. A dev box without them skips this test.
