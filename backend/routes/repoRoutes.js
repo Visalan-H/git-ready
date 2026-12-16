@@ -4,7 +4,7 @@ const { startRewrite } = require('../controllers/rewriteController');
 const { getBackups, startRestore, deleteBackup } = require('../controllers/restoreController');
 const { getAudit } = require('../controllers/auditController');
 const { getSuggestion, getPatch } = require('../controllers/suggestController');
-const { requireAuth } = require('../middleware/authMiddleware');
+const { requireAuth, requireAuthOrCli } = require('../middleware/authMiddleware');
 const { rateLimit, HOUR } = require('../middleware/rateLimitMiddleware');
 
 const router = express.Router();
@@ -66,14 +66,14 @@ const suggestions = [
 
 const visibility = rateLimit({ name: 'visibility', limit: 20, windowMs: HOUR, what: 'visibility changes' });
 
-router.get('/', requireAuth, getRepos);
+router.get('/', requireAuthOrCli, getRepos);
 router.get('/:owner/:repo/commits/:sha/patch', requireAuth, getPatch);
-router.get('/:owner/:repo/audit', requireAuth, getAudit);
-router.post('/:owner/:repo/rewrite', requireAuth, jobs, startRewrite);
-router.get('/:owner/:repo/backups', requireAuth, backups, getBackups);
+router.get('/:owner/:repo/audit', requireAuthOrCli, getAudit);
+router.post('/:owner/:repo/rewrite', requireAuthOrCli, jobs, startRewrite);
+router.get('/:owner/:repo/backups', requireAuthOrCli, backups, getBackups);
 router.post('/:owner/:repo/restore', requireAuth, jobs, startRestore);
 router.post('/:owner/:repo/backups/delete', requireAuth, deletes, deleteBackup);
-router.post('/:owner/:repo/suggest', requireAuth, suggestions, getSuggestion);
+router.post('/:owner/:repo/suggest', requireAuthOrCli, suggestions, getSuggestion);
 router.post('/:owner/:repo/visibility', requireAuth, visibility, setVisibility);
 
 module.exports = router;

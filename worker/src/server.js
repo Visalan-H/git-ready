@@ -114,6 +114,8 @@ const jobSpec = z
         // Rename the branch away and back after the push, so GitHub rebuilds the
         // contributors list. The API sets it only for a push to the default branch.
         refreshContributors: z.boolean().optional(),
+        // The branch tip the plan was made against. A different tip fails the job as branch-moved.
+        expectedHead: z.string().regex(/^[0-9a-f]{40}$/).optional(),
     })
     .superRefine(checkTarget);
 

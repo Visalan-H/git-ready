@@ -9,6 +9,7 @@ const cookieParser = require('cookie-parser');
 const connect = require('./db');
 const authRoutes = require('./routes/authRoutes');
 const repoRoutes = require('./routes/repoRoutes');
+const cliRoutes = require('./routes/cliRoutes');
 const userRoutes = require('./routes/userRoutes');
 const { requireSameOrigin } = require('./middleware/originMiddleware');
 
@@ -48,6 +49,7 @@ app.use(async (req, res, next) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/cli', cliRoutes);
 app.use('/api/repos', repoRoutes);
 app.use('/api/users', userRoutes);
 

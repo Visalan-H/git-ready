@@ -13,4 +13,11 @@ function requireSameOrigin(req, res, next) {
     res.status(403).json({ error: 'Cross-site request refused' });
 }
 
-module.exports = { requireSameOrigin };
+// For the routes that approve a CLI login. A missing Origin is refused here too.
+function requireExactOrigin(req, res, next) {
+    if (req.get('origin') === process.env.FRONTEND_URL) return next();
+
+    res.status(403).json({ error: 'Cross-site request refused' });
+}
+
+module.exports = { requireSameOrigin, requireExactOrigin };

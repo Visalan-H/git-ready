@@ -196,6 +196,10 @@ export function installMock(api: AxiosInstance) {
             const id = 1000 + [...login].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
             return reply({ id, login, name: null, avatarUrl: `https://avatars.githubusercontent.com/u/${id}?v=4` }, config);
         }
+        if (url === '/api/cli/login/lookup') {
+            return reply({ requestId: 'mock', device: 'mock-laptop', createdAt: new Date().toISOString() }, config);
+        }
+        if (url === '/api/cli/login/approve' || url === '/api/cli/login/deny') return reply({}, config);
         if (url === '/api/repos') return reply(repos, config);
         if (url.endsWith('/audit')) return reply(auditFor(url), config);
         if (url.endsWith('/backups')) return reply(backups, config);

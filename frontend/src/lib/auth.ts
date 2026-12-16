@@ -43,6 +43,11 @@ export function startLogin() {
     window.location.href = `${API_URL}/api/auth/github/url`;
 }
 
+/** Sign in, then come back to the CLI approval page instead of the dashboard. */
+export function startCliLogin() {
+    window.location.href = `${API_URL}/api/auth/github/url?next=cli`;
+}
+
 export async function fetchUser(): Promise<User | null> {
     // The first request of the app, so every later one also finds the mock in place.
     await mockReady;
@@ -82,11 +87,13 @@ export async function deleteAccount(): Promise<void> {
     await api.post('/api/auth/disconnect');
 }
 
+/** Throws when the server could not end the sessions, so the caller can offer a retry. */
 export async function logout() {
     try {
         await api.post('/api/auth/logout');
-    } catch {
-        // ignored: the UI logs out either way
+    } catch (err) {
+        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+        if (status !== 401 && status !== 403) throw err;
     }
 }
 

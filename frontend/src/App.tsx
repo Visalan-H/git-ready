@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { fetchUser, logout, onSignedOut, type User } from './lib/auth';
 import { enterDemo, exitDemo, isDemo } from './lib/demo';
+import { CliApproval } from './components/CliApproval';
+import { isCliPath } from './lib/cliLogin';
 import { Landing } from './components/Landing';
 import { Navbar } from './components/Navbar';
 import { findRepo, type Repo } from './lib/github';
@@ -8,6 +10,7 @@ import { parseRepoPath, repoPath, setPath } from './lib/route';
 import { Loader2, LogOut, WifiOff } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Modal } from './components/ui/modal';
+import { Toast } from './components/ui/toast';
 
 // Only a signed-in user opens a repo, so the date picker and the rest of the workspace
 // stay out of the landing page bundle.
@@ -25,13 +28,16 @@ function App() {
     // Leaving a repo drops its staged edits and stops following any running job, so
     // park the leave action until the user confirms.
     const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+    const [logoutFailed, setLogoutFailed] = useState(false);
+    // State, not a read of the address bar, so leaving /cli re-renders even when repo stays null.
+    const [onCli, setOnCli] = useState(() => isCliPath(window.location.pathname));
 
     function guardLeave(leave: () => void) {
         if (editedCount > 0 || jobRunning) setPendingLeave(() => leave);
         else leave();
     }
 
-    const onArt = status === 'loggedIn' && !repo;
+    const onArt = status === 'loggedIn' && !repo && !onCli;
 
     const dirty = editedCount > 0 || jobRunning;
     const guard = useRef({ dirty, repo });
@@ -65,6 +71,7 @@ function App() {
                 setEditedCount(0);
                 setPendingLeave(null);
                 window.history.replaceState(null, '', '/?error=ended');
+                setOnCli(false);
                 setStatus('loggedOut');
             }),
         [],
@@ -77,6 +84,7 @@ function App() {
 
     function closeRepo() {
         setRepo(null);
+        setOnCli(false);
         setPath('/');
     }
 
@@ -86,6 +94,7 @@ function App() {
     useEffect(() => {
         function onPop() {
             const target = window.location.pathname;
+            setOnCli(isCliPath(target));
             const wanted = parseRepoPath(target);
             const { dirty: guarded, repo: current } = guard.current;
 
@@ -111,9 +120,15 @@ function App() {
     }, []);
 
     async function handleLogout() {
-        await logout();
+        try {
+            await logout();
+        } catch {
+            setLogoutFailed(true);
+            return;
+        }
         setUser(null);
         setRepo(null);
+        setOnCli(false);
         setPath('/', 'replace');
         setStatus('loggedOut');
     }
@@ -161,6 +176,18 @@ function App() {
                     </span>
                 )}
             </Navbar>
+
+            {logoutFailed && (
+                <Toast
+                    message="Could not log out. Your sign-ins are still active."
+                    actionLabel="Retry"
+                    onAction={() => {
+                        setLogoutFailed(false);
+                        void handleLogout();
+                    }}
+                    onDismiss={() => setLogoutFailed(false)}
+                />
+            )}
 
             <Modal
                 open={pendingLeave !== null}
@@ -239,9 +266,11 @@ function App() {
                     </div>
                 )}
 
-                {status === 'loggedOut' && <Landing />}
+                {status === 'loggedOut' && (onCli ? <CliApproval user={null} /> : <Landing />)}
 
-                {status === 'loggedIn' && user && (
+                {status === 'loggedIn' && user && onCli && <CliApproval user={user} />}
+
+                {status === 'loggedIn' && user && !onCli && (
                     <div className="w-full flex flex-1 flex-col items-center">
                         {repo ? (
                             <Suspense fallback={null}>

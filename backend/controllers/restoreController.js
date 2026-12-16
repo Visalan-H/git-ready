@@ -1,6 +1,6 @@
 const { getRepo, blocksForcePush, deleteBackupRef } = require('../services/github');
 const { listBackups, dispatchRestore, streamUrl } = require('../services/worker');
-const { githubFailure, workerFailure, PROTECTED_BRANCH } = require('../utils/upstream');
+const { githubFailure, workerFailure, ownsRepo, notOwner, PROTECTED_BRANCH } = require('../utils/upstream');
 
 // The same shape the worker accepts. The dot-dot check keeps a ref from climbing out of
 // refs/backup/ once it becomes part of a GitHub URL.
@@ -15,6 +15,15 @@ function backupBranch(ref) {
 
 async function getBackups(req, res) {
     const { owner, repo } = req.params;
+
+    if (req.viaCli) {
+        try {
+            if (!ownsRepo(await getRepo(req.user.accessToken, owner, repo), req.user)) return notOwner(res);
+        } catch (err) {
+            console.error('Failed to read the repository:', err.message);
+            return githubFailure(err, res);
+        }
+    }
 
     try {
         res.json(await listBackups(req.user.accessToken, { owner, repo }));

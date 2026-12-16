@@ -1,4 +1,4 @@
-const { withRepo, isLeaseRejection, removeArtifacts, GitError, UserError } = require('./git');
+const { withRepo, isLeaseRejection, removeArtifacts, GitError, UserError, BranchMovedError } = require('./git');
 const { publish, finish, enforceArtifactBudget, ARTIFACT_RETENTION_MS } = require('./jobs');
 const { refreshContributors } = require('./contributors');
 
@@ -7,7 +7,7 @@ const progress = (job) => (phase) => publish(job, 'progress', { phase });
 // Runs one rewrite and reports every outcome, failure included, as job events.
 // Never rejects.
 async function runRewrite(job, spec) {
-    const { token, owner, repo, branch, sizeKb, edits, output } = spec;
+    const { token, owner, repo, branch, sizeKb, edits, output, expectedHead } = spec;
     const download = output === 'download';
 
     try {
@@ -18,6 +18,7 @@ async function runRewrite(job, spec) {
                 // and it cannot have gone stale between the fetch and the clone.
                 const { commits, head } = await readCommits({
                     editShas: new Set(Object.keys(edits)),
+                    expectedHead,
                 });
 
                 if (!commits.length) return null;
@@ -123,7 +124,10 @@ function fail(job, err) {
 
     // err.message only, never the error object: it is not worth trusting near a token.
     console.error(`job ${job.id} failed:`, err.message);
-    finish(job, 'failed', { message: friendlyMessage(err, lastPhase(job)) });
+    finish(job, 'failed', {
+        message: friendlyMessage(err, lastPhase(job)),
+        ...(err instanceof BranchMovedError && { code: err.code }),
+    });
 }
 
 function lastPhase(job) {

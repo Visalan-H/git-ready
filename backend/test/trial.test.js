@@ -12,6 +12,10 @@ let base;
 
 beforeAll(() => {
     const ok = (req, res) => res.status(204).end();
+    const signIn = (req, res, next) => {
+        req.user = { _id: 'u1', groqKey };
+        next();
+    };
     const router = load('../routes/repoRoutes', {
         '../controllers/repoController': { getRepos: ok, setVisibility: ok },
         '../controllers/rewriteController': { startRewrite: ok },
@@ -19,10 +23,8 @@ beforeAll(() => {
         '../controllers/auditController': { getAudit: ok },
         '../controllers/suggestController': { getSuggestion: ok, getPatch: ok },
         '../middleware/authMiddleware': {
-            requireAuth: (req, res, next) => {
-                req.user = { _id: 'u1', groqKey };
-                next();
-            },
+            requireAuth: signIn,
+            requireAuthOrCli: signIn,
         },
         '../middleware/rateLimitMiddleware': {
             HOUR: 1,

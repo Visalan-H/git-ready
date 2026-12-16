@@ -1,4 +1,5 @@
-const { getCommitPatch } = require('../services/github');
+const { getRepo, getCommitPatch } = require('../services/github');
+const { githubFailure, ownsRepo, notOwner } = require('../utils/upstream');
 const { suggestMessage, MAX_PATCH_CHARS } = require('../services/suggest');
 const { decryptGroqKey } = require('../services/crypto');
 
@@ -21,6 +22,15 @@ async function getSuggestion(req, res) {
 
     if (typeof sha !== 'string' || !SHA.test(sha)) {
         return res.status(400).json({ error: 'Invalid commit id' });
+    }
+
+    if (req.viaCli) {
+        try {
+            if (!ownsRepo(await getRepo(req.user.accessToken, owner, repo), req.user)) return notOwner(res);
+        } catch (err) {
+            console.error('Failed to read the repository:', err.message);
+            return githubFailure(err, res);
+        }
     }
 
     // The user's own key wins. Without one, the shared key covers a small daily trial,
